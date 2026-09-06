@@ -24,7 +24,7 @@ import { insightsRouter } from "./routes/insights.js";
 import { catalogRouter } from "./routes/catalog.js";
 import { motionRouter } from "./routes/motion.js";
 import { providersRouter } from "./routes/providers.js";
-import batchRouter from "./routes/batch.js";
+import { batchRouter } from "./routes/batch.js";
 import { plannerRouter } from "./routes/planner.js";
 import { qualityRouter } from "./routes/quality.js";
 import { analyticsRouter } from "./routes/analytics.js";

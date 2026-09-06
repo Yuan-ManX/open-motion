@@ -48,12 +48,25 @@ export async function getBrowserPath(): Promise<string | null> {
 async function findBrowserExecutable(): Promise<string | null> {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
   const candidates = [
+    // macOS
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+    // Linux (Debian/Ubuntu)
     "/usr/bin/google-chrome",
     "/usr/bin/chromium",
     "/usr/bin/chromium-browser",
+    "/usr/bin/brave-browser",
+    "/usr/bin/brave",
+    // Snap
     "/snap/bin/chromium",
+    "/snap/bin/brave",
+    // RPM / Fedora / AUR
+    "/opt/brave.com/brave/brave",
+    // Windows
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",
   ];
   const fs = await import("node:fs");
   for (const c of candidates) {

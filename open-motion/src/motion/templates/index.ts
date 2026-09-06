@@ -143,7 +143,7 @@ import { prismRefractTemplate } from "./prismRefract.js";
 import { fractureBloomTemplate } from "./fractureBloom.js";
 import type { ComponentDraft, TemplateDef } from "./helper.js";
 
-export const TEMPLATES: TemplateDef[] = [
+const TEMPLATES_CANDIDATES: Array<TemplateDef | undefined> = [
   fadeTemplate,
   slideTemplate,
   bounceTemplate,
@@ -287,8 +287,17 @@ export const TEMPLATES: TemplateDef[] = [
   fractureBloomTemplate,
 ];
 
+/**
+ * Registrierte Templates nach Laufzeit-Validierung. Jeder Eintrag, der kein
+ * Objekt mit einer build()-Funktion ist (z. B. durch einen fehlgeschlagenen
+ * Import), wird hier automatisch verworfen statt zur Laufzeit zu crashen.
+ */
+export const TEMPLATES: TemplateDef[] = TEMPLATES_CANDIDATES.filter(
+  (t): t is TemplateDef => Boolean(t && typeof t.build === "function"),
+);
+
 export function getTemplate(id: string): TemplateDef | undefined {
-  return TEMPLATES.find((t) => t.id === id);
+  return TEMPLATES.find((t) => t && t.id === id);
 }
 
 /** Materialize a template's drafts into full components bound to a project. */
@@ -298,16 +307,29 @@ export function instantiateTemplate(
 ): MotionComponent[] {
   const tpl = getTemplate(templateId);
   if (!tpl) return [];
-  const drafts = tpl.build();
+
+  // Robust gegen fehlerhafte Templates: build() darf kein Array liefern oder
+  // werfen — in beiden Fällen geben wir ein leeres Ergebnis statt TypeError.
+  let drafts: ComponentDraft[];
+  try {
+    const result = tpl.build();
+    drafts = Array.isArray(result) ? result : [];
+  } catch (err) {
+    console.warn(`[templates] build() failed for template "${templateId}"`, err);
+    drafts = [];
+  }
+
   const ts = now();
-  return drafts.map((d) => ({
-    ...d,
-    id: createId("c_"),
-    projectId,
-    templateId,
-    createdAt: ts,
-    updatedAt: ts,
-  }));
+  return drafts
+    .filter((d): d is ComponentDraft => Boolean(d))
+    .map((d) => ({
+      ...d,
+      id: createId("c_"),
+      projectId,
+      templateId,
+      createdAt: ts,
+      updatedAt: ts,
+    }));
 }
 
 export type { ComponentDraft, TemplateDef };
