@@ -9,6 +9,9 @@ dist/
 build/
 *.tsbuildinfo
 
+# Runtime data (SQLite DB, exports, rendered frames)
+data/
+
 # Env & secrets
 .env
 .env.*
