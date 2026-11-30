@@ -6,6 +6,7 @@ import { instantiateTemplate } from "../../motion/templates/index.js";
 import { TEMPLATES } from "../../motion/templates/index.js";
 import { findSimilarMotions, summarizeSimilarity } from "../../motion/similarity.js";
 import { generateMotionDocumentation } from "../../motion/documentation.js";
+import { buildImportedComponents } from "../../motion/importMarkdown.js";
 import { analyzePrinciples, applyPrinciple, PRINCIPLES } from "../../motion/principles.js";
 import { synthesizeEasing } from "../../motion/easingSynthesizer.js";
 import { applyChoreography, CHOREOGRAPHY_PATTERNS } from "../../motion/choreography.js";
@@ -371,6 +372,34 @@ export const queryExecutors: Partial<Record<ToolName, Executor>> = {
         generatedAt: doc.generatedAt,
         content: doc.content,
         contentLength: doc.content.length,
+      },
+    };
+  },
+
+  import_motion_docs: (args, ctx) => {
+    const markdown = String(args.markdown ?? "");
+    if (!markdown.trim()) {
+      return { ok: false, summary: "markdown is empty", specChanged: false };
+    }
+    const spec = getProjectSpec(ctx.projectId);
+    if (!spec) {
+      return { ok: false, summary: `project ${ctx.projectId} not found`, specChanged: false };
+    }
+    const startOrder = spec.components.reduce((max, c) => Math.max(max, c.orderIndex), -1) + 1;
+    const built = buildImportedComponents(ctx.projectId, markdown, startOrder);
+    for (const component of built.components) {
+      createComponent(component);
+    }
+    const imported = built.components.length;
+    return {
+      ok: imported > 0,
+      summary: `imported ${imported} component(s) from markdown${built.warnings.length ? `; ${built.warnings.length} warning(s)` : ""}`,
+      specChanged: imported > 0,
+      data: {
+        imported,
+        warnings: built.warnings,
+        projectName: built.projectName,
+        componentIds: built.components.map((c) => c.id),
       },
     };
   },
