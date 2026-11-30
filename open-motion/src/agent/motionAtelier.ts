@@ -211,11 +211,13 @@ export function generateManifesto(projectId: string, spec: MotionSpec): AtelierM
   }
 
   const finalScore = report.heuristics?.compositeScore ?? 0;
-  const narrative = buildNarrative(session, ctx.direction.style, finalScore);
+  const style = ctx?.direction.style ?? "undetermined";
+  const primaryIntent = ctx?.direction.primaryIntent ?? "undetermined";
+  const narrative = buildNarrative(session, style, finalScore);
 
   const manifesto: AtelierManifesto = {
-    creativeDirection: ctx.direction.primaryIntent.replace(/_/g, " "),
-    styleArchetype: ctx.direction.style,
+    creativeDirection: primaryIntent.replace(/_/g, " "),
+    styleArchetype: style,
     keyDecisions,
     qualityJourney,
     breakthroughs,
