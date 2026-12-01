@@ -81,7 +81,7 @@ export interface RouterExecution {
 // ---------------------------------------------------------------------------
 
 const BUCKET_KEYWORDS: Record<IntentBucket, string[]> = {
-  create_component: ["create", "add", "new", "make", "build", "generate", "生成", "新建", "创建", "添加"],
+  create_component: ["create", "add", "new", "make", "build", "generate", "import", "restore", "load spec", "生成", "新建", "创建", "添加", "导入"],
   apply_template: ["template", "preset", "use", "apply", "模板", "预设", "套用", "use template"],
   apply_preset: ["preset", "run preset", "recipe", "effect", "效果", "特效", "预设效果"],
   modify_properties: ["change", "modify", "set", "update", "tweak", "adjust", "修改", "调整", "改变", "设置"],
@@ -89,7 +89,7 @@ const BUCKET_KEYWORDS: Record<IntentBucket, string[]> = {
   choreograph_timeline: ["timeline", "sequence", "order", "stagger", "delay", "时间轴", "序列", "顺序", "交错"],
   run_collaboration: ["collaborate", "multi-engine", "all modules", "comprehensive", "deep", "全面", "综合", "协作", "深度"],
   analyze_project: ["analyze", "inspect", "check", "review", "audit", "health", "gaze", "chronopath", "attention", "eye", "context", "session", "direction", "creative", "style", "pattern", "debate", "polish", "self-check", "reflect", "quality", "verdict", "judge", "critique", "heuristic", "principle", "flow", "momentum", "how am i doing", "what next", "stuck", "atelier", "manifesto", "workflow", "stage", "progress", "wrap up", "summarize", "retrospective", "synesthesia", "harmonic", "topology", "alchemy", "cinema", "cross-sensory", "cross-modal", "topological", "alchemical", "cinematic", "harmony", "frequency", "resonance", "camera", "shot", "film", "movie", "framing", "目光", "分析", "检查", "审查", "健康度", "创意", "方向", "辩论", "打磨", "自检", "质量", "启发式", "原则", "心流", "动量", "卡住", "工作室", "宣言", "工作流", "阶段", "总结", "联觉", "通感", "谐波", "拓扑", "炼金术", "电影", "镜头", "跨感官", "谐波", "频率", "共振"],
-  export_output: ["export", "render", "output", "download", "导出", "渲染", "输出", "下载"],
+  export_output: ["export", "render", "output", "download", "docs", "spec", "markdown", "motion.md", "document", "导出", "渲染", "输出", "下载", "文档", "规格"],
   manage_project: ["project", "rename", "delete", "save", "clone", "项目", "重命名", "删除", "保存"],
   query_catalog: ["search", "find", "list", "catalog", "browse", "搜索", "查找", "浏览", "目录"],
   run_pipeline: ["pipeline", "batch", "workflow", "process", "流水线", "批量", "流程", "处理"],
