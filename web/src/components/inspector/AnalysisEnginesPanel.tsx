@@ -8,14 +8,15 @@ type EngineId =
   | "physics" | "linguistics" | "cinema"
   | "astronomy" | "chemistry" | "musicology" | "botany" | "geology"
   | "alchemy" | "architecture" | "cartography" | "genealogy"
-  | "calligraphy" | "mythology" | "weather";
+  | "calligraphy" | "mythology" | "weather"
+  | "synesthesia" | "harmonics" | "topology";
 
 interface EngineDef {
   id: EngineId;
   label: string;
   icon: string;
   blurb: string;
-  group: "science" | "nature" | "humanities";
+  group: "science" | "nature" | "humanities" | "perception";
 }
 
 const ENGINES: EngineDef[] = [
@@ -37,12 +38,17 @@ const ENGINES: EngineDef[] = [
   { id: "architecture", label: "Architecture", icon: "▤", group: "humanities", blurb: "Structural roles, proportion, hierarchy, spatial organization" },
   { id: "calligraphy", label: "Calligraphy", icon: "✎", group: "humanities", blurb: "Strokes, brush dynamics, rhythm, balance, composition" },
   { id: "mythology", label: "Mythology", icon: "✧", group: "humanities", blurb: "Archetypes, hero journey, symbols, rituals, pantheon" },
+  // Perception lenses
+  { id: "synesthesia", label: "Synesthesia", icon: "◐", group: "perception", blurb: "Cross-sensory mapping: color, sound, texture, smell translated into motion" },
+  { id: "harmonics", label: "Harmonics", icon: "∿", group: "perception", blurb: "Waveform analysis, frequency ratios, consonance, dissonance, beat detection" },
+  { id: "topology", label: "Topology", icon: "◍", group: "perception", blurb: "Spatial continuity, connectedness, holes, paths, temporal topology of motion" },
 ];
 
 const GROUP_LABELS: Record<EngineDef["group"], string> = {
   science: "Science",
   nature: "Nature",
   humanities: "Humanities",
+  perception: "Perception",
 };
 
 interface AnalysisResult {
@@ -177,6 +183,7 @@ export function AnalysisEnginesPanel() {
     science: [],
     nature: [],
     humanities: [],
+    perception: [],
   };
   for (const e of ENGINES) grouped[e.group].push(e);
 
@@ -191,7 +198,7 @@ export function AnalysisEnginesPanel() {
           <button
             onClick={runAll}
             disabled={!projectId || components.length === 0 || loading}
-            title="Run all 15 cross-disciplinary engines in one batch"
+            title={`Run all ${ENGINES.length} cross-disciplinary engines in one batch`}
             style={{
               fontSize: 10,
               fontWeight: 600,
