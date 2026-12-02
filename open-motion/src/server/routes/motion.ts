@@ -28,6 +28,8 @@ import {
 } from "../../motion/storytelling.js";
 import { checkAccessibility } from "../../motion/accessibility.js";
 import { checkPerformance } from "../../motion/performance.js";
+import { generateMotionDocumentation } from "../../motion/documentation.js";
+import { importComponentsFromMarkdown } from "../services/componentService.js";
 import {
   listArcTemplates,
   planSequence,
@@ -1042,6 +1044,49 @@ motionRouter.get("/projects/:id/manifesto", (req, res) => {
   }
   const manifesto = generateManifesto(req.params.id, spec);
   res.json(manifesto);
+});
+
+/**
+ * GET /api/projects/:id/docs — generate a portable motion specification
+ * document. Defaults to Markdown; pass ?format=json for structured output.
+ * The Markdown form includes a lossless "Component Source" block that can be
+ * pasted back into /import/markdown to recreate the project.
+ */
+motionRouter.get("/projects/:id/docs", (req, res) => {
+  const spec = getProjectSpec(req.params.id);
+  if (!spec) {
+    res.status(404).json({ error: "project not found" });
+    return;
+  }
+  const format = req.query.format === "json" ? "json" : "markdown";
+  const doc = generateMotionDocumentation(spec, { format });
+  res.json({
+    format,
+    projectName: doc.projectName,
+    generatedAt: doc.generatedAt,
+    contentLength: doc.content.length,
+    content: doc.content,
+  });
+});
+
+/**
+ * POST /api/projects/:id/import/markdown — recreate components from a motion
+ * specification document (Markdown). Parses the lossless component source
+ * block and appends fresh components to the project, remapping layer parents.
+ */
+motionRouter.post("/projects/:id/import/markdown", (req, res) => {
+  const spec = getProjectSpec(req.params.id);
+  if (!spec) {
+    res.status(404).json({ error: "project not found" });
+    return;
+  }
+  const markdown = typeof req.body?.markdown === "string" ? req.body.markdown : "";
+  if (!markdown.trim()) {
+    res.status(400).json({ error: "markdown is required" });
+    return;
+  }
+  const result = importComponentsFromMarkdown(req.params.id, markdown);
+  res.json(result);
 });
 
 // ---------------------------------------------------------------------------
@@ -2317,6 +2362,9 @@ motionRouter.get("/projects/:id/analyze-all", (req, res) => {
     { name: "physics", run: () => { const a = analyzePhysics(spec); return { analysis: a, report: formatPhysicsReport(a) }; } },
     { name: "linguistics", run: () => { const a = analyzeLinguistics(spec); return { analysis: a, report: formatLinguisticsReport(a) }; } },
     { name: "cinema", run: () => { const a = analyzeCinema(spec); return { analysis: a, report: formatCinemaReport(a) }; } },
+    { name: "synesthesia", run: () => { const a = translateSynesthesia(spec); return { analysis: a, report: formatSynestheticReport(a) }; } },
+    { name: "harmonics", run: () => { const a = analyzeHarmonics(spec); return { analysis: a, report: formatHarmonicsReport(a) }; } },
+    { name: "topology", run: () => { const a = analyzeTopology(spec); return { analysis: a, report: formatTopologyReport(a) }; } },
   ];
 
   const results: EngineEntry[] = [];
