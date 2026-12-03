@@ -12,6 +12,7 @@ import {
   type ComponentPatch,
 } from "../../db/repositories/components.js";
 import { instantiateTemplate } from "../../motion/templates/index.js";
+import { buildImportedComponents } from "../../motion/importMarkdown.js";
 
 export interface CreateComponentInput {
   name?: string;
@@ -152,4 +153,29 @@ export function reorderProjectComponents(
     results.push(updated);
   });
   return results;
+}
+
+/**
+ * Import components from a motion specification document (Markdown).
+ * Round-trip restore: parses the lossless component source block, recreates
+ * every component with fresh ids, and remaps layer parent references within
+ * the imported batch. External parent references are dropped to avoid
+ * dangling links into another project.
+ */
+export function importComponentsFromMarkdown(
+  projectId: string,
+  markdown: string,
+): { imported: number; warnings: string[]; projectName: string | null } {
+  ensureProjectExists(projectId);
+  const existing = listComponents(projectId);
+  const startOrder = existing.reduce((max, c) => Math.max(max, c.orderIndex), -1) + 1;
+  const built = buildImportedComponents(projectId, markdown, startOrder);
+  for (const component of built.components) {
+    createComponent(component);
+  }
+  return {
+    imported: built.components.length,
+    warnings: built.warnings,
+    projectName: built.projectName,
+  };
 }
