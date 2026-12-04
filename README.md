@@ -6,6 +6,11 @@
 
 ### The AI-Native Motion Runtime. 🕹️
 
+---
+
+> **Note:** This repository is a fork of the original OpenMotion project. It is actively maintained to keep the codebase in a runnable, buildable state, with fixes and improvements intended to be contributed back to the upstream project.
+
+---
 **The Open-Source Motion Runtime — a living web canvas fused with a professional motion graphics engine, transactional and programmable by design.**
 
 **Animations that live in real web pages and videos — conversational, composable, queryable, and reusable by any AI agent.**

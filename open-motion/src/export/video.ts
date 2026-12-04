@@ -35,6 +35,20 @@ interface AudioSource {
   loop: boolean;
 }
 
+/**
+ * Resolve a style._src value to something ffmpeg can open locally.
+ * Media components store server-relative paths like "/exports/vo/scene-1.mp3"
+ * (served live by the Express "/exports" static mount). ffmpeg needs the real
+ * file path, so those are mapped to <exportsDir>/<rest>. Real HTTP(S) URLs and
+ * plain local paths are passed through untouched.
+ */
+function resolveLocalMediaPath(src: string): string {
+  if (/^https?:\/\//i.test(src)) return src;
+  const rel = src.replace(/^\/exports\//, "");
+  if (rel === src) return src;
+  return join(exportsDir, rel.replace(/^\/+/, ""));
+}
+
 function computeTotalDuration(spec: MotionSpec): number {
   let max = 0;
   for (const c of spec.components) {
@@ -54,7 +68,7 @@ function extractAudioSources(spec: MotionSpec): AudioSource[] {
     if (!src) continue;
     if (tag === "audio" || tag === "video") {
       sources.push({
-        url: src,
+        url: resolveLocalMediaPath(src),
         delayMs: c.delayMs,
         loop: style._loop === 1 || c.iterationCount === "infinite",
       });

@@ -8,6 +8,7 @@ import { authMiddleware } from "./middleware/auth.js";
 import { createRateLimiter } from "./middleware/rateLimit.js";
 import { requestLog } from "./middleware/requestLog.js";
 import { config } from "../config.js";
+import { exportsDir } from "../db/index.js";
 import { healthRouter } from "./routes/health.js";
 import { templatesRouter } from "./routes/templates.js";
 import { projectsRouter } from "./routes/projects.js";
@@ -24,7 +25,7 @@ import { insightsRouter } from "./routes/insights.js";
 import { catalogRouter } from "./routes/catalog.js";
 import { motionRouter } from "./routes/motion.js";
 import { providersRouter } from "./routes/providers.js";
-import batchRouter from "./routes/batch.js";
+import { batchRouter } from "./routes/batch.js";
 import { plannerRouter } from "./routes/planner.js";
 import { qualityRouter } from "./routes/quality.js";
 import { analyticsRouter } from "./routes/analytics.js";
@@ -73,6 +74,9 @@ export function createApp(): Express {
   app.use("/api", analyticsRouter);
 
   mountMcpHttp(app);
+
+  // Serve exported media referenced by components (e.g. /exports/vo/scene-1.mp3)
+  app.use("/exports", express.static(exportsDir));
 
   if (fs.existsSync(webDistPath)) {
     app.use(express.static(webDistPath));

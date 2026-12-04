@@ -9,6 +9,7 @@ import type {
   Easing,
 } from "@openmotion/shared";
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from "./client.js";
+import { authHeaders } from "./auth.js";
 
 export const health = () => apiGet<HealthResponse>("/health");
 
@@ -3606,3 +3607,395 @@ export const predictIntent = (
     ...(projectId !== undefined ? { projectId } : {}),
     ...(topK !== undefined ? { topK } : {}),
   });
+// ---------------------------------------------------------------------------
+// Motion Intelligence — Agent Reports
+// Wrapper für GET /api/projects/:id/{intelligence,chronopath,
+// creative-context,flow-state,heuristics,atelier,manifesto}
+// ---------------------------------------------------------------------------
+
+/** A single proactive suggestion shown in the intelligence dashboard. */
+export type ProactiveSuggestionKind =
+  | "refine"
+  | "extend"
+  | "diversify"
+  | "interact"
+  | "sequence"
+  | "polish"
+  | "collaborate"
+  | "export"
+  | "inspect";
+
+export interface ProactiveSuggestion {
+  title: string;
+  reason: string;
+  tool: string;
+  prompt: string;
+  kind: ProactiveSuggestionKind;
+}
+
+export interface IntelligenceScoreCard {
+  label: string;
+  score: number;
+  max: number;
+  status: "excellent" | "good" | "fair" | "poor";
+  detail: string;
+}
+
+export interface IntelligenceSummary {
+  /** ISO timestamp of when the report was generated. */
+  generatedAt: string;
+  /** Overall project health score (0-100). */
+  overallScore: number;
+  /** Letter grade derived from overallScore. */
+  grade: string;
+  /** Individual score cards for each analysis dimension. */
+  scorecards: IntelligenceScoreCard[];
+  /** Aggregated warnings from all engines. */
+  warnings: string[];
+  /** Aggregated recommendations from all engines. */
+  recommendations: string[];
+  /** Motion DNA distribution across components. */
+  dnaDistribution: Record<string, number>;
+  /** Easing family distribution. */
+  easingDistribution: Record<string, number>;
+  /** Duration bucket distribution. */
+  durationBuckets: { fast: number; normal: number; slow: number };
+  /** Collaboration modules that would activate for this spec. */
+  collaborationReadiness: {
+    totalModules: number;
+    activatedModules: string[];
+    moduleNames: string[];
+  };
+  /** Proactive suggestions for the current spec state. */
+  proactiveSuggestions: ProactiveSuggestion[];
+  /** Component count and property variety. */
+  stats: {
+    componentCount: number;
+    propertyCount: number;
+    easingVariety: number;
+    loopCount: number;
+    totalDurationMs: number;
+    averageDurationMs: number;
+  };
+  /** Narrative arc summary if available. */
+  narrative: { hasArc: boolean; beatCount: number; tensionCurve: string };
+  /** Physics simulation summary. */
+  physics: { simulated: boolean; forcesDetected: string[]; energyLevel: string };
+  /** Entropy and information density. */
+  entropy: { overallEntropy: number; densityWindows: number; mutualInformationPairs: number };
+}
+
+/** A single gaze target at a point in time. */
+export interface GazeTarget {
+  /** Time in ms from animation start. */
+  timeMs: number;
+  /** Component ID the eye is drawn to. */
+  componentId: string;
+  /** Component name for display. */
+  componentName: string;
+  /** Screen-space center of the gaze target (canvas coords). */
+  x: number;
+  y: number;
+  /** Confidence that the eye is here (0..1). */
+  confidence: number;
+  /** Why the eye is drawn here. */
+  reason:
+    | "motion_onset"
+    | "color_contrast"
+    | "size_dominant"
+    | "trajectory_end"
+    | "novelty"
+    | "social_cue"
+    | "brightness";
+}
+
+/** A segment of the gaze path — the eye moves from one target to the next. */
+export interface GazeSegment {
+  startMs: number;
+  endMs: number;
+  fromIndex: number;
+  toIndex: number;
+  type: "saccade" | "smooth_pursuit" | "fixation";
+  angle: number;
+  distance: number;
+}
+
+/** A moment where two or more elements compete for the viewer's gaze. */
+export interface GazeCollision {
+  timeMs: number;
+  competitors: string[];
+  severity: number;
+  recommendation: string;
+}
+
+/** A region of the canvas the eye never visits during playback. */
+export interface GazeDeadZone {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  hasContent: boolean;
+  suggestion: string;
+}
+
+/** Optimal reveal ordering based on natural F-pattern and Z-pattern scan paths. */
+export interface RevealOrdering {
+  orderedIds: string[];
+  pattern: "F_pattern" | "Z_pattern" | "diagonal" | "center_out" | "left_to_right";
+  confidence: number;
+  rationale: string;
+}
+
+/** Complete chronopath report. */
+export interface ChronopathReport {
+  gazePath: GazeTarget[];
+  segments: GazeSegment[];
+  collisions: GazeCollision[];
+  deadZones: GazeDeadZone[];
+  revealOrdering: RevealOrdering;
+  efficiencyScore: number;
+  totalGazeDistance: number;
+  fixationCount: number;
+  avgFixationMs: number;
+  summary: string;
+  timestamp: number;
+}
+
+/** High-level creative intents the Agent can detect. */
+export type CreativeIntent =
+  | "establish_hierarchy"
+  | "create_rhythm"
+  | "build_tension"
+  | "release_tension"
+  | "add_personality"
+  | "refine_timing"
+  | "harmonize_palette"
+  | "optimize_attention"
+  | "add_interactivity"
+  | "prepare_export"
+  | "explore_alternatives"
+  | "fix_accessibility"
+  | "narrative_beat"
+  | "brand_alignment"
+  | "performance_tuning"
+  | "creative_exploration";
+
+/** Design styles the engine can detect from component properties. */
+export type DetectedStyle =
+  | "minimal"
+  | "playful"
+  | "corporate"
+  | "cinematic"
+  | "brutalist"
+  | "organic"
+  | "futuristic"
+  | "retro"
+  | "elegant"
+  | "experimental"
+  | "undetermined";
+
+/** A single creative decision recorded in the session timeline. */
+export interface CreativeDecision {
+  timestamp: number;
+  action: string;
+  componentId?: string;
+  summary: string;
+  intent: CreativeIntent;
+  approved: boolean;
+}
+
+/** A context-aware recommendation. */
+export interface ContextRecommendation {
+  action: string;
+  reason: string;
+  tool: string;
+  prompt: string;
+  priority: number;
+}
+
+/** The creative direction the session is trending toward. */
+export interface CreativeDirection {
+  primaryIntent: CreativeIntent;
+  secondaryIntents: CreativeIntent[];
+  maturity: number;
+  confidence: number;
+  style: DetectedStyle;
+  velocity: number;
+  recommendations: ContextRecommendation[];
+}
+
+/** A design pattern detected in the motion spec. */
+export interface DesignPattern {
+  name: string;
+  description: string;
+  confidence: number;
+  components: string[];
+}
+
+/** Session statistics. */
+export interface SessionStats {
+  totalActions: number;
+  uniqueComponentsTouched: number;
+  averageActionsPerComponent: number;
+  timeSpentMs: number;
+  intentDistribution: Record<string, number>;
+  mostUsedTools: Array<{ tool: string; count: number }>;
+  experimentationRate: number;
+}
+
+/** Complete creative context report. */
+export interface CreativeContextReport {
+  decisions: CreativeDecision[];
+  direction: CreativeDirection;
+  patterns: DesignPattern[];
+  stats: SessionStats;
+  summary: string;
+  timestamp: number;
+}
+
+export type FlowPhase = "warming_up" | "flow" | "exploration" | "stagnation" | "cooling_down";
+
+export interface FlowStateSnapshot {
+  phase: FlowPhase;
+  momentum: number;
+  focusScore: number;
+  experimentationScore: number;
+  velocityActionsPerMin: number;
+  totalTimeMs: number;
+  phaseDurationMs: number;
+  recommendations: string[];
+}
+
+export interface HeuristicResult {
+  id: string;
+  name: string;
+  category: "timing" | "hierarchy" | "rhythm" | "contrast" | "consistency" | "accessibility" | "performance";
+  score: number;
+  rationale: string;
+  suggestion: string;
+  affectedComponents: string[];
+}
+
+export interface HeuristicsReport {
+  results: HeuristicResult[];
+  compositeScore: number;
+  topIssue: string | null;
+  quickWins: string[];
+}
+
+export type AtelierStage = "intake" | "exploration" | "refinement" | "validation" | "delivery";
+
+export interface AtelierCheckpoint {
+  stage: AtelierStage;
+  timestamp: number;
+  flowPhase: FlowPhase;
+  heuristicScore: number;
+  creativeMaturity: number;
+  recommendation: string;
+}
+
+export interface AtelierManifesto {
+  creativeDirection: string;
+  styleArchetype: string;
+  keyDecisions: string[];
+  qualityJourney: Array<{ time: number; score: number }>;
+  breakthroughs: string[];
+  finalScore: number;
+  narrative: string;
+}
+
+export interface AtelierReport {
+  stage: AtelierStage;
+  flowSnapshot: FlowStateSnapshot;
+  heuristics: HeuristicsReport | null;
+  creativeContext: CreativeContextReport | null;
+  checkpoint: AtelierCheckpoint | null;
+  nextActions: string[];
+  stageProgress: number; // 0..1 within current stage
+  overallProgress: number; // 0..1 across entire session
+  /** Human-readable summary appended by the server (`formatAtelierReport`). */
+  summary?: string;
+}
+
+/** Comprehensive intelligence summary for the project dashboard. */
+export const getIntelligenceSummary = (projectId: string) =>
+  apiGet<IntelligenceSummary>(`/projects/${projectId}/intelligence`);
+
+/** Predict the viewer's gaze trajectory through the motion sequence. */
+export const predictChronopath = (projectId: string) =>
+  apiGet<ChronopathReport>(`/projects/${projectId}/chronopath`);
+
+/** Analyze the creative session context. */
+export const analyzeCreativeContext = (projectId: string) =>
+  apiGet<CreativeContextReport>(`/projects/${projectId}/creative-context`);
+
+/** Get the current creative flow state. */
+export const getFlowState = (projectId: string) =>
+  apiGet<FlowStateSnapshot & { summary?: string }>(`/projects/${projectId}/flow-state`);
+
+/** Run design heuristics on the project. */
+export const runHeuristics = (projectId: string) =>
+  apiGet<HeuristicsReport & { summary?: string }>(`/projects/${projectId}/heuristics`);
+
+/** Get a comprehensive creative session report. */
+export const getAtelierReport = (projectId: string) =>
+  apiGet<AtelierReport & { summary?: string }>(`/projects/${projectId}/atelier`);
+
+/** Generate a final session manifesto. */
+export const generateManifesto = (projectId: string) =>
+  apiGet<AtelierManifesto>(`/projects/${projectId}/manifesto`);
+
+// ---------------------------------------------------------------------------
+// Streaming Collaboration — real-time module progress via SSE
+// (POST /api/collaboration/stream)
+// ---------------------------------------------------------------------------
+
+export type CollaborationStreamEvent =
+  | { type: "plan"; plan: CollaborationPlan }
+  | { type: "module_start"; moduleId: string; moduleName: string; objective: string }
+  | { type: "module_done"; moduleId: string; moduleName: string; confidence: number; notes: string }
+  | { type: "module_error"; moduleId: string; error: string }
+  | { type: "merge_start" }
+  | { type: "merge_done"; conflictResolutions: string[] }
+  | { type: "done"; result: CollaborationResult }
+  | { type: "error"; message: string };
+
+/**
+ * Stream a collaboration run over SSE. Parses the text/event-stream frames
+ * and dispatches typed events. Returns a Promise that resolves when the
+ * stream ends; the caller can pass an AbortSignal to cancel.
+ */
+export async function streamCollaboration(
+  request: string,
+  onEvent: (event: CollaborationStreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch("/api/collaboration/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ request }),
+    signal,
+  });
+  if (!res.ok || !res.body) {
+    throw new Error(`collaboration stream failed: ${res.status}`);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop() ?? "";
+    for (const frame of frames) {
+      const dataLine = frame.match(/^data:\s*(.*)$/m)?.[1];
+      if (!dataLine) continue;
+      try {
+        onEvent(JSON.parse(dataLine) as CollaborationStreamEvent);
+      } catch {
+        /* skip malformed frame */
+      }
+    }
+  }
+}
