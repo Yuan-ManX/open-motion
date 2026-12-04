@@ -141,6 +141,11 @@ import { gravitationalPullTemplate } from "./gravitationalPull.js";
 import { echoRippleTemplate } from "./echoRipple.js";
 import { prismRefractTemplate } from "./prismRefract.js";
 import { fractureBloomTemplate } from "./fractureBloom.js";
+import { kaleidoscopeBloomTemplate } from "./kaleidoscopeBloom.js";
+import { stardustTrailTemplate } from "./stardustTrail.js";
+import { zenRakeTemplate } from "./zenRake.js";
+import { pendulumTemplate } from "./pendulum.js";
+import { voronoiPulseTemplate } from "./voronoiPulse.js";
 import type { ComponentDraft, TemplateDef } from "./helper.js";
 
 export const TEMPLATES: TemplateDef[] = [
@@ -285,6 +290,11 @@ export const TEMPLATES: TemplateDef[] = [
   echoRippleTemplate,
   prismRefractTemplate,
   fractureBloomTemplate,
+  kaleidoscopeBloomTemplate,
+  stardustTrailTemplate,
+  zenRakeTemplate,
+  pendulumTemplate,
+  voronoiPulseTemplate,
 ];
 
 export function getTemplate(id: string): TemplateDef | undefined {
