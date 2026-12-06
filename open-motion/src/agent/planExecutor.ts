@@ -63,6 +63,48 @@ function nextActionId(): string {
 }
 
 /**
+ * A plan action paired with the character offset where its trigger appears in
+ * the user message. Offsets let the final action list follow the user's
+ * phrasing order, so a "create X -> tune -> create Y -> tune" chain resolves
+ * the __last__ placeholder against the correct just-created component at each
+ * step instead of a fixed block order.
+ */
+interface ActionDraft {
+  action: PlanAction;
+  offset: number;
+}
+
+/** Tokens that signal a property request rather than a new component name. */
+const NON_CONTENT_TOKENS = new Set([
+  "delay", "duration", "easing", "timing", "color", "colour", "style",
+  "preset", "template", "loop", "trigger", "opacity", "scale", "rotation",
+  "position", "physics", "spring", "stagger", "cascade", "wave", "ripple",
+]);
+
+/** Pronouns and deictic tokens that are never a layer name. */
+const PRONOUN_TOKENS = new Set([
+  "it", "this", "that", "these", "those", "them", "one", "something",
+  "everything", "nothing", "things", "all",
+]);
+
+/**
+ * Heuristic guard for bare-noun create detection. Rejects phrases that are
+ * clearly property values ("200ms", "50%"), pronouns ("make it bouncy"), or
+ * property keywords ("add a delay") so they are not mistaken for a request to
+ * create a new component.
+ */
+function isPlausibleLayerName(raw: string): boolean {
+  const name = raw.trim();
+  if (!name) return false;
+  if (/\d/.test(name)) return false;
+  const tokens = name.toLowerCase().split(/[\s-]+/).filter(Boolean);
+  if (tokens.length === 0) return false;
+  if (PRONOUN_TOKENS.has(tokens[0])) return false;
+  if (NON_CONTENT_TOKENS.has(tokens[tokens.length - 1])) return false;
+  return true;
+}
+
+/**
  * Compose a structured plan from a user message and the current spec.
  * Rule-based so it works in mock mode without an LLM round-trip.
  *
@@ -71,19 +113,23 @@ function nextActionId(): string {
  */
 export function composeStructuredPlan(userMessage: string, spec: MotionSpec): StructuredPlan {
   const text = userMessage.toLowerCase();
-  const actions: PlanAction[] = [];
   const firstId = spec.components[0]?.id;
   const intent = classifyIntent(userMessage);
+  const drafts: ActionDraft[] = [];
 
   // 1a. Apply effect to an existing component: "add/apply <effect> to <component>"
   //     e.g. "Add a slow fade-in to the first component" -> set_template(tpl-fade-in).
   //     Runs before the create/template block so apply-to-existing phrasing is not
   //     misrouted into add_layer with a greedy capture like "slow fade-in to the first".
   let applyEffectHandled = false;
+  let applyToStart = -1;
+  let applyToEnd = -1;
   const applyToM = userMessage.match(
     /\b(?:add|apply)\s+(?:a\s+|an\s+|the\s+)?([\w][\w\s-]*?)\s+to\s+(?:the\s+|a\s+|an\s+)?(?:first|second|third|last|selected|current)?\s*(?:component|layer|element)\b/i,
   );
   if (applyToM) {
+    applyToStart = applyToM.index ?? -1;
+    applyToEnd = applyToStart + applyToM[0].length;
     const effectRaw = applyToM[1].trim();
     // Strip trailing generic nouns (animation/effect/motion/transition) so
     // "fade-in animation" resolves to the "fade-in" alias.
@@ -97,13 +143,16 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec): St
       if (!candidate) continue;
       const resolved = resolveTemplateId(candidate);
       if (resolved) {
-        actions.push({
-          id: nextActionId(),
-          type: "apply_template",
-          description: `Apply the ${resolved} template to the target component`,
-          toolCalls: [{ tool: "set_template" as ToolName, args: { templateId: resolved }, reason: `apply ${resolved} template` }],
-          mutatesSpec: true,
-          complexity: 2,
+        drafts.push({
+          offset: applyToStart,
+          action: {
+            id: nextActionId(),
+            type: "apply_template",
+            description: `Apply the ${resolved} template to the target component`,
+            toolCalls: [{ tool: "set_template" as ToolName, args: { templateId: resolved }, reason: `apply ${resolved} template` }],
+            mutatesSpec: true,
+            complexity: 2,
+          },
         });
         applyEffectHandled = true;
         break;
@@ -111,29 +160,51 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec): St
     }
   }
 
-  // 1b. Create / template (skipped when the apply-to-component rule above
-  //     already resolved a template).
+  // 1b. Create components — scan for every create clause, including bare noun
+  //     phrases ("create a hero title" -> add_layer), so a request on an empty
+  //     project still yields executable tool calls. The executor resolves the
+  //     __last__ placeholder against the freshly created component, so
+  //     property actions emitted later can target it even when spec is empty
+  //     at plan time. The apply-to-existing range is skipped to avoid
+  //     double-counting "add a fade-in to the first component".
+  let createCount = 0;
   if (!applyEffectHandled) {
-    const createM = userMessage.match(
-      /\b(?:create|make|build|generate|design|add)\s+(?:a\s+|an\s+|the\s+)?([\w][\w\s-]*?)\s+(?:animation|effect|motion|transition|layer|element|component)\b/i,
-    );
-    if (createM) {
-      const raw = createM[1].trim();
-      const resolved = resolveTemplateId(raw);
-      actions.push({
-        id: nextActionId(),
-        type: resolved ? "apply_template" : "create_layer",
-        description: resolved
-          ? `Create a ${raw} animation from the ${resolved} template`
-          : `Add a new layer called "${raw}"`,
-        toolCalls: resolved
-          ? [{ tool: "set_template" as ToolName, args: { templateId: resolved }, reason: `apply ${resolved} template` }]
-          : [{ tool: "add_layer" as ToolName, args: { name: raw }, reason: `create ${raw} layer` }],
-        mutatesSpec: true,
-        complexity: 2,
+    const createRe =
+      /\b(create|make|build|generate|design|add)\s+(?:a\s+|an\s+|the\s+)?([\w][\w\s-]*?)(?=\s*(?:animation|effect|motion|transition|layer|element|component)\b|[,;]|\s+(?:and|then|with|using|to|apply|set|animate|make|add|create|build|generate|design)\b|\.\s|$)/gi;
+    let cm: RegExpExecArray | null;
+    while ((cm = createRe.exec(userMessage)) !== null) {
+      // Guard against zero-width matches stalling the loop.
+      if (cm.index === createRe.lastIndex) createRe.lastIndex++;
+      const offset = cm.index;
+      if (applyToStart !== -1 && offset >= applyToStart && offset < applyToEnd) continue;
+      const raw = cm[2].trim();
+      const name = raw.replace(/\s+(?:animation|effect|motion|transition|layer|element|component)$/i, "").trim();
+      if (!isPlausibleLayerName(name)) continue;
+      const resolved = resolveTemplateId(name);
+      createCount++;
+      drafts.push({
+        offset,
+        action: {
+          id: nextActionId(),
+          type: resolved ? "apply_template" : "create_layer",
+          description: resolved
+            ? `Create a ${name} animation from the ${resolved} template`
+            : `Add a new layer called "${name}"`,
+          toolCalls: resolved
+            ? [{ tool: "set_template" as ToolName, args: { templateId: resolved }, reason: `apply ${resolved} template` }]
+            : [{ tool: "add_layer" as ToolName, args: { name }, reason: `create ${name} layer` }],
+          mutatesSpec: true,
+          complexity: 2,
+        },
       });
     }
   }
+
+  // A component target exists at execution time when the spec already has a
+  // component or this plan creates one. Property actions target __last__,
+  // which the executor resolves against the most recently created component,
+  // so create-then-tune chains work even on an initially empty project.
+  const hasTarget = firstId !== undefined || createCount > 0;
 
   // NOTE: projectId is contextual — executeTool (registry.ts) injects it from
   // ctx.projectId before schema parsing. Tool args here only need componentId
@@ -142,20 +213,23 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec): St
   // 2. Style preset (project-wide; no componentId needed, field is `styleId`)
   const styleM = userMessage.match(/\b(?:playful|energetic|calm|professional|dramatic|minimal|cinematic|glassy|retro|futuristic|organic|mechanical|luxury)\b/i);
   if (styleM && firstId) {
-    actions.push({
-      id: nextActionId(),
-      type: "set_style",
-      description: `Apply the ${styleM[0]} style preset`,
-      toolCalls: [{ tool: "apply_style" as ToolName, args: { styleId: styleM[0].toLowerCase() }, reason: `${styleM[0]} style` }],
-      mutatesSpec: true,
-      complexity: 1,
+    drafts.push({
+      offset: styleM.index ?? 0,
+      action: {
+        id: nextActionId(),
+        type: "set_style",
+        description: `Apply the ${styleM[0]} style preset`,
+        toolCalls: [{ tool: "apply_style" as ToolName, args: { styleId: styleM[0].toLowerCase() }, reason: `${styleM[0]} style` }],
+        mutatesSpec: true,
+        complexity: 1,
+      },
     });
   }
 
   // 3. Easing — map colloquial tokens to EasingPreset enum values and wrap in
   //    the discriminated-union shape { type: "preset", name }.
   const easingM = userMessage.match(/\b(bouncy|bounce|springy|smooth|soft|snappy|sharp|crisp|elastic|back|linear|ease-in-out|ease-in|ease-out)\b/i);
-  if (easingM && firstId) {
+  if (easingM && hasTarget) {
     const EASING_PRESET_MAP: Record<string, string> = {
       bouncy: "bounce", bounce: "bounce", springy: "elastic",
       smooth: "smooth", soft: "soft", snappy: "snappy",
@@ -165,130 +239,165 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec): St
     };
     const presetName = EASING_PRESET_MAP[easingM[1].toLowerCase()];
     if (presetName) {
-      actions.push({
-        id: nextActionId(),
-        type: "set_easing",
-        description: `Set easing to ${presetName}`,
-        toolCalls: [{ tool: "set_easing" as ToolName, args: { componentId: "__last__", easing: { type: "preset", name: presetName } }, reason: `${presetName} easing` }],
-        mutatesSpec: true,
-        complexity: 1,
+      drafts.push({
+        offset: easingM.index ?? 0,
+        action: {
+          id: nextActionId(),
+          type: "set_easing",
+          description: `Set easing to ${presetName}`,
+          toolCalls: [{ tool: "set_easing" as ToolName, args: { componentId: "__last__", easing: { type: "preset", name: presetName } }, reason: `${presetName} easing` }],
+          mutatesSpec: true,
+          complexity: 1,
+        },
       });
     }
   }
 
   // 4. Spring physics — supply sensible defaults so all required fields are met.
-  if (/\bspring\b/i.test(text) && firstId) {
-    actions.push({
-      id: nextActionId(),
-      type: "set_easing",
-      description: "Apply spring physics",
-      toolCalls: [{ tool: "set_spring" as ToolName, args: { componentId: "__last__", stiffness: 170, damping: 14, mass: 1 }, reason: "spring physics" }],
-      mutatesSpec: true,
-      complexity: 2,
+  if (/\bspring\b/i.test(text) && hasTarget) {
+    drafts.push({
+      offset: Math.max(0, userMessage.search(/\bspring\b/i)),
+      action: {
+        id: nextActionId(),
+        type: "set_easing",
+        description: "Apply spring physics",
+        toolCalls: [{ tool: "set_spring" as ToolName, args: { componentId: "__last__", stiffness: 170, damping: 14, mass: 1 }, reason: "spring physics" }],
+        mutatesSpec: true,
+        complexity: 2,
+      },
     });
   }
 
   // 5. Duration / timing
   const durM = userMessage.match(/(\d+)\s*(ms|seconds?|s)\b/i);
-  if (durM && firstId) {
+  if (durM && hasTarget) {
     const value = parseInt(durM[1], 10);
     const ms = /ms/i.test(durM[2]) ? value : value * 1000;
-    actions.push({
-      id: nextActionId(),
-      type: "set_timing",
-      description: `Set duration to ${ms}ms`,
-      toolCalls: [{ tool: "set_duration" as ToolName, args: { componentId: "__last__", durationMs: ms }, reason: `${ms}ms duration` }],
-      mutatesSpec: true,
-      complexity: 1,
+    drafts.push({
+      offset: durM.index ?? 0,
+      action: {
+        id: nextActionId(),
+        type: "set_timing",
+        description: `Set duration to ${ms}ms`,
+        toolCalls: [{ tool: "set_duration" as ToolName, args: { componentId: "__last__", durationMs: ms }, reason: `${ms}ms duration` }],
+        mutatesSpec: true,
+        complexity: 1,
+      },
     });
-  } else if (/\b(slower|faster|slow|fast|quick|speed)\b/i.test(text) && firstId) {
+  } else if (/\b(slower|faster|slow|fast|quick|speed)\b/i.test(text) && hasTarget) {
     // No explicit number given — pick a default that matches the intent.
     // 1800ms for "slow/slower", 400ms for "fast/faster/quick" (aligns with
     // the mock provider's existing slow/fast conventions).
     const defaultMs = /\b(slower|slow)\b/i.test(text) ? 1800 : 400;
-    actions.push({
-      id: nextActionId(),
-      type: "set_timing",
-      description: `Adjust the animation duration to ${defaultMs}ms`,
-      toolCalls: [{ tool: "set_duration" as ToolName, args: { componentId: "__last__", durationMs: defaultMs }, reason: `${defaultMs}ms duration` }],
-      mutatesSpec: true,
-      complexity: 1,
+    drafts.push({
+      offset: Math.max(0, userMessage.search(/\b(slower|faster|slow|fast|quick|speed)\b/i)),
+      action: {
+        id: nextActionId(),
+        type: "set_timing",
+        description: `Adjust the animation duration to ${defaultMs}ms`,
+        toolCalls: [{ tool: "set_duration" as ToolName, args: { componentId: "__last__", durationMs: defaultMs }, reason: `${defaultMs}ms duration` }],
+        mutatesSpec: true,
+        complexity: 1,
+      },
     });
   }
 
   // 6. Color
   const hexM = userTextHex(userMessage);
-  if (hexM && firstId) {
-    actions.push({
-      id: nextActionId(),
-      type: "set_color",
-      description: `Set color to ${hexM}`,
-      toolCalls: [{ tool: "set_color" as ToolName, args: { componentId: "__last__", color: hexM }, reason: `${hexM} color` }],
-      mutatesSpec: true,
-      complexity: 1,
+  if (hexM && hasTarget) {
+    drafts.push({
+      offset: Math.max(0, userMessage.indexOf(hexM)),
+      action: {
+        id: nextActionId(),
+        type: "set_color",
+        description: `Set color to ${hexM}`,
+        toolCalls: [{ tool: "set_color" as ToolName, args: { componentId: "__last__", color: hexM }, reason: `${hexM} color` }],
+        mutatesSpec: true,
+        complexity: 1,
+      },
     });
   }
 
-  // 7. Choreography (project-wide; no componentId). Map captured tokens to
-  //    the ApplyChoreographyInput pattern enum and skip unmatched tokens
-  //    (converge/spiral/explosion/etc. are not valid enum values).
+  // 7. Choreography (project-wide; no componentId). Eligible when the spec
+  //    already has 2+ components or this plan creates enough to reach 2, so
+  //    "create two shapes then apply a cascade" plans correctly on an empty
+  //    project. Map captured tokens to the ApplyChoreographyInput pattern enum
+  //    and skip unmatched tokens (converge/spiral/explosion/etc. are not valid
+  //    enum values).
   const choreoM = userMessage.match(/\b(cascade|wave|ripple|canon|converge|spiral|explosion|assembly|breathing|domino|scatter)\b/i);
-  if (choreoM && spec.components.length >= 2) {
+  if (choreoM && spec.components.length + createCount >= 2) {
     const CHOREO_MAP: Record<string, string> = {
       cascade: "cascade", wave: "wave", ripple: "ripple_out", canon: "canon",
     };
     const pattern = CHOREO_MAP[choreoM[1].toLowerCase()];
     if (pattern) {
-      actions.push({
-        id: nextActionId(),
-        type: "choreograph",
-        description: `Apply ${pattern} choreography to ${spec.components.length} components`,
-        toolCalls: [{ tool: "apply_choreography" as ToolName, args: { pattern }, reason: `${pattern} pattern` }],
-        mutatesSpec: true,
-        complexity: 3,
+      drafts.push({
+        offset: choreoM.index ?? 0,
+        action: {
+          id: nextActionId(),
+          type: "choreograph",
+          description: `Apply ${pattern} choreography to ${spec.components.length + createCount} components`,
+          toolCalls: [{ tool: "apply_choreography" as ToolName, args: { pattern }, reason: `${pattern} pattern` }],
+          mutatesSpec: true,
+          complexity: 3,
+        },
       });
     }
   }
 
   // 8. Preset
   const presetM = userMessage.match(/\b(shake|wiggle|float|glow|heartbeat|typewriter)\b/i);
-  if (presetM && firstId) {
+  if (presetM && hasTarget) {
     const name = resolvePresetName(presetM[1]);
-    actions.push({
-      id: nextActionId(),
-      type: "apply_preset",
-      description: `Apply the ${name ?? presetM[1]} preset`,
-      toolCalls: [{ tool: "apply_preset" as ToolName, args: { componentId: "__last__", preset: name ?? presetM[1].toLowerCase() }, reason: `${presetM[1]} preset` }],
-      mutatesSpec: true,
-      complexity: 2,
+    drafts.push({
+      offset: presetM.index ?? 0,
+      action: {
+        id: nextActionId(),
+        type: "apply_preset",
+        description: `Apply the ${name ?? presetM[1]} preset`,
+        toolCalls: [{ tool: "apply_preset" as ToolName, args: { componentId: "__last__", preset: name ?? presetM[1].toLowerCase() }, reason: `${presetM[1]} preset` }],
+        mutatesSpec: true,
+        complexity: 2,
+      },
     });
   }
 
   // 9. Export
   const exportM = userMessage.match(/\bexport\s+(?:to\s+)?(html|css|react|lottie|video|code)\b/i);
   if (exportM) {
-    actions.push({
-      id: nextActionId(),
-      type: "export",
-      description: `Export to ${exportM[1].toUpperCase()}`,
-      toolCalls: [{ tool: `export_${exportM[1]}` as ToolName, args: {}, reason: `${exportM[1]} export` }],
-      mutatesSpec: false,
-      complexity: 1,
+    drafts.push({
+      offset: exportM.index ?? 0,
+      action: {
+        id: nextActionId(),
+        type: "export",
+        description: `Export to ${exportM[1].toUpperCase()}`,
+        toolCalls: [{ tool: `export_${exportM[1]}` as ToolName, args: {}, reason: `${exportM[1]} export` }],
+        mutatesSpec: false,
+        complexity: 1,
+      },
     });
   }
 
   // 10. Analysis
   if (/\b(analyze|analyse|check|inspect|evaluate)\b/i.test(text)) {
     const analysisType = userMessage.match(/\b(mood|emotion|principles|pacing|rhythm|narrative|accessibility|performance|restraint)\b/i)?.[1] ?? "motion";
-    actions.push({
-      id: nextActionId(),
-      type: "analyze",
-      description: `Analyze ${analysisType}`,
-      toolCalls: [{ tool: `analyze_${analysisType}` as ToolName, args: {}, reason: `${analysisType} analysis` }],
-      mutatesSpec: false,
-      complexity: 1,
+    drafts.push({
+      offset: Math.max(0, userMessage.search(/\b(analyze|analyse|check|inspect|evaluate)\b/i)),
+      action: {
+        id: nextActionId(),
+        type: "analyze",
+        description: `Analyze ${analysisType}`,
+        toolCalls: [{ tool: `analyze_${analysisType}` as ToolName, args: {}, reason: `${analysisType} analysis` }],
+        mutatesSpec: false,
+        complexity: 1,
+      },
     });
   }
+
+  // Order actions by the user's phrasing so create -> tune -> create -> tune
+  // chains resolve __last__ against the correct component at each step.
+  drafts.sort((a, b) => a.offset - b.offset);
+  const actions: PlanAction[] = drafts.map((d) => d.action);
 
   // Fallback: if no actions matched, emit a single "synthesize" action
   // so the plan is never empty.
