@@ -5,7 +5,7 @@ import { assembleAgentContext } from "./context.js";
 import { buildToolSpecs } from "./tools/schema.js";
 import { executeTool, type ToolContext, type ToolResult } from "./tools/registry.js";
 import { addMemory, listMemory, restoreMemory, compressMemory } from "./memory/store.js";
-import { buildPlan } from "./planner.js";
+import { buildPlan, type PlanStep } from "./planner.js";
 import { think, reevaluateConstraints } from "./reasoning.js";
 import { reflectOnSuccess } from "./motionReflection.js";
 import {
@@ -3604,6 +3604,11 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
   // mutations to detect NEW constraints that appeared as a result of the
   // agent's own edits so the agent can adjust mid-turn.
   let initialConstraints: string[] = [];
+  // Whether this turn takes the structured plan-then-execute path. Computed
+  // once here so the emitted "plan" event and the executor's plan_progress
+  // counts describe the same action set.
+  let usePlanMode = false;
+  let planModePlan: StructuredPlan | null = null;
   if (initialSpec) {
     // Structured thinking trace: analyze the request, evaluate constraints,
     // consider options, and commit to an approach — all before planning.
@@ -3618,12 +3623,30 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
       chosenApproach: trace.chosenApproach,
     });
 
-    const plan = buildPlan(userMessage, initialSpec);
-    onEvent({ type: "plan", steps: plan.steps, summary: plan.summary });
+    usePlanMode = shouldUsePlanMode(userMessage, initialSpec);
+    let planSteps: PlanStep[];
+    let planSummary: string;
+    if (usePlanMode) {
+      // In plan-then-execute mode the displayed plan must mirror the actions
+      // executeStructuredPlan actually runs, so plan.steps aligns 1:1 with the
+      // plan_progress.total count the executor emits. Without this the plan
+      // card advertises more steps than are ever executed.
+      planModePlan = composeStructuredPlan(userMessage, initialSpec);
+      planSteps = planModePlan.actions.map((a) => ({
+        tool: a.toolCalls[0]?.tool ?? a.type,
+        description: a.description,
+      }));
+      planSummary = planModePlan.summary;
+    } else {
+      const plan = buildPlan(userMessage, initialSpec);
+      planSteps = plan.steps;
+      planSummary = plan.summary;
+    }
+    onEvent({ type: "plan", steps: planSteps, summary: planSummary });
 
     // Decompose the plan into a goal tree so the user can see intent phases
     // and live progress as each tool call advances a goal.
-    goalTree = decomposeGoal(userMessage, plan.steps);
+    goalTree = decomposeGoal(userMessage, planSteps);
     onEvent({ type: "goal", root: serializeGoal(goalTree) });
   }
 
@@ -3755,8 +3778,10 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
   // cancel support. This runs BEFORE the composition pre-pass so complex
   // multi-action requests get the full plan treatment (reviewable, cancellable)
   // instead of being shortcut by composition.
-  if (initialSpec && shouldUsePlanMode(userMessage, initialSpec)) {
-    const structuredPlan = composeStructuredPlan(userMessage, initialSpec);
+  if (initialSpec && usePlanMode) {
+    // Reuse the plan composed above (it already backs the "plan" event) so
+    // the executed action set is exactly the one shown to the user.
+    const structuredPlan = planModePlan ?? composeStructuredPlan(userMessage, initialSpec);
     if (structuredPlan.totalToolCalls > 0) {
       logger.info("plan-then-execute mode", {
         actions: structuredPlan.actions.length,
