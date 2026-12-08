@@ -1,13 +1,9 @@
 <div align="center">
-  <img src="./assets/readme/openmotion-brand.webp" width="520" alt="OpenMotion">
-  <h1>AI 原生动效设计平台</h1>
-  <p><strong>用语言导演动效，在画布上精修，交付到真实网页。</strong></p>
-  <p>OpenMotion 是一个开源工作台，用于创建、编辑和交付浏览器原生动效。</p>
-  <p>
-    <a href="#快速开始">快速开始</a> ·
-    <a href="#创作流程">创作流程</a> ·
-    <a href="./README.md">English</a>
-  </p>
+  <img src="./assets/readme/openmotion-mark.gif" width="128" height="128" alt="OpenMotion M">
+  <h1>OpenMotion</h1>
+  <p><strong>开源 · AI 原生动效设计平台</strong></p>
+  <p>从一句创意到一段可以逐帧编辑、发布和复用的动效。</p>
+  <p><a href="#核心能力">核心能力</a> · <a href="#快速开始">快速开始</a> · <a href="#路线图">路线图</a> · <a href="#参与贡献">参与贡献</a> · <a href="./README.md">English</a></p>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-20252d?style=flat-square" alt="MIT 许可证"></a>
   <a href="https://github.com/Yuan-ManX/open-motion/stargazers"><img src="https://img.shields.io/github/stars/Yuan-ManX/open-motion?style=flat-square&amp;color=ff893b" alt="GitHub Stars"></a>
 </div>
@@ -16,26 +12,50 @@
 
 ![OpenMotion 工作台，包含 Agent 对话、实时画布、图层面板和时间轴](./assets/readme/studio.webp)
 
-## 创作流程
+## 为什么是 OpenMotion
 
-**描述 → 预览 → 精修 → 交付**
+“让卡片更轻一点，标题晚半拍，再给减少动态效果的用户一版。”在 OpenMotion 里，这类创意反馈可以直接交给 Motion Agent。Agent 在同一个工程里处理图层、关键帧和时序，你可以边看实时画布边调整，也可以把满意的效果交付到网页或封装起来复用。
 
-OpenMotion 把 Motion Agent、浏览器运行时和时间轴放在同一个工作台里。Agent 操作的是可编辑的图层、关键帧和节奏。你可以在画布上直接看效果，自己微调细节，也可以让 Agent 继续修改。
-
-| 步骤 | 你可以做什么 |
+| 使用场景 | 可以在 OpenMotion 里完成什么 |
 | --- | --- |
-| **描述** | 从一句话或一个模板起步。多步骤编辑可以先查看 Agent 的计划，再跟踪执行进度。 |
-| **预览** | 在浏览器里播放作品、拖动时间轴，检查单个图层的表现。 |
-| **精修** | 手动调节关键帧、缓动和时序，也可以对比变体、迁移动效风格，或检查无障碍与时序问题。 |
-| **交付** | 导出 HTML、CSS、React、Framer、Lottie 或 JSON，也可以渲染视频，或把动效封装成可复用的 Agent Skill。 |
+| **产品与交互设计** | 给产品首屏、加载状态或界面切换做动效，统一缓动和节奏。 |
+| **品牌与动效设计** | 用文字、路径、粒子或着色器搭建画面，探索同一个构图的不同运动风格。 |
+| **前端交付** | 在浏览器中预览效果，根据目标选择网页代码、动画数据或视频。 |
+| **Agent 工作流** | 用可复用的 Skill 保留动效方案，通过 MCP 将工作台接入外部 Agent。 |
 
-## 工作台能力
+## 核心能力
 
-![OpenMotion 模板库，展示可实时预览的动效模板](./assets/readme/templates.webp)
+### Motion Agent 与可编辑画布
 
-- **浏览器原生动效引擎。** 支持运动模糊、修剪路径、重复器、时间重映射、文字动画和着色器特效。
-- **动效智能。** Motion DNA 提取缓动、时序和变换等特征，可用于比较组件，并把一个动画的运动风格迁移到另一个组件。
-- **可编程的工作台。** 检查点支持回滚，全文搜索帮助定位项目内容。外部 Agent 可以通过模型上下文协议（MCP）调用运行时。
+用自然语言创建或修改动效。多步骤请求可以拆成计划，界面会显示工具调用与进度。生成的图层继续留在时间轴上，可以检查单层、微调缓动和关键帧，或借助检查点回滚。
+
+### 面向浏览器的动效引擎
+
+实时画布、图层面板和多轨时间轴支持手动精修。可以用运动模糊、修剪路径、重复器与时间重映射控制运动，也可以用文字动画、着色器和粒子搭建画面。用拖动时间轴检查入场、停顿和退场之间的节奏。
+
+![OpenMotion 的实时画布与模板库](./assets/readme/templates.webp)
+
+*从模板库预览动效，再应用到画布和时间轴。*
+
+### 变体、Motion DNA 与质量检查
+
+- **探索变体。** 从同一个动效出发，尝试不同的时长、方向、强度和缓动。
+- **迁移风格。** Motion DNA 用缓动、时序和变换描述组件的运动特征，支持比较组件与迁移运动风格。
+- **组织节奏。** 通过编排调整图层间的先后关系和错峰节奏。
+- **检查质量。** 查找时序冲突、视觉密度和无障碍风险，让每轮修改都有具体的检查依据。
+
+![OpenMotion 项目健康面板](./assets/readme/health.webp)
+
+### 从作品到可复用的动效
+
+| 目标 | 工作方式 |
+| --- | --- |
+| 网页与应用 | 导出 HTML、CSS、React 或 Framer，按交付场景选择格式。 |
+| 动画数据 | 导出 Lottie 或 JSON，供支持相应格式的下游工具使用。 |
+| 视频与演示 | 使用 Chrome 和 FFmpeg 渲染 MP4、WebM 或 GIF。 |
+| 其他项目与 Agent | 将动效封装为 Skill，也可通过 MCP 连接外部 Agent。 |
+
+![OpenMotion 导出对话框](./assets/readme/export.webp)
 
 ## 快速开始
 
@@ -50,23 +70,47 @@ npm run dev
 
 打开 [localhost:4000](http://localhost:4000)。API 默认运行在 `7000` 端口。
 
-在 Agent 面板点选 **Build a hero scene**，体验一次多步骤编辑。也可以打开 **Assets → Templates**，把动效预设应用到画布。内置 Mock Agent 可以离线运行，无需 API 密钥。
+内置 Mock Agent 可以离线运行，无需 API 密钥。
 
 如需接入 OpenAI 兼容模型，在启动前设置环境变量 `OPENAI_API_KEY`。按服务商要求设置 `OPENAI_BASE_URL` 和 `MODEL`。视频渲染所需的 Chrome 配置等选项见[环境变量示例](./.env.example)。
 
-## 项目结构
+### 体验第一段动效
 
-| 模块 | 源码 |
+1. 在 **Assets → Templates** 中选择一个动效模板，例如 **Aurora Borealis**，载入场景。
+2. 在 Agent 面板发送 `create a hero title, animate it in, apply a bounce easing and set the duration to 700ms`，查看 Agent 创建图层、设置弹跳缓动并调整时长。
+3. 拖动时间轴，选中一个图层检查关键帧。打开 **Intel → Health** 查看项目指标，也可以从 **Export** 选择交付格式。
+
+### 初次使用常见问题
+
+<details>
+<summary>没有模型密钥，可以体验哪些操作？</summary>
+
+可以本地浏览模板、编辑和预览项目，也可以用内置 Mock Agent 体验预设的对话指令。需要更灵活的自然语言交互时，可以接入模型服务。
+</details>
+
+<details>
+<summary>给网页和给演示文稿交付的格式怎么选？</summary>
+
+给网页或应用交付时，可以先看 HTML、CSS 或 React。希望在兼容播放器中保留动画数据时可选 Lottie。需要在演示文稿或社交媒体中直接播放时，选 MP4、WebM 或 GIF，并按环境变量示例配置渲染依赖。
+</details>
+
+## 路线图
+
+以下是开放讨论的产品方向，欢迎通过 Issues 一起细化优先级。
+
+| 方向 | 希望解决的问题 |
 | --- | --- |
-| React 编辑器、画布与时间轴 | [`web/src`](./web/src) |
-| Agent 编排与动效原语 | [`agent`](./open-motion/src/agent) · [`motion`](./open-motion/src/motion) |
-| SQLite 持久化与全文搜索 | [`db`](./open-motion/src/db) |
-| 导出管线与 MCP 传输层 | [`export`](./open-motion/src/export) · [`mcp`](./open-motion/src/mcp) |
-
-运行 `npm run typecheck` 检查前后端类型，或运行 `npm run build` 构建两个工作区。
+| **首次创作** | 用更多带引导的示例，让新用户快速走完从提示词到导出的完整流程。 |
+| **精细编辑** | 改善复杂场景中的多轨导航、曲线调节和批量操作。 |
+| **动效质量** | 让减少动态效果的变体、排查结果和修改建议更容易预览与比较。 |
+| **交付与复用** | 扩充导出兼容性示例，丰富可分享的模板与 Skill，完善 MCP 接入示例。 |
 
 ## 参与贡献
 
-欢迎分享可复现的 Bug、动效模板，或改进编辑器与 Agent。功能提议和 Bug 可以提交到 [Issues](https://github.com/Yuan-ManX/open-motion/issues)。提交 Pull Request 时，请简述改动，有视觉变化时附上预览。
+- **反馈问题。** 在 [Issues](https://github.com/Yuan-ManX/open-motion/issues) 里附上复现步骤、浏览器和 Node.js 版本。如果问题涉及动效，欢迎附上短录屏或示例工程。
+- **分享动效。** 可以贡献模板、动效配方或可复用的 Skill。附一张预览，并说明适用场景与可调整的参数。
+- **提出改进。** 欢迎改进编辑体验、Agent 行为、导出兼容性以及双语文档。提交 [Pull Request](https://github.com/Yuan-ManX/open-motion/pulls) 时请说明受影响的工作流、验证方式，视觉改动请附前后对比。
 
-OpenMotion 采用 [MIT 许可证](./LICENSE)。
+## 许可证
+
+OpenMotion 使用 [MIT 许可证](./LICENSE)。
