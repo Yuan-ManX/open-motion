@@ -204,6 +204,20 @@ function generateMarkdown(spec: MotionSpec, options: DocOptions): string {
     }
   }
 
+  // Lossless component source — makes the document round-trippable. Paste the
+  // JSON block back into "Import spec" to recreate every component with its
+  // exact timing, easing, keyframes, style, triggers and layer grouping.
+  lines.push("## Component Source (lossless)");
+  lines.push("");
+  lines.push(
+    "Portable, machine-readable snapshot of every component. Paste this block into **Import spec** to recreate the motion in any project.",
+  );
+  lines.push("");
+  lines.push("```json");
+  lines.push(JSON.stringify(components, null, 2));
+  lines.push("```");
+  lines.push("");
+
   // Footer
   lines.push("---");
   lines.push("");

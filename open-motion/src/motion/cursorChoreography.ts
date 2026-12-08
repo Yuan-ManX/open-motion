@@ -222,3 +222,112 @@ export function matchCursorChoreography(query: string): CursorChoreography | nul
   const results = searchCursorChoreographies(q);
   return results[0] ?? null;
 }
+
+// ---------------------------------------------------------------------------
+// Flat view model for catalog consumers (frontend inspector + agent). The
+// canonical choreography is step-based and rich; this serializer derives the
+// compact display metrics (intensity, radius, duration, easing, etc.) from
+// the real step data so every field is a concrete value — never NaN or
+// undefined. `pattern` mirrors the canonical `category` taxonomy.
+// ---------------------------------------------------------------------------
+
+export interface CursorEasingView {
+  type: "preset" | "bezier" | "spring";
+  name?: string;
+}
+
+export interface CursorChoreographyView {
+  id: string;
+  name: string;
+  pattern: CursorPattern;
+  description: string;
+  radius: number;
+  intensity: number;
+  easing: CursorEasingView;
+  durationMs: number;
+  trailsCursor: boolean;
+  idealElementCount: number;
+  tags: string[];
+}
+
+/** Pull the first numeric literal out of a token like "6px" or "var(--magnet-x, 6px)". */
+function firstNumber(token: number | string): number {
+  if (typeof token === "number") return token;
+  const m = String(token).match(/-?\d+(?:\.\d+)?/);
+  return m ? Number(m[0]) : 0;
+}
+
+/** Display-only fallbacks used when a choreography has no measurable transform data. */
+const CATEGORY_HINTS: Record<
+  CursorPattern,
+  { radius: number; idealElementCount: number }
+> = {
+  magnetic: { radius: 48, idealElementCount: 1 },
+  tactile: { radius: 28, idealElementCount: 4 },
+  lively: { radius: 36, idealElementCount: 6 },
+  subtle: { radius: 20, idealElementCount: 3 },
+  playful: { radius: 40, idealElementCount: 12 },
+  professional: { radius: 24, idealElementCount: 2 },
+};
+
+export function serializeCursorChoreography(c: CursorChoreography): CursorChoreographyView {
+  const steps = c.steps ?? [];
+  const durationMs = steps.reduce(
+    (max, s) => Math.max(max, s.effect?.durationMs ?? 0),
+    0,
+  );
+
+  // Primary easing: the first hover/enter/down response, else the first step.
+  const primary =
+    steps.find((s) => s.on === "hover" || s.on === "enter" || s.on === "down") ??
+    steps[0];
+  const easing: CursorEasingView = {
+    type: "preset",
+    name: primary?.effect?.easing ?? "ease-out",
+  };
+
+  // Intensity 0..1 from the largest property delta across all response steps.
+  let scaleDelta = 0;
+  let translatePx = 0;
+  let brightnessDelta = 0;
+  for (const s of steps) {
+    const props = s.effect?.properties ?? {};
+    for (const [key, pair] of Object.entries(props)) {
+      if (!Array.isArray(pair) || pair.length < 2) continue;
+      const delta = Math.abs(firstNumber(pair[1]) - firstNumber(pair[0]));
+      if (key.startsWith("scale")) scaleDelta = Math.max(scaleDelta, delta);
+      else if (key.startsWith("translate")) translatePx = Math.max(translatePx, delta);
+      else if (key === "brightness" || key === "opacity")
+        brightnessDelta = Math.max(brightnessDelta, delta);
+    }
+  }
+  const intensity = Math.min(
+    1,
+    Math.max(0.05, scaleDelta * 5 + translatePx / 40 + brightnessDelta * 2),
+  );
+
+  const hint = CATEGORY_HINTS[c.category] ?? { radius: 32, idealElementCount: 1 };
+  const radius = translatePx > 0 ? Math.max(16, Math.round(translatePx * 2)) : hint.radius;
+  const trailsCursor = c.tags.includes("trail");
+
+  return {
+    id: c.id,
+    name: c.name,
+    pattern: c.category,
+    description: c.description,
+    radius,
+    intensity: Math.round(intensity * 100) / 100,
+    easing,
+    durationMs,
+    trailsCursor,
+    idealElementCount: hint.idealElementCount,
+    tags: c.tags,
+  };
+}
+
+/** List choreographies as flat views, optionally filtered by pattern/category. */
+export function listCursorChoreographyViews(
+  pattern?: CursorPattern,
+): CursorChoreographyView[] {
+  return listCursorChoreography(pattern).map(serializeCursorChoreography);
+}

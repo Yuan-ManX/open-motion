@@ -117,6 +117,10 @@ export const TEMPLATE_ALIASES: Record<string, string> = {
   flip: "tpl-flip-in",
   "flip-in": "tpl-flip-in",
   spin: "tpl-spin",
+  "spin-in": "tpl-flip-in",
+  "spinin": "tpl-flip-in",
+  "spin-entrance": "tpl-flip-in",
+  "spinentrance": "tpl-flip-in",
   spinner: "tpl-spin",
   "loading-spinner": "tpl-spin",
   loading: "tpl-spin",
@@ -317,6 +321,14 @@ export function resolveTemplateId(raw: string): string | null {
   const words = normalized.split("-").filter(Boolean);
   for (let i = 1; i < words.length; i++) {
     const sub = words.slice(i).join("-");
+    if (TEMPLATE_ALIASES[sub]) return TEMPLATE_ALIASES[sub];
+  }
+  // Also strip trailing words: a phrase like "scale up" or "spring entrance"
+  // carries a trailing descriptor that is not part of the alias, so the
+  // leading token ("scale", "spring") can still resolve to a real template
+  // instead of falling through to an empty add_layer.
+  for (let i = words.length - 1; i > 0; i--) {
+    const sub = words.slice(0, i).join("-");
     if (TEMPLATE_ALIASES[sub]) return TEMPLATE_ALIASES[sub];
   }
   return null;

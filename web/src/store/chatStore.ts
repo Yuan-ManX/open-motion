@@ -80,6 +80,10 @@ interface ChatState {
   plan: AgentPlan | null;
   completedStepIndices: number[];
   activeStepIndex: number;
+  // Authoritative execution progress emitted in structured-plan mode
+  // (plan_progress / plan_state events). Null in free-form ReAct mode,
+  // where progress is inferred from tool-call/step matching instead.
+  planProgress: { completed: number; total: number; failed: number } | null;
   reasoningText: string;
   thinking: ThinkingTrace | null;
   reflection: { text: string; failedTools: string[]; suggestion?: string } | null;
@@ -163,6 +167,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   plan: null,
   completedStepIndices: [],
   activeStepIndex: -1,
+  planProgress: null,
   reasoningText: "",
   thinking: null,
   reflection: null,
@@ -214,6 +219,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       plan: null,
       completedStepIndices: [],
       activeStepIndex: -1,
+      planProgress: null,
       reasoningText: "",
       thinking: null,
       reflection: null,
@@ -240,7 +246,34 @@ export const useChatStore = create<ChatState>((set, get) => ({
         if (activeStreamId !== myStreamId) return;
         switch (event.type) {
           case "plan":
-            set({ plan: { steps: event.steps, summary: event.summary }, completedStepIndices: [], activeStepIndex: -1 });
+            set({
+              plan: { steps: event.steps, summary: event.summary },
+              completedStepIndices: [],
+              activeStepIndex: -1,
+              planProgress: null,
+            });
+            break;
+          case "plan_progress":
+            // Structured-plan mode reports completed/total authoritatively;
+            // preserve any previously observed failed count from plan_state.
+            set({
+              planProgress: {
+                completed: event.completed,
+                total: event.total,
+                failed: get().planProgress?.failed ?? 0,
+              },
+            });
+            break;
+          case "plan_state":
+            // Full plan snapshot from cancel_plan/get_plan_state tooling —
+            // carries the failed count, which progress events do not.
+            set({
+              planProgress: {
+                completed: event.completed,
+                total: event.total,
+                failed: event.failed,
+              },
+            });
             break;
           case "thinking":
             set({
@@ -779,6 +812,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       plan: null,
       completedStepIndices: [],
       activeStepIndex: -1,
+      planProgress: null,
       reasoningText: "",
       thinking: null,
       reflection: null,

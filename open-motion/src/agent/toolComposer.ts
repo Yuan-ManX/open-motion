@@ -1675,6 +1675,15 @@ const PATTERNS: CompositionPattern[] = [
   {
     name: "physics-simulate",
     match: (msg, _ctx) => {
+      // Guard: when the user is *creating* an animation from a name (e.g.
+      // "create a spring entrance animation"), defer to the template path
+      // (mock provider / set_template). simulate_physics resets the spec
+      // and would wipe out the template the user just asked for. Pure
+      // simulation requests ("simulate spring physics") carry no create
+      // verb + animation noun, so they still reach this composition.
+      if (/\b(?:create|make|build|generate|design|add)\b/i.test(msg) && /\b(?:animation|effect|motion|transition|entrance|layer|element|component)\b/i.test(msg)) {
+        return null;
+      }
       if (!has(msg, "physics", "spring", "gravity", "projectile", "friction", "pendulum")) return null;
       // Guard: when the user wants to *analyze* the composition through
       // physics principles (rather than generate a new simulation), defer
