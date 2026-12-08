@@ -1,143 +1,72 @@
 <div align="center">
-
-<img src="./assets/OpenMotion-Logo.png" alt="OpenMotion Logo">
-
-# OpenMotion
-
-**AI 原生的动效运行时。**
-**开源动效运行时 —— 活的 Web 画布融合自研专业动效图形引擎，事务化、可编程。**
-
-**动效活在真实的网页与视频里 —— 可对话修改、可组合、可全文检索、可被任意 AI Agent 复用。**
-
-> 动效在哪里运行，就在哪里交付。OpenMotion 是一个动效运行时：一张活的 Web 原生执行表面，配以完整的动效图形引擎——动态模糊、空对象、路径修剪、重复器、运动拖尾、时间重映射——内建检查点回滚语义、跨实体的全文检索、先规划后执行的编排，以及 MCP 原生的 Agent 表面。你尽情拉伸、弹跳、挤压你的想法；运行时让它们保持存活、可检索、可回溯。
-
-
-![Version](https://img.shields.io/badge/version-1.0.0-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
-![Stars](https://img.shields.io/github/stars/Yuan-ManX/open-motion?style=social)
-
-#### [English](./README.md) | [中文文档](./README_CN.md)
-
+  <img src="./assets/readme/openmotion-brand.webp" width="520" alt="OpenMotion">
+  <h1>AI 原生动效设计平台</h1>
+  <p><strong>用语言导演动效，在画布上精修，交付到真实网页。</strong></p>
+  <p>OpenMotion 是一个开源工作台，用于创建、编辑和交付浏览器原生动效。</p>
+  <p>
+    <a href="#快速开始">快速开始</a> ·
+    <a href="#创作流程">创作流程</a> ·
+    <a href="./README.md">English</a>
+  </p>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-20252d?style=flat-square" alt="MIT 许可证"></a>
+  <a href="https://github.com/Yuan-ManX/open-motion/stargazers"><img src="https://img.shields.io/github/stars/Yuan-ManX/open-motion?style=flat-square&amp;color=ff893b" alt="GitHub Stars"></a>
 </div>
 
+<br>
 
-## 概览
+![OpenMotion 工作台，包含 Agent 对话、实时画布、图层面板和时间轴](./assets/readme/studio.webp)
 
-OpenMotion 是一个动效运行时——不是一个带预览窗口的设计工具，而是一片动效原生存活的执行表面。你不再面对一条只能凝视的时间轴，而是编程一个运行时：与动效 Agent 对话，它在动效真正运行的地方——HTML 与视频——构建、调优、交付。每一个模板在被选中的瞬间即已存活；每一个组件都可以用自然语言重塑；你打磨出的每一段动效，都能被打包成 **skill**，交给任意 AI 复用。每一次变更都被检查点守护，每一个实体都可被检索，每一个计划都可审视、可取消。
+## 创作流程
 
-动效在这里是活的、可编程的、事务化的产物——而非静态文件。
+**描述 → 预览 → 精修 → 交付**
 
+OpenMotion 把 Motion Agent、浏览器运行时和时间轴放在同一个工作台里。Agent 操作的是可编辑的图层、关键帧和节奏。你可以在画布上直接看效果，自己微调细节，也可以让 Agent 继续修改。
 
-## 为什么是 OpenMotion
+| 步骤 | 你可以做什么 |
+| --- | --- |
+| **描述** | 从一句话或一个模板起步。多步骤编辑可以先查看 Agent 的计划，再跟踪执行进度。 |
+| **预览** | 在浏览器里播放作品、拖动时间轴，检查单个图层的表现。 |
+| **精修** | 手动调节关键帧、缓动和时序，也可以对比变体、迁移动效风格，或检查无障碍与时序问题。 |
+| **交付** | 导出 HTML、CSS、React、Framer、Lottie 或 JSON，也可以渲染视频，或把动效封装成可复用的 Agent Skill。 |
 
-传统动效工具分裂为两个阵营：网页画布工具止步于简单转场，时间轴厚重的动效图形套件则困在导出管线之后。OpenMotion 以原创架构闭合这条裂缝：一张活的、Web 原生画布——动效在哪里运行，就在哪里交付——配以从第一性原理自研的完整动效图形引擎：动态模糊、空对象、路径修剪、重复器、运动拖尾、时间重映射、图层效果。全部浏览器原生，全部 AI 原生。
+## 工作台能力
 
-让它成为**运行时**——而非工具——的是底层基础设施：检查点回滚语义让每一次变更都可逆；FTS5 全文检索让每一个项目、组件、消息、记忆与 skill 都可被查询；先规划后执行的编排让复杂多步操作可审视、可取消；MCP 原生表面让运行时可被任意外部 Agent 编程。设计工具产出文件。运行时托管活的、可寻址的、事务化的状态。
+![OpenMotion 模板库，展示可实时预览的动效模板](./assets/readme/templates.webp)
 
-我们围绕**闭环**优化——意图、预览、精修、复用——这是真实产品工作真正需要的那条循环。我们把一段动效视为**可传递的设计知识单元**，它在人与 AI 之间流动。
-
-- **动效即代码，而非工程文件。** 无导入，无导出管线。动效*本身*就是页面。
-- **对话即光标。** 你描述意图，Agent 编辑曲线、节奏与图层。
-- **事务化设计。** 每一次 spec 变更都被检查点守护；回滚为 O(1)。运行时永不丢失你的工作。
-- **端到端可检索。** FTS5 检索覆盖项目、组件、消息、记忆、skill、生成式 skill 与 recipe——一次查询，全部实体。
-- **先规划后执行。** 复杂请求分解为类型化、可审视的动作，带实时进度与中途取消。
-- **一画布、一引擎、一 Agent。** 活的网页预览与专业动效图形引擎融为一体——同一表面，同一时间轴，同一个 Agent。
-- **Skill 是通货。** 一段优秀的动效成为任意 AI Agent 可调用的复用原语。
-- **MCP 原生。** 外部 Agent 通过 Model Context Protocol 编程运行时——动效作为头等 Agent 表面。
-
-
-## 功能
-
-### 一句话生成精致动效
-通过对话产出专业级动画。描述感觉，Agent 塑造帧。需要精确时随时切换到关键帧直接控制——对话式编辑与手动时间轴并存。
-
-### 专业动效图形，浏览器原生
-完整的动效图形引擎，无需导出管线。超过 340 个工具、23 个原生系统，每一项原语都可被 Agent 调用：
-
-- **图层与合成** — 动态模糊、空对象、路径修剪、重复器、运动拖尾、时间重映射、图层效果、高级混合、预合成、Alpha 与转移模式、混合组。
-- **3D 摄像机与光学** — 摄像机与灯光、景深、镜头畸变、色差、暗角、相机抖动、光流、变形光晕。
-- **调色** — 色阶、曲线、色彩平衡、色相/饱和度、自然饱和度、曝光、可选颜色——全部为原生 SVG 滤镜链。
-- **路径与形状** — 布尔运算、多路径修剪/合并/偏移、收缩与膨胀、扭转、锯齿。
-- **时间与节奏** — 时间位移、回声、带过渡的序列、时间反转、定格帧、抽帧、时间重映射变速。
-- **文字动画** — 范围选择器、文字抖动器、路径文字、逐字符变换、文字动画器。
-- **效果与滤镜** — 模糊（高斯/方向/径向）、锐化、波形扭曲、涟漪、膨胀、发光、马赛克、查找边缘、镜头光晕、四色渐变。
-- **表达式** — 活的表达式引擎，原生支持循环、序列、指数缩放、平滑/抖动关键帧、音频关键帧。
-- **绘画、克隆与遮罩** — 画笔笔触、克隆图章、画笔设置、遮罩系统与轨道遮罩。
-- **数据与音频** — 数据绑定、CSV/JSON 数据源、数据驱动图表、音频驱动器、音频反应关键帧。
-- **木偶与网格** — 基于钉点的骨骼变形与网格扭曲。
-- **粒子与渐变** — 程序化粒子系统、渐变填充与描边（线性/径向/锥形）。
-- **跟踪与稳定** — 点/摄像机跟踪、Warp 稳定器、运动路径编辑、自动朝向。
-- **Rotoscoping 与抠像** — Roto Brush、Refine Edge、Color Key、Difference Matte、Spill Suppression、Matte Choker、Inner/Outer Key。
-- **转场** — Block Dissolve、Card Wipe、Gradient/Iris/Linear/Radial Wipe、Venetian Blinds、CC Jaws。
-- **模拟与生成器** — Ball Action、Bubbles、Rainfall、Snowfall、Star Burst、Cell Pattern、Audio Spectrum、Radio Waves。
-- **Stylize** — Cartoon、Brush Strokes、Oil Paint、Watercolor、Emboss、Motion Tile、Scatter、Threshold。
-
-### AI 原生动效智能
-六套原创系统，把动效变为可查询、可杂交、可叙事、可自愈的介质——每一套都可被 Agent 作为工具调用，每一套都在 Intel 面板中呈现。
-
-- **变体引擎（Variation Engine）。** 沿正交轴生成 N 个变体——缓动、时长、强度、方向、起点、错峰——一次往返探索整个设计空间。
-- **动效 DNA（Motion DNA）。** 将任意组件分解为基因指纹：缓动家族、时序画像、变换签名、触发语义、强度、合成签名。两个组件可按 DNA 相似度（0..1）比较。
-- **风格迁移（Style Transfer）。** 将源组件的缓动、时序、强度施加于目标——保留结构，采纳源的运动质感。
-- **动效评审（Motion Critique）。** 四维结构化分析——可达性、性能、美学、一致性。返回带严重度标签的评分报告与建议。
-- **动效叙事（Motion Storytelling）。** 叙事到动效的合成引擎。七种叙事意图分解为五幕弗赖塔格金字塔——每一幕拥有独立缓动、强度、情感色调与变换提示。
-- **动效谱系（Motion Lineage）。** 基于 DAG 的组件谱系追踪。记录跨操作的父子关系，计算代际深度，回答祖先/后代/兄弟查询。
-- **动效合成（Motion Synthesis）。** DNA 杂交，四种遗传策略：blend、dominant、crossover、mutation。每条合成 DNA 携带性状归因。按种子可复现。
-- **动效自愈（Motion Auto-Fix）。** 一键可达性修复。检测前庭、光敏、降低动效、认知四类问题，并施加针对性修复——封顶位移与旋转、把闪烁拉长到 3Hz 阈值以下、封顶无限循环、设置 fillMode、错峰并发动画、归一化时序层级、统一缓动家族。返回修复前后分数与逐项审计轨迹。
-
-### 动效作为可迁移单元
-- **组件级精细调优。** 每一段动效由相互独立的组件构成。调一个，不动其余。
-- **Skill 管线。** 把任意动效打包为自包含、可被 AI 调用的 skill——同一原语跨项目、跨团队、跨 Agent 流转。
-- **多格式导出。** HTML/CSS、React、JSON、MP4、GIF、WebM——浏览器里运行的那个产物，就是你交付的那个产物。
-- **MCP 原生。** 外部 Agent 通过 Model Context Protocol 编程运行时——动效作为头等 Agent 表面。
-
-### 天生为 Agent 设计
-OpenMotion 从一开始就为被 AI Agent 驱动而构建，而非仅供人类操作。Agent 不仅编辑关键帧——它运行变体引擎、提取动效 DNA、跨组件迁移风格、评审结构质量、生成叙事序列、追踪谱系、从多源合成杂交动效、一键自愈可达性违规——全部通过对话意图完成。
-
+- **浏览器原生动效引擎。** 支持运动模糊、修剪路径、重复器、时间重映射、文字动画和着色器特效。
+- **动效智能。** Motion DNA 提取缓动、时序和变换等特征，可用于比较组件，并把一个动画的运动风格迁移到另一个组件。
+- **可编程的工作台。** 检查点支持回滚，全文搜索帮助定位项目内容。外部 Agent 可以通过模型上下文协议（MCP）调用运行时。
 
 ## 快速开始
 
+需要 **Node.js 22.5+** 和 npm。
+
 ```bash
-# 克隆仓库
 git clone https://github.com/Yuan-ManX/open-motion.git
 cd open-motion
-
 npm install
-
 npm run dev
 ```
 
+打开 [localhost:4000](http://localhost:4000)。API 默认运行在 `7000` 端口。
 
+在 Agent 面板点选 **Build a hero scene**，体验一次多步骤编辑。也可以打开 **Assets → Templates**，把动效预设应用到画布。内置 Mock Agent 可以离线运行，无需 API 密钥。
 
-## 架构
+如需接入 OpenAI 兼容模型，在启动前设置环境变量 `OPENAI_API_KEY`。按服务商要求设置 `OPENAI_BASE_URL` 和 `MODEL`。视频渲染所需的 Chrome 配置等选项见[环境变量示例](./.env.example)。
 
-OpenMotion 围绕五大奠基支柱组织——四大产品表面，加上让它们事务化、可检索、可编程的运行时基础设施：
+## 项目结构
 
-| 支柱 | 职责 |
+| 模块 | 源码 |
 | --- | --- |
-| **模板库** | 精选、持续增长的顶尖动效模板集合，开箱即活。 |
-| **动效 Agent** | 对话式核心——把意图翻译为精确的参数与关键帧修改。 |
-| **实时运行时** | 在真实网页与视频帧中运行动效；同一表面即交付表面。 |
-| **Skill 管线** | 把任意动效打包为自包含、可被 AI 调用、可复用的单元。 |
-| **运行时基础设施** | 检查点回滚、FTS5 全文检索、先规划后执行编排、MCP 原生 Agent 表面——让动效事务化、可检索、可编程的基座。 |
+| React 编辑器、画布与时间轴 | [`web/src`](./web/src) |
+| Agent 编排与动效原语 | [`agent`](./open-motion/src/agent) · [`motion`](./open-motion/src/motion) |
+| SQLite 持久化与全文搜索 | [`db`](./open-motion/src/db) |
+| 导出管线与 MCP 传输层 | [`export`](./open-motion/src/export) · [`mcp`](./open-motion/src/mcp) |
 
-它们共同构成闭环：*选择 → 运行 → 精修 → 交付 → 复用*——每一步都被检查点守护、可被检索、可被任一 AI Agent 寻址。
+运行 `npm run typecheck` 检查前后端类型，或运行 `npm run build` 构建两个工作区。
 
+## 参与贡献
 
+欢迎分享可复现的 Bug、动效模板，或改进编辑器与 Agent。功能提议和 Bug 可以提交到 [Issues](https://github.com/Yuan-ManX/open-motion/issues)。提交 Pull Request 时，请简述改动，有视觉变化时附上预览。
 
-## 贡献
-
-欢迎贡献！请在提交Pull Request之前阅读贡献指南。
-
-## 许可证
-
-OpenMotion 采用MIT许可证。详见 [LICENSE](./LICENSE)。
-
-## Star历史
-
-如果你喜欢这个项目，请⭐给仓库加星。你的支持帮助我们成长！
-
-<p align="center">
-  <a href="https://star-history.com/#Yuan-ManX/open-motion&Date">
-    <img src="https://api.star-history.com/svg?repos=Yuan-ManX/open-motion&type=Date" />
-  </a>
-</p>
+OpenMotion 采用 [MIT 许可证](./LICENSE)。
