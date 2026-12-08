@@ -7,6 +7,7 @@ import { TEMPLATES } from "../../motion/templates/index.js";
 import { findSimilarMotions, summarizeSimilarity } from "../../motion/similarity.js";
 import { generateMotionDocumentation } from "../../motion/documentation.js";
 import { buildImportedComponents } from "../../motion/importMarkdown.js";
+import { diffAgainstMarkdown, diffComponents } from "../../motion/specDiff.js";
 import { analyzePrinciples, applyPrinciple, PRINCIPLES } from "../../motion/principles.js";
 import { synthesizeEasing } from "../../motion/easingSynthesizer.js";
 import { applyChoreography, CHOREOGRAPHY_PATTERNS } from "../../motion/choreography.js";
@@ -400,6 +401,55 @@ export const queryExecutors: Partial<Record<ToolName, Executor>> = {
         warnings: built.warnings,
         projectName: built.projectName,
         componentIds: built.components.map((c) => c.id),
+      },
+    };
+  },
+
+  diff_motion_spec: (args, ctx) => {
+    const markdown = typeof args.markdown === "string" ? args.markdown : "";
+    const referenceProjectId =
+      typeof args.referenceProjectId === "string" ? args.referenceProjectId : "";
+    if (!markdown.trim() && !referenceProjectId) {
+      return {
+        ok: false,
+        summary: "provide markdown or referenceProjectId",
+        specChanged: false,
+      };
+    }
+    const spec = getProjectSpec(ctx.projectId);
+    if (!spec) {
+      return { ok: false, summary: `project ${ctx.projectId} not found`, specChanged: false };
+    }
+    const current = spec.components ?? [];
+
+    if (referenceProjectId) {
+      const refSpec = getProjectSpec(referenceProjectId);
+      if (!refSpec) {
+        return {
+          ok: false,
+          summary: `reference project ${referenceProjectId} not found`,
+          specChanged: false,
+        };
+      }
+      const diff = diffComponents(current, refSpec.components ?? []);
+      return {
+        ok: true,
+        summary: diff.summary,
+        specChanged: false,
+        data: { mode: "project", referenceProjectId, diff },
+      };
+    }
+
+    const result = diffAgainstMarkdown(current, markdown);
+    return {
+      ok: true,
+      summary: result.diff.summary,
+      specChanged: false,
+      data: {
+        mode: "markdown",
+        referenceProjectName: result.referenceProjectName,
+        warnings: result.warnings,
+        diff: result.diff,
       },
     };
   },
