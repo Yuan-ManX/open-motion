@@ -252,6 +252,17 @@ export const GenerateMotionDocsInput = z.object({
   includeStoryboard: z.boolean().optional(),
 });
 
+export const ImportMotionDocsInput = z.object({
+  projectId: zIdField,
+  markdown: z.string().min(1),
+});
+
+export const DiffMotionSpecInput = z.object({
+  projectId: zIdField,
+  markdown: z.string().optional().describe("Reference Motion spec Markdown to diff against"),
+  referenceProjectId: z.string().optional().describe("Another project id to diff against"),
+});
+
 export const CreateVariantInput = z.object({
   projectId: zIdField,
   componentId: zIdField,
@@ -3606,6 +3617,8 @@ export const TOOL_INPUT_SCHEMAS = {
   match_template: MatchTemplateInput,
   find_similar_motion: FindSimilarMotionInput,
   generate_motion_docs: GenerateMotionDocsInput,
+  import_motion_docs: ImportMotionDocsInput,
+  diff_motion_spec: DiffMotionSpecInput,
   create_variant: CreateVariantInput,
   analyze_motion: AnalyzeMotionInput,
   suggest_next: SuggestNextInput,
@@ -4155,7 +4168,9 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
   stagger_components: "Create a cascading delay effect across all components so they animate in sequence. Supports forward, reverse, and center directions. Use when the user says 'stagger', 'cascade', 'sequence', or 'one by one'.",
   match_template: "Find the closest matching template to the user's described motion or the current project state. Returns ranked suggestions with match scores. Use when the user says 'find a template' or 'what template fits'.",
   find_similar_motion: "Search across all projects and templates for motions with similar Motion DNA signatures to the selected component. Scores similarity using weighted segment comparison (easing 30%, properties 25%, duration 20%, loop 15%, direction 10%) with Jaccard overlap on the animated property set. Returns ranked matches above the threshold with matched segments. Use when the user says 'find similar motions', 'what else looks like this', 'search for similar', or 'are there other motions like this'.",
-  generate_motion_docs: "Generate comprehensive motion specification documentation for a project — includes component inventory with DNA signatures, easing distribution, trigger philosophy, accessibility and safety summary, performance budget, and storyboard beats. Outputs Markdown or JSON. Use when the user says 'generate docs', 'spec document', 'motion documentation', 'document this project', or 'export spec'.",
+  generate_motion_docs: "Generate comprehensive motion specification documentation for a project — includes component inventory with DNA signatures, easing distribution, trigger philosophy, accessibility and safety summary, performance budget, and storyboard beats. Outputs Markdown or JSON. The Markdown form embeds a lossless 'Component Source' block that can be pasted into import_motion_docs to recreate the motion. Use when the user says 'generate docs', 'spec document', 'motion documentation', 'document this project', or 'export spec'.",
+  import_motion_docs: "Recreate components in the current project from a motion specification document (Markdown). Parses the lossless 'Component Source' JSON block and rebuilds every component with fresh ids, preserving exact timing, easing, keyframes, style, triggers and layer grouping. Use when the user says 'import spec', 'load motion.md', 'restore from markdown', 'paste this spec', 'recreate this document', or provides a motion markdown document to import.",
+  diff_motion_spec: "Compute a component-level diff between the current project and a reference motion spec — reports which components were added, removed, or modified with field-level changes (duration, easing, keyframes, timing, etc.), like a version-control diff for motion. Pass either markdown (a Motion spec document) or referenceProjectId (another project). Use when the user says 'what changed', 'diff this spec', 'compare against', 'show differences', or provides a spec to compare against.",
   create_variant: "Create a variation of an existing component with different easing, duration, or property scale. The original is preserved. Use when the user says 'try a variation' or 'what would this look like with different easing'.",
   analyze_motion: "Analyze the current motion design for quality, timing, accessibility, and composition issues. Returns a list of insights with severity levels (info/warning/critical) and actionable suggestions. Use when the user asks 'is this good', 'analyze', 'review', or 'critique my motion'.",
   suggest_next: "Generate 3-5 context-aware next-step suggestions based on the current project state. Returns suggestion text and a priority level. Use when the user asks 'what should I do next', 'suggest', or 'ideas'.",
