@@ -33,7 +33,7 @@ export interface AgentContext {
  * window size is looked up and messages are selected to fit within budget.
  * Long tool results are truncated to prevent context overflow.
  */
-export function assembleAgentContext(projectId: string, userMessage?: string, model?: string): AgentContext | null {
+export function assembleAgentContext(projectId: string, userMessage?: string, model?: string, selectedComponentId?: string): AgentContext | null {
   const project = getProject(projectId);
   if (!project) return null;
   const spec = getProjectSpec(projectId);
@@ -44,6 +44,9 @@ export function assembleAgentContext(projectId: string, userMessage?: string, mo
     ? assembleMemoryContext(projectId, userMessage)
     : null;
   let basePrompt = buildSystemPrompt(spec);
+  if (selectedComponentId && spec.components.some(({ id }) => id === selectedComponentId)) {
+    basePrompt += `\nThe user's current canvas selection is component ${selectedComponentId}. Use it when they refer to the selected layer; respect any explicit alternative target.\n`;
+  }
 
   if (memoryContext && (memoryContext.projectMemory || memoryContext.relevantSkills)) {
     basePrompt += memoryContext.projectMemory + memoryContext.relevantSkills;
