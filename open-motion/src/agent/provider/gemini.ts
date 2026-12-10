@@ -64,6 +64,7 @@ export class GeminiProvider implements LlmProvider {
 
     const res = await fetch(url, {
       method: "POST",
+      signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000),
       headers,
       body: JSON.stringify(body),
     });
