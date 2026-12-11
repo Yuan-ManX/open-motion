@@ -6,6 +6,7 @@
  * Opt-in: simple requests skip this path and go through the existing loop.
  */
 
+import { createHash } from "node:crypto";
 import type { MotionSpec, ToolName } from "@openmotion/shared";
 import { classifyIntent, resolveTemplateId, resolvePresetName } from "./intents.js";
 
@@ -104,6 +105,17 @@ function isPlausibleLayerName(raw: string): boolean {
   return true;
 }
 
+export function resolveSelectedLayer(message: string, spec: MotionSpec | null, selectedId?: string) {
+  const requested = /\b(?:(?:selected|current|this) (?:layer|component|element))\b|选中(?:的)?(?:图层|组件)|当前(?:图层|组件)/i.test(message);
+  const id = requested && spec?.components.some((component) => component.id === selectedId) ? selectedId : undefined;
+  return { requested, id };
+}
+
+export function planRevision(message: string, spec: MotionSpec, plan: StructuredPlan): string {
+  const actions = plan.actions.map(({ type, description, toolCalls }) => ({ type, description, toolCalls }));
+  return createHash("sha256").update(JSON.stringify([message, spec, actions])).digest("hex");
+}
+
 /**
  * Compose a structured plan from a user message and the current spec.
  * Rule-based so it works in mock mode without an LLM round-trip.
@@ -111,7 +123,7 @@ function isPlausibleLayerName(raw: string): boolean {
  * The plan is decomposed into typed actions, each mapping to concrete tool
  * calls. The orchestrator can surface this plan for review before executing.
  */
-export function composeStructuredPlan(userMessage: string, spec: MotionSpec): StructuredPlan {
+export function composeStructuredPlan(userMessage: string, spec: MotionSpec, selectedComponentId?: string): StructuredPlan {
   const text = userMessage.toLowerCase();
   const firstId = spec.components[0]?.id;
   const intent = classifyIntent(userMessage);
@@ -149,7 +161,7 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec): St
             id: nextActionId(),
             type: "apply_template",
             description: `Apply the ${resolved} template to the target component`,
-            toolCalls: [{ tool: "set_template" as ToolName, args: { templateId: resolved }, reason: `apply ${resolved} template` }],
+            toolCalls: [{ tool: "set_template" as ToolName, args: { templateId: resolved, ...(selectedComponentId ? { componentId: selectedComponentId } : {}) }, reason: `apply ${resolved} template` }],
             mutatesSpec: true,
             complexity: 2,
           },
@@ -245,7 +257,7 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec): St
           id: nextActionId(),
           type: "set_easing",
           description: `Set easing to ${presetName}`,
-          toolCalls: [{ tool: "set_easing" as ToolName, args: { componentId: "__last__", easing: { type: "preset", name: presetName } }, reason: `${presetName} easing` }],
+          toolCalls: [{ tool: "set_easing" as ToolName, args: { componentId: selectedComponentId ?? "__last__", easing: { type: "preset", name: presetName } }, reason: `${presetName} easing` }],
           mutatesSpec: true,
           complexity: 1,
         },
@@ -261,7 +273,7 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec): St
         id: nextActionId(),
         type: "set_easing",
         description: "Apply spring physics",
-        toolCalls: [{ tool: "set_spring" as ToolName, args: { componentId: "__last__", stiffness: 170, damping: 14, mass: 1 }, reason: "spring physics" }],
+        toolCalls: [{ tool: "set_spring" as ToolName, args: { componentId: selectedComponentId ?? "__last__", stiffness: 170, damping: 14, mass: 1 }, reason: "spring physics" }],
         mutatesSpec: true,
         complexity: 2,
       },
@@ -269,17 +281,17 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec): St
   }
 
   // 5. Duration / timing
-  const durM = userMessage.match(/(\d+)\s*(ms|seconds?|s)\b/i);
+  const durM = userMessage.match(/(-?\d+(?:\.\d+)?)\s*(ms|seconds?|s)\b/i);
   if (durM && hasTarget) {
-    const value = parseInt(durM[1], 10);
-    const ms = /ms/i.test(durM[2]) ? value : value * 1000;
+    const value = Number(durM[1]);
+    const ms = Math.round(durM[2].toLowerCase() === "ms" ? value : value * 1000);
     drafts.push({
       offset: durM.index ?? 0,
       action: {
         id: nextActionId(),
         type: "set_timing",
         description: `Set duration to ${ms}ms`,
-        toolCalls: [{ tool: "set_duration" as ToolName, args: { componentId: "__last__", durationMs: ms }, reason: `${ms}ms duration` }],
+        toolCalls: [{ tool: "set_duration" as ToolName, args: { componentId: selectedComponentId ?? "__last__", durationMs: ms }, reason: `${ms}ms duration` }],
         mutatesSpec: true,
         complexity: 1,
       },
@@ -295,7 +307,7 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec): St
         id: nextActionId(),
         type: "set_timing",
         description: `Adjust the animation duration to ${defaultMs}ms`,
-        toolCalls: [{ tool: "set_duration" as ToolName, args: { componentId: "__last__", durationMs: defaultMs }, reason: `${defaultMs}ms duration` }],
+        toolCalls: [{ tool: "set_duration" as ToolName, args: { componentId: selectedComponentId ?? "__last__", durationMs: defaultMs }, reason: `${defaultMs}ms duration` }],
         mutatesSpec: true,
         complexity: 1,
       },
@@ -311,7 +323,7 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec): St
         id: nextActionId(),
         type: "set_color",
         description: `Set color to ${hexM}`,
-        toolCalls: [{ tool: "set_color" as ToolName, args: { componentId: "__last__", color: hexM }, reason: `${hexM} color` }],
+        toolCalls: [{ tool: "set_color" as ToolName, args: { componentId: selectedComponentId ?? "__last__", color: hexM }, reason: `${hexM} color` }],
         mutatesSpec: true,
         complexity: 1,
       },
@@ -355,7 +367,7 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec): St
         id: nextActionId(),
         type: "apply_preset",
         description: `Apply the ${name ?? presetM[1]} preset`,
-        toolCalls: [{ tool: "apply_preset" as ToolName, args: { componentId: "__last__", preset: name ?? presetM[1].toLowerCase() }, reason: `${presetM[1]} preset` }],
+        toolCalls: [{ tool: "apply_preset" as ToolName, args: { componentId: selectedComponentId ?? "__last__", preset: name ?? presetM[1].toLowerCase() }, reason: `${presetM[1]} preset` }],
         mutatesSpec: true,
         complexity: 2,
       },
