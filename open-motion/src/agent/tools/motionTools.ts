@@ -3582,24 +3582,36 @@ export const motionExecutors: Partial<Record<ToolName, Executor>> = {
       return fail(`shader effect ${effectId} not found. Available: ${available}`);
     }
 
-    const cssStyle = getShaderCss(effectId);
-    if (!cssStyle) return fail(`no CSS style for shader effect ${effectId}`);
-
-    // Merge shader CSS into component style
-    const newStyle = { ...component.style, ...cssStyle };
-
-    // Apply intensity-based adjustments
-    if (intensity !== undefined && effect.parameters.intensity) {
-      const scaled = intensity / effect.parameters.intensity.default;
-      if (effect.id === "shader-chromatic" || effect.id === "shader-neon-glow") {
-        const baseOffset = 2 * scaled;
-        newStyle.filter = `drop-shadow(${baseOffset}px 0 0 rgba(255,0,0,0.5)) drop-shadow(-${baseOffset}px 0 0 rgba(0,0,255,0.5))`;
-      } else if (effect.id === "shader-vignette") {
-        const spread = Math.round(20 + 40 * scaled);
-        newStyle.boxShadow = `inset 0 0 ${spread * 2}px ${spread}px rgba(0,0,0,${0.4 + 0.3 * scaled})`;
-      }
+    const parameters = { ...(args.parameters as Record<string, number> | undefined) };
+    if (intensity !== undefined) parameters.intensity = intensity;
+    let cssStyle;
+    try {
+      cssStyle = getShaderCss(effectId, parameters);
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : "Invalid shader parameters");
     }
-
+    const newStyle = { ...component.style };
+    const previous = getShaderEffect(String(newStyle._shaderId ?? ""));
+    for (const key of Object.keys(previous?.cssStyle ?? {})) {
+      const applied = `_shaderApplied_${key}`;
+      const base = `_shaderBase_${key}`;
+      if (applied in newStyle && newStyle[key] === newStyle[applied]) {
+        if (base in newStyle) newStyle[key] = newStyle[base];
+        else delete newStyle[key];
+      }
+      delete newStyle[applied];
+      delete newStyle[base];
+    }
+    for (const key of Object.keys(previous?.parameters ?? {})) delete newStyle[`_shaderParam_${key}`];
+    for (const [key, value] of Object.entries(cssStyle ?? {})) {
+      if (key in newStyle) newStyle[`_shaderBase_${key}`] = newStyle[key];
+      newStyle[`_shaderApplied_${key}`] = value;
+      newStyle[key] = value;
+    }
+    newStyle._shaderId = effectId;
+    for (const [key, spec] of Object.entries(effect.parameters)) {
+      newStyle[`_shaderParam_${key}`] = parameters[key] ?? spec.default;
+    }
     const updated = patchComponent(projectId, componentId, { style: newStyle });
 
     return ok(

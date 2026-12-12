@@ -33,6 +33,8 @@ export interface LlmToolSpec {
 export interface ChatOptions {
   messages: LlmMessage[];
   tools: LlmToolSpec[];
+  signal?: AbortSignal;
+  selectedComponentId?: string;
   onToken?: (delta: string) => void;
   /** Optional modality hint for multimodal routing. */
   modality?: "text" | "vision" | "audio" | "video" | "3d";

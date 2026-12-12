@@ -1,3 +1,4 @@
+import { setTimeout as delayFor } from "node:timers/promises";
 import { config, getProviderConfigs, type ProviderConfig } from "../../config.js";
 import { logger } from "../../utils/logger.js";
 import type { LlmProvider, ChatOptions, ChatResult, ChatStreamChunk } from "./types.js";
@@ -101,9 +102,6 @@ function backoffDelay(attempt: number): number {
 }
 
 /** Sleep for the given milliseconds. */
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 /** Estimate cost tier from model name patterns and registry metadata. */
 function estimateCostTier(model: string, registryEntry?: ModelEntry): CostTier {
@@ -399,6 +397,7 @@ export class LlmRouter implements LlmProvider {
           });
           return result;
         } catch (err) {
+          options.signal?.throwIfAborted();
           lastError = err as Error;
           const transient = isTransientError(lastError);
           if (transient && attempt < MAX_RETRIES) {
@@ -408,7 +407,7 @@ export class LlmRouter implements LlmProvider {
               attempt: attempt + 1,
               delayMs: delay,
             });
-            await sleep(delay);
+            await delayFor(delay, undefined, { signal: options.signal });
             continue;
           }
           // Non-transient or retries exhausted — record failure and fall back to next provider
@@ -462,6 +461,7 @@ export class LlmRouter implements LlmProvider {
           this.recordSuccess(entry, Date.now() - startTs, streamTokensIn, streamTokensOut);
           return;
         } catch (err) {
+          options.signal?.throwIfAborted();
           lastError = err as Error;
           const transient = isTransientError(lastError);
           // Only retry if no chunks were yielded yet — once we've streamed data,
@@ -473,7 +473,7 @@ export class LlmRouter implements LlmProvider {
               attempt: attempt + 1,
               delayMs: delay,
             });
-            await sleep(delay);
+            await delayFor(delay, undefined, { signal: options.signal });
             continue;
           }
           this.recordFailure(entry, lastError);
