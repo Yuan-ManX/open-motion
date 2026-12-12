@@ -71,6 +71,7 @@ export interface SessionSummary {
 }
 
 let activeStreamId = 0;
+let historyRequestId = 0;
 
 interface ChatState {
   messages: Message[];
@@ -153,7 +154,7 @@ interface ChatState {
   specChangedDuringStream: boolean;
 
   loadMessages: (projectId: string) => Promise<void>;
-  send: (projectId: string, text: string) => void;
+  send: (projectId: string, text: string, review?: { revision: string; selectedComponentId?: string }) => void;
   regenerate: (projectId: string) => void;
   abort: () => void;
   clear: (projectId: string) => Promise<void>;
@@ -189,18 +190,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
   specChangedDuringStream: false,
 
   loadMessages: async (projectId) => {
-    if (get().isStreaming) return;
-    set({ messages: [] });
+    if (get().isStreaming) get().abort();
+    const requestId = ++historyRequestId;
+    const streamId = activeStreamId;
+    set({ messages: [], error: null, qualityReport: null, sessionSummary: null });
     try {
       const msgs = await listMessages(projectId);
-      if (get().isStreaming) return;
+      if (requestId !== historyRequestId || streamId !== activeStreamId) return;
       set({ messages: msgs });
     } catch {
       /* ignore */
     }
   },
 
-  send: (projectId, text) => {
+  send: (projectId, text, review) => {
     if (get().isStreaming) return;
     const myStreamId = ++activeStreamId;
     const userMsg: Message = {
@@ -227,7 +230,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       goal: null,
       proactiveSuggestions: [],
       sessionSummary: null,
-  qualityReport: null,
+      qualityReport: null,
+      specChangedDuringStream: false,
       confidence: null,
       parallelBatches: [],
       tokensIn: 0,
@@ -260,7 +264,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
               planProgress: {
                 completed: event.completed,
                 total: event.total,
-                failed: get().planProgress?.failed ?? 0,
+                failed: event.failed ?? get().planProgress?.failed ?? 0,
               },
             });
             break;
@@ -495,6 +499,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
               projectId,
               role: "assistant",
               content: event.message,
+              planReceipt: event.planReceipt,
               toolName: null,
               createdAt: new Date().toISOString(),
             };
@@ -768,8 +773,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
       },
       (err) => {
         if (activeStreamId !== myStreamId) return;
-        set({ isStreaming: false, error: err.message, abortController: null });
+        set({ isStreaming: false, streamingTokens: "", plan: null, planProgress: null,
+          activeStepIndex: -1, error: err.message, abortController: null });
       },
+      review ? review.selectedComponentId : useUiStore.getState().selectedComponentId ?? undefined,
+      review?.revision,
     );
     set({ abortController: controller });
   },
@@ -782,6 +790,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     let cutIndex = msgs.length;
     for (let i = msgs.length - 1; i >= 0; i--) {
       if (msgs[i].role === "user") {
+        if (msgs.slice(i + 1).some((message) => message.planReceipt?.reviewed)) return;
         lastUserText = msgs[i].content;
         cutIndex = i;
         break;
@@ -801,10 +810,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   clear: async (projectId) => {
-    activeStreamId++;
+    const streamId = ++activeStreamId;
+    historyRequestId++;
     const { abortController } = get();
     if (abortController) abortController.abort();
     await clearMessages(projectId);
+    if (streamId !== activeStreamId || useProjectStore.getState().projectId !== projectId) return;
     set({
       messages: [],
       toolActivity: [],

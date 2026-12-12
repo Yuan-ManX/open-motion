@@ -29,7 +29,7 @@ interface UiState {
   canvasSize: { width: number; height: number };
   playbackSpeed: number;
   chatWidth: number;
-  rightPanelTab: "layers" | "inspector" | "effects" | "templates" | "skills" | "states" | "memory" | "versions" | "graph" | "code" | "shader" | "recipe" | "brand" | "capture" | "export" | "lineage" | "a11y" | "perf" | "storyboard" | "health" | "variants" | "sequencer" | "sandbox" | "intelligence" | "engines" | "storytelling" | "adaptive" | "scenes" | "palette" | "platform" | "cursor" | "causal" | "budget" | "stategraph" | "narrative" | "cognition";
+  rightPanelTab: "layers" | "inspector" | "effects" | "templates" | "skills" | "states" | "memory" | "versions" | "graph" | "code" | "shader" | "recipe" | "brand" | "capture" | "export" | "lineage" | "specdoc" | "a11y" | "perf" | "storyboard" | "health" | "variants" | "sequencer" | "sandbox" | "intelligence" | "engines" | "storytelling" | "adaptive" | "scenes" | "palette" | "platform" | "cursor" | "causal" | "budget" | "stategraph" | "narrative" | "cognition" | "smarttimeline";
   rightPanelCategory: "design" | "motion" | "intel" | "assets" | "output";
   onionSkin: { enabled: boolean; frames: number; opacity: number };
   previewOpen: boolean;
@@ -79,7 +79,7 @@ interface UiState {
   setCanvasSize: (size: { width: number; height: number }) => void;
   setPlaybackSpeed: (speed: number) => void;
   setChatWidth: (w: number) => void;
-  setRightPanelTab: (tab: "layers" | "inspector" | "effects" | "templates" | "skills" | "states" | "memory" | "versions" | "graph" | "code" | "shader" | "recipe" | "brand" | "capture" | "export" | "lineage" | "a11y" | "perf" | "storyboard" | "health" | "variants" | "sequencer" | "sandbox" | "intelligence" | "engines" | "storytelling" | "adaptive" | "scenes" | "palette" | "platform" | "cursor" | "causal" | "budget" | "stategraph" | "narrative" | "cognition") => void;
+  setRightPanelTab: (tab: "layers" | "inspector" | "effects" | "templates" | "skills" | "states" | "memory" | "versions" | "graph" | "code" | "shader" | "recipe" | "brand" | "capture" | "export" | "lineage" | "specdoc" | "a11y" | "perf" | "storyboard" | "health" | "variants" | "sequencer" | "sandbox" | "intelligence" | "engines" | "storytelling" | "adaptive" | "scenes" | "palette" | "platform" | "cursor" | "causal" | "budget" | "stategraph" | "narrative" | "cognition" | "smarttimeline") => void;
   setRightPanelCategory: (category: "design" | "motion" | "intel" | "assets" | "output") => void;
   setOnionSkin: (patch: Partial<UiState["onionSkin"]>) => void;
   setPreviewOpen: (open: boolean) => void;

@@ -20,6 +20,8 @@ export function Editor() {
   const reset = useProjectStore((s) => s.reset);
   const undo = useProjectStore((s) => s.undo);
   const redo = useProjectStore((s) => s.redo);
+  const historyBusy = useProjectStore((s) => s.historyBusy);
+  const historyError = useProjectStore((s) => s.historyError);
   const canUndo = useProjectStore((s) => s.past.length > 0);
   const canRedo = useProjectStore((s) => s.future.length > 0);
   const setExportOpen = useUiStore((s) => s.setExportOpen);
@@ -114,11 +116,13 @@ export function Editor() {
             <span className="text-[9px] font-mono text-gray-600 border border-edge rounded px-1 py-0.5">⌘K</span>
           </button>
 
+          {historyError && <span role="alert" className="text-xs text-red-400">{historyError}</span>}
+          {historyBusy && <span role="status" className="text-xs text-gray-400">Saving…</span>}
           {projectId && (
             <div className="flex items-center border border-edge rounded-md overflow-hidden">
               <button
                 onClick={undo}
-                disabled={!canUndo}
+                disabled={!canUndo || historyBusy}
                 className="px-2 py-1 text-xs text-gray-300 bg-panel2 hover:bg-panel disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                 title="Undo (Cmd+Z)"
                 aria-label="Undo"
@@ -127,7 +131,7 @@ export function Editor() {
               </button>
               <button
                 onClick={redo}
-                disabled={!canRedo}
+                disabled={!canRedo || historyBusy}
                 className="px-2 py-1 text-xs text-gray-300 bg-panel2 hover:bg-panel disabled:opacity-30 disabled:cursor-not-allowed transition-colors border-l border-edge"
                 title="Redo (Cmd+Shift+Z)"
                 aria-label="Redo"

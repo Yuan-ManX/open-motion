@@ -17,6 +17,8 @@ interface ProjectState {
   project: MotionProject | null;
   components: MotionComponent[];
   loading: boolean;
+  historyBusy: boolean;
+  historyError: string;
   past: Snapshot[];
   future: Snapshot[];
 
@@ -45,12 +47,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   project: null,
   components: [],
   loading: false,
+  historyBusy: false,
+  historyError: "",
   past: [],
   future: [],
 
   loadProject: async (id) => {
     const myRequestId = ++loadRequestId;
-    set({ loading: true });
+    set({ loading: true, historyBusy: false, historyError: "" });
     try {
       const resp = await api.getProject(id);
       if (myRequestId !== loadRequestId) return;
@@ -160,30 +164,97 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set({ components, past, future: [] });
   },
 
-  undo: () => {
-    const state = get();
-    if (state.past.length === 0) return;
-    const previous = state.past[state.past.length - 1];
-    const past = state.past.slice(0, -1);
-    const future = [snapshot(state), ...state.future].slice(0, HISTORY_LIMIT);
-    set({ components: previous.components, project: previous.project, past, future });
-  },
+  undo: () => void moveHistory("undo"),
+  redo: () => void moveHistory("redo"),
 
-  redo: () => {
-    const state = get();
-    if (state.future.length === 0) return;
-    const next = state.future[0];
-    const future = state.future.slice(1);
-    const past = [...state.past, snapshot(state)].slice(-HISTORY_LIMIT);
-    set({ components: next.components, project: next.project, past, future });
+  reset: () => {
+    ++loadRequestId;
+    set({
+      projectId: null,
+      project: null,
+      components: [],
+      loading: false,
+      historyBusy: false,
+      historyError: "",
+      past: [],
+      future: [],
+    });
   },
-
-  reset: () => set({
-    projectId: null,
-    project: null,
-    components: [],
-    loading: false,
-    past: [],
-    future: [],
-  }),
 }));
+
+async function moveHistory(direction: "undo" | "redo") {
+  const state = useProjectStore.getState();
+  const { projectId, project, components, past, future } = state;
+  const undo = direction === "undo";
+  const target = undo ? past.at(-1) : future[0];
+  if (!projectId || !project || !target?.project || state.loading || state.historyBusy) return;
+  const request = loadRequestId;
+  useProjectStore.setState({ historyBusy: true, historyError: "" });
+  try {
+    const restored = await api.restoreHistory(projectId, { project, components }, {
+      project: target.project, components: target.components,
+    });
+    const latest = useProjectStore.getState();
+    if (request !== loadRequestId || latest.projectId !== projectId) return;
+    if (latest.components !== components || latest.project !== project) {
+      await latest.loadProject(projectId);
+      return;
+    }
+    useProjectStore.setState({
+      ...restored,
+      past: undo ? past.slice(0, -1) : [...past, snapshot(state)],
+      future: undo ? [snapshot(state), ...future] : future.slice(1),
+    });
+    const tokens = restored.project.tokens;
+    useUiStore.getState().setCanvasSize({
+      width: Number(tokens.artboardWidth) || 640,
+      height: Number(tokens.artboardHeight) || 360,
+    });
+  } catch (error) {
+    if (request === loadRequestId && useProjectStore.getState().projectId === projectId) {
+      useProjectStore.setState({ historyError: error instanceof Error ? error.message : "History update failed" });
+    }
+  } finally {
+    if (request === loadRequestId) useProjectStore.setState({ historyBusy: false });
+  }
+}
+
+// A gesture can produce hundreds of preview frames but only one history entry.
+export async function commitCanvasEdit(before: MotionComponent[], ids: string[]) {
+  const state = useProjectStore.getState();
+  if (!state.projectId || state.historyBusy) return;
+  const selected = new Set(ids);
+  const originals = new Map(before.map(layer => [layer.id, layer]));
+  const updates = state.components.flatMap(layer => {
+    const original = originals.get(layer.id);
+    if (!selected.has(layer.id) || !original || JSON.stringify(original.style) === JSON.stringify(layer.style)) return [];
+    return [{ componentId: layer.id, expectedStyle: original.style, patch: { style: layer.style } }];
+  });
+  if (!updates.length) return;
+  const request = loadRequestId;
+  const previous = state.components.map(layer => selected.has(layer.id) ? originals.get(layer.id) ?? layer : layer);
+  useProjectStore.setState({ historyBusy: true, historyError: "" });
+  try {
+    const saved = await api.batchUpdateComponents(state.projectId, updates);
+    if (request !== loadRequestId) return;
+    const latest = useProjectStore.getState();
+    if (latest.components !== state.components) {
+      await latest.loadProject(state.projectId);
+      return;
+    }
+    const byId = new Map(saved.map(layer => [layer.id, layer]));
+    useProjectStore.setState({
+      components: state.components.map(layer => byId.get(layer.id) ?? layer),
+      past: [...state.past, { components: previous, project: state.project }].slice(-HISTORY_LIMIT),
+      future: [],
+    });
+  } catch (error) {
+    if (request !== loadRequestId) return;
+    useProjectStore.setState(latest => ({
+      components: latest.components === state.components ? previous : latest.components,
+      historyError: error instanceof Error ? error.message : "Could not save canvas changes",
+    }));
+  } finally {
+    if (request === loadRequestId) useProjectStore.setState({ historyBusy: false });
+  }
+}
