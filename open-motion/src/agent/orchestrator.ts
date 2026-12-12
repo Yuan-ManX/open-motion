@@ -1,4 +1,5 @@
-import type { ChatEvent, ToolName } from "@openmotion/shared";
+import { setTimeout as delay } from "node:timers/promises";
+import type { ChatEvent, PlanReceipt, ToolName } from "@openmotion/shared";
 import type { ChatOptions, ChatResult, LlmProvider, LlmToolCall } from "./provider/types.js";
 import { OpenAIProviderError } from "./provider/openai.js";
 import { assembleAgentContext } from "./context.js";
@@ -50,6 +51,8 @@ import {
 import {
   shouldUsePlanMode,
   composeStructuredPlan,
+  planRevision,
+  resolveSelectedLayer,
   initPlanExecution,
   completeAction,
   failAction,
@@ -59,7 +62,7 @@ import {
   type StructuredPlan,
   type PlanAction,
 } from "./planExecutor.js";
-import { setPlanState, clearPlanState } from "./tools/agentTools.js";
+import { setPlanState, clearPlanState, isPlanCancellationRequested } from "./tools/agentTools.js";
 import {
   shouldDelegate,
   composeSubagentTasks,
@@ -422,6 +425,8 @@ export interface OrchestrateOptions {
   onEvent: (event: ChatEvent) => void;
   /** Optional model ID for token-aware context windowing. */
   model?: string;
+  selectedComponentId?: string;
+  reviewedPlan?: string;
   /** Optional abort signal. When aborted, the agent stops issuing further
    *  tool calls and emits a graceful `done` so the SSE stream never hangs. */
   signal?: AbortSignal;
@@ -462,14 +467,16 @@ async function chatWithRetry(
   let lastErr: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
+      options.signal?.throwIfAborted();
       return await provider.chat(options);
     } catch (err) {
+      options.signal?.throwIfAborted();
       lastErr = err;
       const { retryable, retryAfterMs } = classifyError(err);
       if (!retryable || attempt === retries) throw err;
       const backoff = retryAfterMs ?? 500 * Math.pow(2, attempt);
       logger.warn("provider.chat retryable error, backing off", { attempt, backoff, message: err instanceof Error ? err.message : String(err) });
-      await new Promise((r) => setTimeout(r, backoff));
+      await delay(Math.min(backoff, 30_000), undefined, { signal: options.signal });
     }
   }
   throw lastErr;
@@ -646,7 +653,9 @@ async function executeStructuredPlan(
   allToolCalls: LlmToolCall[],
   allToolResults: ToolResult[],
   goalTree: GoalTree | null,
-): Promise<{ componentCountDelta: number; anySpecChanged: boolean }> {
+  reviewed: boolean,
+  signal?: AbortSignal,
+): Promise<PlanReceipt> {
   const state: PlanExecutionState = initPlanExecution(plan);
   // Surface the plan state to the LLM via the cancel_plan / get_plan_state tools.
   setPlanState(ctx.projectId, {
@@ -659,17 +668,19 @@ async function executeStructuredPlan(
   });
 
   let anySpecChanged = false;
-  const componentCountBefore =
-    getProjectSpec(ctx.projectId)?.components.length ?? 0;
+  const steps = plan.actions.map(({ description }): PlanReceipt["steps"][number] => ({
+    description, status: "skipped", results: [],
+  }));
 
   for (let i = 0; i < plan.actions.length; i++) {
-    if (state.cancelRequested) break;
+    if (signal?.aborted || isPlanCancellationRequested(ctx.projectId)) break;
     const action = plan.actions[i];
+    const receipt = steps[i];
     state.currentActionIndex = i;
 
     let actionOk = true;
     for (const call of action.toolCalls) {
-      if (state.cancelRequested) break;
+      if (signal?.aborted || isPlanCancellationRequested(ctx.projectId)) break;
       const callId = `plan_${action.id}_${call.tool}`;
       // Resolve the __last__ placeholder to the most recently created
       // component, mirroring the ReAct loop (see runCall below). This lets a
@@ -688,7 +699,9 @@ async function executeStructuredPlan(
           resolvedArgs = { ...resolvedArgs, componentId: lastComponent.id };
         } else {
           logger.warn("__last__ placeholder could not resolve in plan — no component exists", { tool: call.tool });
-          continue;
+          receipt.results.push("No layer was available for this edit.");
+          actionOk = false;
+          break;
         }
       }
       onEvent({ type: "tool_call", tool: call.tool, args: resolvedArgs, callId });
@@ -725,6 +738,7 @@ async function executeStructuredPlan(
 
       allToolCalls.push({ tool: call.tool, args: resolvedArgs, callId });
       allToolResults.push(result);
+      receipt.results.push(result.summary);
 
       if (goalTree && activeGoalId) {
         if (result.ok) completeToolGoal(goalTree, activeGoalId);
@@ -760,9 +774,17 @@ async function executeStructuredPlan(
       });
 
       if (result.specChanged) anySpecChanged = true;
-      if (!result.ok) actionOk = false;
+      if (!result.ok) {
+        actionOk = false;
+        break;
+      }
     }
 
+    if (signal?.aborted || isPlanCancellationRequested(ctx.projectId)) {
+      receipt.status = "cancelled";
+      break;
+    }
+    receipt.status = actionOk ? "completed" : "failed";
     if (actionOk) {
       completeAction(state, action.id);
     } else {
@@ -785,6 +807,7 @@ async function executeStructuredPlan(
       actionType: action.type,
       description: action.description,
       completed: state.completedActionIds.size,
+      failed: state.failedActionIds.size,
       total: plan.actions.length,
     });
 
@@ -799,15 +822,17 @@ async function executeStructuredPlan(
         });
       }
     }
+    if (!actionOk) break;
   }
 
+  const cancelled = Boolean(signal?.aborted || isPlanCancellationRequested(ctx.projectId));
   clearPlanState(ctx.projectId);
 
-  const componentCountAfter =
-    getProjectSpec(ctx.projectId)?.components.length ?? componentCountBefore;
   return {
-    componentCountDelta: componentCountAfter - componentCountBefore,
-    anySpecChanged,
+    reviewed,
+    status: cancelled ? "cancelled" : state.failedActionIds.size ? "failed" : "completed",
+    specChanged: anySpecChanged,
+    steps,
   };
 }
 
@@ -3561,13 +3586,30 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
   // Cooperative cancellation: a helper that stops further work when the client
   // aborts (e.g. the user clicks Stop). Emits a graceful done so the SSE
   // stream always terminates cleanly instead of leaving the client hanging.
+  const initialSpec = getProjectSpec(projectId);
+  const selection = resolveSelectedLayer(userMessage, initialSpec, opts.selectedComponentId);
+  const selectedComponentId = selection.id;
+  if (selection.requested && !selectedComponentId) {
+    onEvent({ type: "error", message: "Select a layer in this project and retry.", recoverable: true });
+    return;
+  }
+  const approvedPlan = opts.reviewedPlan && initialSpec
+    ? composeStructuredPlan(userMessage, initialSpec, selectedComponentId)
+    : null;
+  if (opts.reviewedPlan && (!initialSpec || !approvedPlan?.totalToolCalls ||
+      planRevision(userMessage, initialSpec, approvedPlan) !== opts.reviewedPlan)) {
+    onEvent({ type: "error", message: "The plan is out of date. Review it again before running.", recoverable: true });
+    return;
+  }
   const cancelled = (): boolean => signal?.aborted === true;
-  const finishCancelled = (): void => {
+  const finishCancelled = (planReceipt?: PlanReceipt): void => {
     const text = "Stopped — the run was cancelled before completion.";
     addMemory(projectId, { role: "assistant", content: text });
-    addMessage(projectId, { role: "assistant", content: text });
-    onEvent({ type: "done", message: text, tokensIn: 0, tokensOut: 0, confidence: 0 });
+    addMessage(projectId, { role: "assistant", content: text, planReceipt });
+    onEvent({ type: "done", message: text, tokensIn: 0, tokensOut: 0, confidence: 0, planReceipt });
   };
+
+  if (cancelled()) return;
 
   // Rehydrate conversation window from DB on the first turn of a fresh session
   // so the agent keeps context across server restarts.
@@ -3598,7 +3640,6 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
 
   // Emit a lightweight plan so the user sees the agent's intended steps before
   // tool execution begins. Rule-based so it works in mock mode without an LLM.
-  const initialSpec = getProjectSpec(projectId);
   let goalTree: GoalTree | null = null;
   // Snapshot of constraints from the initial thinking trace. Used after spec
   // mutations to detect NEW constraints that appeared as a result of the
@@ -3623,7 +3664,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
       chosenApproach: trace.chosenApproach,
     });
 
-    usePlanMode = shouldUsePlanMode(userMessage, initialSpec);
+    usePlanMode = Boolean(approvedPlan) || shouldUsePlanMode(userMessage, initialSpec);
     let planSteps: PlanStep[];
     let planSummary: string;
     if (usePlanMode) {
@@ -3631,7 +3672,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
       // executeStructuredPlan actually runs, so plan.steps aligns 1:1 with the
       // plan_progress.total count the executor emits. Without this the plan
       // card advertises more steps than are ever executed.
-      planModePlan = composeStructuredPlan(userMessage, initialSpec);
+      planModePlan = approvedPlan ?? composeStructuredPlan(userMessage, initialSpec, selectedComponentId);
       planSteps = planModePlan.actions.map((a) => ({
         tool: a.toolCalls[0]?.tool ?? a.type,
         description: a.description,
@@ -3671,7 +3712,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
   // can call them like any native tool and the orchestrator routes the call
   // back through routeNamespacedExternalCall in executeToolWithGuardrails.
   try {
-    const externalToolSpecs = await describeExternalToolsForOrchestrator();
+    const externalToolSpecs = approvedPlan ? [] : await describeExternalToolsForOrchestrator();
     for (const spec of externalToolSpecs) {
       tools.push({
         name: spec.name as never,
@@ -3703,7 +3744,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
 
   // Subagent delegation routing: when the user asks for exploration, comparison,
   // or parallel workstreams, delegate to focused subagents with isolated budgets.
-  if (initialSpec && shouldDelegate(userMessage)) {
+  if (initialSpec && !approvedPlan && shouldDelegate(userMessage)) {
     const subagentTasks = composeSubagentTasks(userMessage, projectId);
     if (subagentTasks.length > 0) {
       logger.info("subagent delegation mode", { tasks: subagentTasks.length });
@@ -3781,7 +3822,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
   if (initialSpec && usePlanMode) {
     // Reuse the plan composed above (it already backs the "plan" event) so
     // the executed action set is exactly the one shown to the user.
-    const structuredPlan = planModePlan ?? composeStructuredPlan(userMessage, initialSpec);
+    const structuredPlan = planModePlan ?? composeStructuredPlan(userMessage, initialSpec, selectedComponentId);
     if (structuredPlan.totalToolCalls > 0) {
       logger.info("plan-then-execute mode", {
         actions: structuredPlan.actions.length,
@@ -3805,12 +3846,18 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
         allToolCalls,
         allToolResults,
         goalTree,
+        Boolean(approvedPlan),
+        signal,
       );
+      if (planResult.status === "cancelled") {
+        finishCancelled(planResult);
+        return;
+      }
 
       const freshSpec = getProjectSpec(projectId);
       const componentCountAfter = freshSpec?.components.length ?? componentCountBefore;
 
-      if (planResult.anySpecChanged && freshSpec) {
+      if (planResult.specChanged && freshSpec) {
         onEvent({
           type: "spec_update",
           components: freshSpec.components,
@@ -3818,8 +3865,8 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
         });
         const suggestions = suggestProactive({
           spec: freshSpec,
-          lastTool: structuredPlan.actions[structuredPlan.actions.length - 1]?.toolCalls[0]?.tool ?? null,
-          lastToolOk: true,
+          lastTool: allToolCalls.at(-1)?.tool ?? null,
+          lastToolOk: planResult.status === "completed",
           lastComponentId: undefined,
         });
         if (suggestions.length > 0) {
@@ -3828,16 +3875,18 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
       }
 
       // Self-learning: extract a skill from the executed plan.
-      if (allToolCalls.length >= 2) {
+      if (planResult.status === "completed" && allToolCalls.length >= 2) {
         const skill = extractSkill(userMessage, allToolCalls, allToolResults, projectId);
         if (skill) {
           logger.info("generated skill from plan execution", { skillId: skill.id, skillName: skill.name });
         }
       }
 
-      const summaryText = structuredPlan.summary;
+      const summaryText = planResult.status === "failed"
+        ? `The plan stopped at a failed step. ${planResult.specChanged ? "Earlier edits were kept." : "The project was unchanged."} Check the execution receipt for details.`
+        : structuredPlan.summary;
       addMemory(projectId, { role: "assistant", content: summaryText });
-      addMessage(projectId, { role: "assistant", content: summaryText });
+      addMessage(projectId, { role: "assistant", content: summaryText, planReceipt: planResult });
 
       const summary = generateSessionSummary({
         userMessage,
@@ -3848,7 +3897,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
         componentCountAfter,
       });
       onEvent({ type: "session_summary", summary });
-      onEvent({ type: "done", message: summaryText, tokensIn: 0, tokensOut: 0, confidence: computeConfidence(allToolResults, null, lastSuccessAchieved) });
+      onEvent({ type: "done", message: summaryText, planReceipt: planResult, tokensIn: 0, tokensOut: 0, confidence: computeConfidence(allToolResults, null, lastSuccessAchieved) });
       return;
     }
   }
@@ -3856,7 +3905,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
   // Tool composition pre-pass: if the user's message matches a known
   // compound pattern (e.g., "add a bouncy fade with 200ms delay"),
   // synthesize the tool calls directly without an LLM round-trip.
-  if (initialSpec) {
+  if (initialSpec && !selectedComponentId) {
     const composition = composeTools(userMessage, projectId, initialSpec.components.length > 0);
     if (composition.matched) {
       logger.info("tool composition matched", { pattern: composition.patternName, tools: composition.tools.length });
@@ -4044,7 +4093,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
     }
     const iter = budget.consumed - 1;
     // Pass userMessage on first iteration so persistent memory can be retrieved
-    const ctx = assembleAgentContext(projectId, iter === 0 ? userMessage : undefined, opts.model);
+    const ctx = assembleAgentContext(projectId, iter === 0 ? userMessage : undefined, opts.model, selectedComponentId);
     if (!ctx) {
       onEvent({ type: "error", message: "project not found", recoverable: false });
       return;
@@ -4058,6 +4107,8 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
     try {
       const result = await chatWithRetry(provider, {
         messages: ctx.messages,
+        signal,
+        selectedComponentId,
         tools,
         onToken: (delta) => {
           assistantText += delta;
@@ -4070,6 +4121,10 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
       toolCalls = result.toolCalls;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      if (cancelled()) {
+        finishCancelled();
+        return;
+      }
       logger.error("provider.chat failed", { message });
       const recoverable = err instanceof OpenAIProviderError
         ? err.status === 429 || err.status >= 500
@@ -4078,6 +4133,10 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
       return;
     }
 
+    if (cancelled()) {
+      finishCancelled();
+      return;
+    }
     if (toolCalls.length === 0) {
       addMemory(projectId, { role: "assistant", content: assistantText });
       addMessage(projectId, { role: "assistant", content: assistantText, tokensIn, tokensOut });
@@ -4135,6 +4194,10 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
       // Resolve __last__ placeholder to the most recently created component.
       // This lets providers chain create + property-tuning calls (e.g.,
       // set_template followed by set_color targeting the new component).
+      if (selectedComponentId && call.tool === "set_template" && call.args && typeof call.args === "object" &&
+          !("componentId" in call.args)) {
+        call.args = { ...call.args, componentId: selectedComponentId };
+      }
       const callArgs = call.args as Record<string, unknown> | null;
       if (callArgs && typeof callArgs === "object" && callArgs.componentId === "__last__") {
         const freshSpec = getProjectSpec(projectId);
