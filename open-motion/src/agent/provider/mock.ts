@@ -6,18 +6,20 @@ import { buildPlanNarrative, summarizeAfterTools } from "./mockPlanner.js";
 
 interface ParsedState {
   componentIds: string[];
+  selectedComponentId?: string;
   firstComponentId: string | null;
   secondComponentId: string | null;
   projectName: string | null;
 }
 
-function extractState(messages: ChatOptions["messages"]): ParsedState {
+function extractState(messages: ChatOptions["messages"], selectedComponentId?: string): ParsedState {
   const sysMsg = messages.find((m) => m.role === "system");
   const sys = sysMsg ? extractText(sysMsg.content) : "";
   const ids = Array.from(sys.matchAll(/\bc_[a-zA-Z0-9]{4,}\b/g)).map((m) => m[0]);
   return {
     componentIds: ids,
-    firstComponentId: ids[0] ?? null,
+    selectedComponentId,
+    firstComponentId: selectedComponentId ?? ids[0] ?? null,
     secondComponentId: ids[1] ?? null,
     projectName: null,
   };
@@ -136,10 +138,10 @@ function matchIntents(state: ParsedState, userText: string): { calls: LlmToolCal
       if (!candidate) continue;
       const resolved = resolveTemplateId(candidate);
       if (resolved) {
-        push("set_template", { templateId: resolved },
+        push("set_template", { templateId: resolved, ...(state.selectedComponentId ? { componentId: state.selectedComponentId } : {}) },
           `Applied the ${resolved} template to the target component.`);
         createdFromName = true;
-        templateEmitted = true;
+        templateEmitted = !state.selectedComponentId;
         break;
       }
     }
@@ -878,7 +880,11 @@ function matchIntents(state: ParsedState, userText: string): { calls: LlmToolCal
     push("analyze_chemistry", { projectId: "" },
       "Analyzed the composition as a chemical system — bonds, reactions, catalysts, energetics.");
   }
-  if (/\b(musicolog|musical|melod|harmon|chord|phrase|key.?signature|time.?signature|scale|pitch|dynamics|crescendo|decrescendo|sonata|rondo)\b/i.test(userText)) {
+  // Skip domain analyses when this turn already created a component from a
+  // name (e.g. "create a scale up animation" -> set_template). The bare
+  // "scale" token would otherwise hijack the request into a musicology
+  // analysis, and analyses are meaningless before any component exists.
+  if (!createdFromName && /\b(musicolog|musical|melod|harmon|chord|phrase|key.?signature|time.?signature|scale|pitch|dynamics|crescendo|decrescendo|sonata|rondo)\b/i.test(userText)) {
     push("analyze_musicology", { projectId: "" },
       "Analyzed the composition as a musical score — melody, harmony, rhythm, dynamics.");
   }
@@ -1083,7 +1089,13 @@ function matchIntents(state: ParsedState, userText: string): { calls: LlmToolCal
   }
 
   // --- Motion physics: simulate ---
-  if (/\b(physics|spring|gravity|projectile|friction|pendulum|bounce.*physics|物理|弹簧|重力|抛体|摩擦|摆)\b/i.test(userText)) {
+  // Skip when this turn already created a component from a name (e.g.
+  // "create a spring entrance animation" -> set_template tpl-spring).
+  // simulate_physics resets the spec, so running it after set_template would
+  // wipe out the template the user just asked for. Pure simulation requests
+  // ("simulate spring physics") do not match the create path, so
+  // createdFromName stays false and this block still fires for them.
+  if (!createdFromName && /\b(physics|spring|gravity|projectile|friction|pendulum|bounce.*physics|物理|弹簧|重力|抛体|摩擦|摆)\b/i.test(userText)) {
     let simType = "spring";
     if (/\b(gravity|drop|fall|重力|下落)\b/i.test(userText)) simType = "gravity";
     else if (/\b(projectile|throw|arc|抛|轨迹)\b/i.test(userText)) simType = "projectile";
@@ -4613,7 +4625,7 @@ export class MockProvider implements LlmProvider {
   readonly supportsStreaming = true;
 
   async chat(options: ChatOptions): Promise<ChatResult> {
-    const state = extractState(options.messages);
+    const state = extractState(options.messages, options.selectedComponentId);
     const lastUser = [...options.messages].reverse().find((m) => m.role === "user");
     const userText = typeof lastUser?.content === "string" ? lastUser.content : extractText(lastUser?.content ?? "");
     const lastAssistantToolCalls = [...options.messages]

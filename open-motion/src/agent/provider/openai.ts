@@ -20,16 +20,6 @@ const CHAT_TIMEOUT_MS = 120_000;
 /** Request timeout for streaming chat completions (ms). */
 const STREAM_TIMEOUT_MS = 300_000;
 
-/** Create an AbortController that aborts after the specified duration. */
-function createTimeoutController(timeoutMs: number): AbortController {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  // Allow the Node.js process to exit even if the timer is still pending
-  if (typeof timer === "object" && "unref" in timer) {
-    (timer as { unref: () => void }).unref();
-  }
-  return controller;
-}
 
 interface OpenAiToolCallDelta {
   index: number;
@@ -170,17 +160,18 @@ export class OpenAIProvider implements LlmProvider {
       Authorization: `Bearer ${this.apiKey}`,
     };
 
-    const controller = createTimeoutController(CHAT_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(CHAT_TIMEOUT_MS);
     let res: Response;
     try {
       res = await fetch(url, {
         method: "POST",
         headers,
         body: JSON.stringify(body),
-        signal: controller.signal,
+        signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
       });
     } catch (err) {
-      if (controller.signal.aborted) {
+      options.signal?.throwIfAborted();
+      if (timeout.aborted) {
         throw new OpenAIProviderError(`${this.name} request timed out after ${CHAT_TIMEOUT_MS}ms`, 408);
       }
       throw err;
@@ -208,7 +199,7 @@ export class OpenAIProvider implements LlmProvider {
       throw new OpenAIProviderError(message, res.status, retryAfterSec);
     }
 
-    if (stream && res.body) {
+    if (stream && res.body && !res.headers.get("content-type")?.includes("application/json")) {
       return this.parseStream(res.body, options);
     }
     return this.parseJson(await res.json());
@@ -228,7 +219,7 @@ export class OpenAIProvider implements LlmProvider {
     }
 
     const url = `${this.baseUrl}/chat/completions`;
-    const controller = createTimeoutController(STREAM_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(STREAM_TIMEOUT_MS);
     let res: Response;
     try {
       res = await fetch(url, {
@@ -238,10 +229,11 @@ export class OpenAIProvider implements LlmProvider {
           Authorization: `Bearer ${this.apiKey}`,
         },
         body: JSON.stringify(body),
-        signal: controller.signal,
+        signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
       });
     } catch (err) {
-      if (controller.signal.aborted) {
+      options.signal?.throwIfAborted();
+      if (timeout.aborted) {
         throw new OpenAIProviderError(`${this.name} stream timed out after ${STREAM_TIMEOUT_MS}ms`, 408);
       }
       throw err;
