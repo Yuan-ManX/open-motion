@@ -29,6 +29,10 @@ export function setPlanState(projectId: string, state: PlanStateEntry): void {
   planStates.set(projectId, state);
 }
 
+export function isPlanCancellationRequested(projectId: string): boolean {
+  return planStates.get(projectId)?.cancelRequested ?? false;
+}
+
 /** Clear the plan state when the plan completes or is cancelled. */
 export function clearPlanState(projectId: string): void {
   planStates.delete(projectId);
