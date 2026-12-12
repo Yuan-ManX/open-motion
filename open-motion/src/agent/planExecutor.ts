@@ -107,7 +107,7 @@ function isPlausibleLayerName(raw: string): boolean {
 }
 
 export function resolveSelectedLayer(message: string, spec: MotionSpec | null, selectedId?: string) {
-  const requested = /\b(?:(?:selected|current|this) (?:layer|component|element))\b|选中(?:的)?(?:图层|组件)|当前(?:图层|组件)/i.test(message);
+  const requested = removeShader.test(message.trim()) || adjustShader.test(message.trim()) || /\b(?:(?:selected|current|this) (?:layer|component|element))\b|选中(?:的)?(?:图层|组件)|当前(?:图层|组件)/i.test(message);
   const id = requested && spec?.components.some((component) => component.id === selectedId) ? selectedId : undefined;
   return { requested, id };
 }
@@ -117,6 +117,35 @@ export function planRevision(message: string, spec: MotionSpec, plan: Structured
   return createHash("sha256").update(JSON.stringify([message, spec, actions])).digest("hex");
 }
 
+function previewCommand(message: string): PlanAction["toolCalls"] | undefined {
+  const text = message.trim();
+  const milliseconds = (value: string, unit: string) =>
+    Math.round(Number(value) * (/^(ms|毫秒)$/i.test(unit) ? 1 : 1000));
+  const seek = text.match(/^(?:seek to|jump to|go to|跳转到|定位到)\s*(\d+(?:\.\d+)?)\s*(ms|s|seconds?|秒|毫秒)$/i);
+  if (seek) {
+    const timeMs = milliseconds(seek[1], seek[2]);
+    return [{ tool: "editor_set_playhead", args: { timeMs }, reason: `Seek to ${timeMs} ms and pause` }];
+  }
+  const range = text.match(/^(?:loop(?: from)?|循环播放|循环)\s*(\d+(?:\.\d+)?)\s*(ms|s|seconds?|秒|毫秒)?\s*(?:to|到|至|[-–])\s*(\d+(?:\.\d+)?)\s*(ms|s|seconds?|秒|毫秒)$/i);
+  if (range) {
+    const startMs = milliseconds(range[1], range[2] || range[4]);
+    const endMs = milliseconds(range[3], range[4]);
+    return [
+      { tool: "editor_set_loop_region", args: { startMs, endMs }, reason: `Loop ${startMs}–${endMs} ms` },
+      { tool: "editor_play", args: {}, reason: "Start playback" },
+    ];
+  }
+  if (/^(?:clear loop|stop looping|取消循环|清除循环区间)$/i.test(text)) {
+    return [{ tool: "editor_clear_loop_region", args: {}, reason: "Clear loop region" }];
+  }
+}
+
+const layerPosition = /^(?:move (?:the )?selected layer to|把选中(?:的)?图层移动到|选中图层移动到)\s*[(（]?\s*(-?\d{1,6}(?:\.\d+)?)\s*[,，]\s*(-?\d{1,6}(?:\.\d+)?)\s*[)）]?[。.]?$/i;
+const layerSize = /^(?:resize (?:the )?selected layer to|把选中(?:的)?图层尺寸设为|选中图层尺寸设为)\s*([1-9]\d{0,4})\s*[x×*]\s*([1-9]\d{0,4})[。.]?$/i;
+
+const removeShader = /^(?:remove|clear) (?:the )?(?:current )?shader(?: from (?:the )?selected layer)?[.!]?\s*$|^(?:移除|清除)(?:选中图层的|当前)?(?:着色器|shader)[。！]?$/i;
+const adjustShader = /^(?:adjust|set|change) (?:the )?(?:current )?shader\s+(?:scale|intensity|distortion|swirl)\b|^(?:调整|设置)(?:当前)?(?:着色器|shader)\s*(?:强度|缩放|扭曲|旋转)/i;
+
 /**
  * Compose a structured plan from a user message and the current spec.
  * Rule-based so it works in mock mode without an LLM round-trip.
@@ -125,6 +154,15 @@ export function planRevision(message: string, spec: MotionSpec, plan: Structured
  * calls. The orchestrator can surface this plan for review before executing.
  */
 export function composeStructuredPlan(userMessage: string, spec: MotionSpec, selectedComponentId?: string): StructuredPlan {
+  const preview = previewCommand(userMessage);
+  if (preview) {
+    const summary = preview.map(call => call.reason).join(" · ");
+    return {
+      actions: [{ id: nextActionId(), type: "set_timing", description: summary,
+        toolCalls: preview, mutatesSpec: false, complexity: 1 }],
+      summary, totalToolCalls: preview.length, mutatesSpec: false, totalComplexity: 1,
+    };
+  }
   const shader = userMessage.match(/\bapply\s+(?:the\s+)?([\w -]+?)\s+shader\b/i);
   const otherActions = shader ? userMessage.replace(shader[0], " ".repeat(shader[0].length)) : userMessage;
   const text = userMessage.toLowerCase();
@@ -225,6 +263,32 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec, sel
   // ctx.projectId before schema parsing. Tool args here only need componentId
   // (and tool-specific fields). firstId targets the first component.
 
+  const position = userMessage.trim().match(layerPosition);
+  const size = userMessage.trim().match(layerSize);
+  const dimensions = position ?? size;
+  const layer = spec.components.find(component => component.id === selectedComponentId);
+  if (layer && dimensions) {
+    const x = Number(dimensions[1]);
+    const y = Number(dimensions[2]);
+    const style = position
+      ? { position: layer.style.position || "absolute", left: x, top: y }
+      : { width: x, height: y };
+    const description = position
+      ? `Move ${layer.name} to (${x}, ${y})`
+      : `Resize ${layer.name} to ${x} × ${y} px`;
+    drafts.push({
+      offset: 0,
+      action: {
+        id: nextActionId(),
+        type: "set_style",
+        description,
+        toolCalls: [{ tool: "set_static_style", args: { componentId: layer.id, style }, reason: description }],
+        mutatesSpec: true,
+        complexity: 1,
+      },
+    });
+  }
+
   // 2. Style preset (project-wide; no componentId needed, field is `styleId`)
   const styleM = userMessage.match(/\b(?:playful|energetic|calm|professional|dramatic|minimal|cinematic|glassy|retro|futuristic|organic|mechanical|luxury)\b/i);
   if (styleM && firstId) {
@@ -317,6 +381,30 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec, sel
     });
   }
 
+  const removing = removeShader.test(userMessage.trim());
+  const adjusting = adjustShader.test(userMessage.trim());
+  if (removing || adjusting) {
+    const parameters: Record<string, number> = {};
+    const aliases = { intensity: "强度", scale: "缩放", distortion: "扭曲", swirl: "旋转" };
+    for (const [key, alias] of Object.entries(aliases)) {
+      const match = userMessage.match(new RegExp(`(?:${key}|${alias})\\s*(?:to|为|到|[:=：])?\\s*(-?\\d*\\.?\\d+)`, "i"));
+      if (match) parameters[key] = Number(match[1]);
+    }
+    if (removing || Object.keys(parameters).length) {
+      const description = removing ? "Remove shader and restore layer styles" : `Adjust shader · ${Object.entries(parameters).map(([k, v]) => k + " " + v).join(", ")}`;
+      drafts.push({
+        offset: 0,
+        action: {
+          id: nextActionId(), type: "apply_effect", description, complexity: 1, mutatesSpec: true,
+          toolCalls: [{
+            tool: "set_shader_effect",
+            args: { componentId: selectedComponentId ?? "__last__", effectId: removing ? "none" : "current", parameters },
+            reason: description,
+          }],
+        },
+      });
+    }
+  }
   if (shader && hasTarget) {
     const name = shader[1].trim().toLowerCase();
     const effect = listShaderEffects().find((entry) =>
@@ -486,6 +574,12 @@ export function shouldUsePlanMode(userMessage: string, spec: MotionSpec): boolea
   const text = userMessage.toLowerCase();
 
   if (/\bapply\s+(?:the\s+)?[\w -]+?\s+shader\b/i.test(userMessage)) return true;
+
+  if (removeShader.test(text.trim()) || adjustShader.test(text.trim())) return true;
+
+  if (layerPosition.test(text.trim()) || layerSize.test(text.trim())) return true;
+
+  if (previewCommand(userMessage)) return true;
 
   // Explicit plan language
   if (/\b(plan|step\s+by\s+step|first\s+.*\s+then|pipeline|workflow)\b/i.test(text)) return true;
