@@ -6,6 +6,7 @@
  * Opt-in: simple requests skip this path and go through the existing loop.
  */
 
+import { listShaderEffects } from "../motion/shaders.js";
 import { createHash } from "node:crypto";
 import type { MotionSpec, ToolName } from "@openmotion/shared";
 import { classifyIntent, resolveTemplateId, resolvePresetName } from "./intents.js";
@@ -124,6 +125,8 @@ export function planRevision(message: string, spec: MotionSpec, plan: Structured
  * calls. The orchestrator can surface this plan for review before executing.
  */
 export function composeStructuredPlan(userMessage: string, spec: MotionSpec, selectedComponentId?: string): StructuredPlan {
+  const shader = userMessage.match(/\bapply\s+(?:the\s+)?([\w -]+?)\s+shader\b/i);
+  const otherActions = shader ? userMessage.replace(shader[0], " ".repeat(shader[0].length)) : userMessage;
   const text = userMessage.toLowerCase();
   const firstId = spec.components[0]?.id;
   const intent = classifyIntent(userMessage);
@@ -139,7 +142,7 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec, sel
   const applyToM = userMessage.match(
     /\b(?:add|apply)\s+(?:a\s+|an\s+|the\s+)?([\w][\w\s-]*?)\s+to\s+(?:the\s+|a\s+|an\s+)?(?:first|second|third|last|selected|current)?\s*(?:component|layer|element)\b/i,
   );
-  if (applyToM) {
+  if (applyToM && !/\bshader\b/i.test(applyToM[1])) {
     applyToStart = applyToM.index ?? -1;
     applyToEnd = applyToStart + applyToM[0].length;
     const effectRaw = applyToM[1].trim();
@@ -314,6 +317,35 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec, sel
     });
   }
 
+  if (shader && hasTarget) {
+    const name = shader[1].trim().toLowerCase();
+    const effect = listShaderEffects().find((entry) =>
+      entry.name.toLowerCase() === name || entry.id === name || entry.id === `shader-${name.replaceAll(" ", "-")}`,
+    );
+    if (effect) {
+      const parameters: Record<string, number> = {};
+      for (const key of Object.keys(effect.parameters)) {
+        const match = userMessage.match(new RegExp(`\\b${key}\\s*(?:[:=]\\s*|\\s+)(-?(?:\\d+(?:\\.\\d+)?|\\.\\d+))`, "i"));
+        if (match) parameters[key] = Number(match[1]);
+      }
+      drafts.push({
+        offset: shader.index ?? 0,
+        action: {
+          id: nextActionId(),
+          type: "apply_effect",
+          description: `Apply ${effect.name} to the target layer`,
+          toolCalls: [{
+            tool: "set_shader_effect",
+            args: { componentId: selectedComponentId ?? "__last__", effectId: effect.id, parameters },
+            reason: "Apply the requested effect",
+          }],
+          mutatesSpec: true,
+          complexity: 1,
+        },
+      });
+    }
+  }
+
   // 6. Color
   const hexM = userTextHex(userMessage);
   if (hexM && hasTarget) {
@@ -336,7 +368,7 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec, sel
   //    project. Map captured tokens to the ApplyChoreographyInput pattern enum
   //    and skip unmatched tokens (converge/spiral/explosion/etc. are not valid
   //    enum values).
-  const choreoM = userMessage.match(/\b(cascade|wave|ripple|canon|converge|spiral|explosion|assembly|breathing|domino|scatter)\b/i);
+  const choreoM = otherActions.match(/\b(cascade|wave|ripple|canon|converge|spiral|explosion|assembly|breathing|domino|scatter)\b/i);
   if (choreoM && spec.components.length + createCount >= 2) {
     const CHOREO_MAP: Record<string, string> = {
       cascade: "cascade", wave: "wave", ripple: "ripple_out", canon: "canon",
@@ -358,7 +390,7 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec, sel
   }
 
   // 8. Preset
-  const presetM = userMessage.match(/\b(shake|wiggle|float|glow|heartbeat|typewriter)\b/i);
+  const presetM = otherActions.match(/\b(shake|wiggle|float|glow|heartbeat|typewriter)\b/i);
   if (presetM && hasTarget) {
     const name = resolvePresetName(presetM[1]);
     drafts.push({
@@ -452,6 +484,8 @@ function userTextHex(text: string): string | null {
  */
 export function shouldUsePlanMode(userMessage: string, spec: MotionSpec): boolean {
   const text = userMessage.toLowerCase();
+
+  if (/\bapply\s+(?:the\s+)?[\w -]+?\s+shader\b/i.test(userMessage)) return true;
 
   // Explicit plan language
   if (/\b(plan|step\s+by\s+step|first\s+.*\s+then|pipeline|workflow)\b/i.test(text)) return true;
