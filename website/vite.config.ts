@@ -4,19 +4,17 @@ import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
   base: process.env.GITHUB_ACTIONS ? '/open-motion/' : '/',
-  server: { port: 5000 },
+  server: {
+    host: "localhost",
+    fs: {
+      strict: true,
+      deny: ["**/.env*", "**/.git/**", "**/.trae/**", "**/.tmp/**", "**/.npmrc", "**/*.{pem,key,p12,pfx,log,har,sql}", "**/*.db*", "**/*.sqlite*", "**/open-motion/data/**"],
+    },
+    port: 5000,
+  },
   preview: { port: 5000 },
   build: {
-    sourcemap: 'hidden',
+    sourcemap: false,
   },
-  plugins: [
-    react({
-      babel: {
-        plugins: [
-          'react-dev-locator',
-        ],
-      },
-    }),
-    tsconfigPaths()
-  ],
+  plugins: [react(), tsconfigPaths()],
 })

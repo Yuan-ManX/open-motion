@@ -1,287 +1,166 @@
-import { useState, useRef, useEffect } from "react";
-import { RotateCcw, Sliders, Play, Pause } from "lucide-react";
-import { Reveal } from "./shared/Reveal";
+import { useEffect, useRef, useState } from "react";
+import { Maximize2, Minimize2, Pause, Play, RotateCcw } from "lucide-react";
+import { useCopy } from "@/lib/studio";
 
-interface Demo {
-  name: string;
-  code: string;
-  render: (key: number, duration: number, intensity: number) => React.ReactNode;
-}
-
-const DEMOS: Demo[] = [
-  {
-    name: "Fade In",
-    code: "opacity: 0 → 1",
-    render: (key, duration, intensity) => (
-      <div
-        key={key}
-        className="w-16 h-16 rounded-xl bg-gradient-to-br from-cinnabar to-cinnabar2 shadow-lg shadow-cinnabar/30"
-        style={{ animation: `lab-fade ${duration}ms ease-in-out infinite` }}
-      />
-    ),
-  },
-  {
-    name: "Rotate",
-    code: "transform: rotate(0 → 360)",
-    render: (key, duration) => (
-      <div
-        key={key}
-        className="w-16 h-16 rounded-lg bg-gradient-to-br from-cinnabar2 to-cinnabar shadow-lg shadow-cinnabar2/30"
-        style={{ animation: `lab-rotate ${duration}ms linear infinite` }}
-      />
-    ),
-  },
-  {
-    name: "Scale",
-    code: "transform: scale(1 → 1.4)",
-    render: (key, duration, intensity) => (
-      <div
-        key={key}
-        className="w-12 h-12 rounded-full bg-gradient-to-br from-cinnabar to-cinnabar2 shadow-lg shadow-cinnabar/30"
-        style={{ animation: `lab-scale ${duration}ms ease-in-out infinite`, ['--scale' as string]: `${1 + intensity * 0.6}` }}
-      />
-    ),
-  },
-  {
-    name: "Spring",
-    code: "cubic-bezier spring",
-    render: (key, duration) => (
-      <div
-        key={key}
-        className="w-14 h-14 rounded-xl bg-gradient-to-br from-cinnabar to-cinnabar2 shadow-lg shadow-cinnabar/30"
-        style={{ animation: `lab-spring ${duration}ms ease-in-out infinite` }}
-      />
-    ),
-  },
-  {
-    name: "Bounce",
-    code: "translateY bounce",
-    render: (key, duration, intensity) => (
-      <div
-        key={key}
-        className="w-12 h-12 rounded-full bg-gradient-to-br from-cinnabar2 to-cinnabar shadow-lg shadow-cinnabar2/30"
-        style={{ animation: `lab-bounce ${duration}ms ease-in-out infinite`, ['--bounce' as string]: `${-20 - intensity * 30}px` }}
-      />
-    ),
-  },
-  {
-    name: "Squash & Stretch",
-    code: "scaleX ↔ scaleY",
-    render: (key, duration, intensity) => (
-      <div
-        key={key}
-        className="w-14 h-14 rounded-xl bg-gradient-to-br from-cinnabar to-cinnabar2 shadow-lg shadow-cinnabar/30"
-        style={{ animation: `lab-squash ${duration}ms ease-in-out infinite`, ['--squash' as string]: `${0.7 + intensity * 0.3}` }}
-      />
-    ),
-  },
+const tau = Math.PI * 2;
+const palettes = [
+  ["#ff5785", "#ffce6d", "#944cff"], ["#2d63ff", "#53f4ff", "#aefff1"],
+  ["#ff3313", "#ff9b36", "#ffec9d"], ["#447aff", "#ec91ff", "#6efbff"],
+  ["#6529ff", "#ff42ad", "#ffc9ee"], ["#166aff", "#45ffb5", "#a7edff"],
+  ["#758fff", "#ffdcc0", "#fc7951"], ["#395aff", "#8ec9ff", "#74fff7"],
+  ["#ff9f54", "#ed4d89", "#7e5cff"],
 ];
 
-function Slider({
-  label,
-  value,
-  onChange,
-  min,
-  max,
-  unit,
-}: {
-  label: string;
-  value: number;
-  onChange: (v: number) => void;
-  min: number;
-  max: number;
-  unit: string;
-}) {
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <span className="font-mono text-[10px] text-mist uppercase tracking-wider">{label}</span>
-        <span className="font-mono text-xs text-cinnabar tabular-nums">{value}{unit}</span>
-      </div>
-      <div className="relative">
-        <input
-          type="range"
-          min={min}
-          max={max}
-          value={value}
-          onChange={(e) => onChange(Number(e.target.value))}
-          className="w-full h-1.5 rounded-full appearance-none cursor-pointer bg-edge accent-cinnabar"
-        />
-      </div>
-    </div>
-  );
+function paint(ctx: CanvasRenderingContext2D, mode: number, t: number, power: number) {
+  ctx.setTransform(2, 0, 0, 2, 360, 240);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#060609";
+  ctx.fillRect(-180, -120, 360, 240);
+  ctx.globalCompositeOperation = "lighter";
+  const gradient = ctx.createLinearGradient(-110, -70, 110, 70);
+  palettes[mode].forEach((color, i) => gradient.addColorStop(i / 2, color));
+  ctx.strokeStyle = gradient;
+  ctx.fillStyle = gradient;
+  ctx.lineWidth = .8;
+  if (mode === 6) {
+    for (let i = 0; i < 520; i++) {
+      const angle = i * 2.39996 + t * .07;
+      const z = (i * .618 + t * .35) % 1;
+      const distance = 7 + 215 * z ** 3;
+      const tail = distance * (1 - power * z * .21);
+      ctx.globalAlpha = z;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(angle) * tail, Math.sin(angle) * tail);
+      ctx.lineTo(Math.cos(angle) * distance, Math.sin(angle) * distance);
+      ctx.stroke();
+    }
+    return;
+  }
+  if (mode === 7) {
+    ctx.rotate(.45);
+    for (let i = 1; i < 52; i++) {
+      const latitude = Math.PI * i / 52;
+      const r = 92 * Math.sin(latitude);
+      ctx.globalAlpha = .65;
+      ctx.beginPath();
+      ctx.ellipse(0, 86 * Math.cos(latitude), r, r * .34, .16 * power * Math.sin(t + i / 6), 0, tau);
+      ctx.stroke();
+    }
+    return;
+  }
+  if (mode === 8) {
+    for (let i = 0; i < 62; i++) {
+      ctx.rotate(.025 * power + .014 * Math.sin(t));
+      ctx.globalAlpha = .42;
+      ctx.beginPath();
+      const radius = 112 - i * 1.48;
+      for (let j = 0; j < 3; j++) {
+        const a = tau * j / 3 + t * .32;
+        ctx.lineTo(radius * Math.cos(a), radius * Math.sin(a));
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+    return;
+  }
+  if (mode === 1 || mode === 5) {
+    for (let row = 0; row < 32; row++) {
+      const z = row / 32;
+      ctx.globalAlpha = .15 + .65 * z;
+      ctx.beginPath();
+      for (let x = -184; x <= 184; x += mode === 1 ? 5 : 3) {
+        const wave = Math.sin(x / 49 + t + z * 4) * 31 + Math.cos(x / 25 - t + z * 3) * 18;
+        const y = (z - .5) * 95 + wave * power;
+        if (mode === 1) ctx.fillRect(x, y, .6 + z, .6 + z);
+        else ctx.lineTo(x, y + 19 * Math.sin(z * 4 + x / 40));
+      }
+      ctx.stroke();
+    }
+    return;
+  }
+  for (let i = 0; i < 96; i++) {
+    const u = i / 96;
+    const a = u * tau + t;
+    ctx.globalAlpha = .16 + .58 * u;
+    ctx.beginPath();
+    if (mode === 0) {
+      ctx.ellipse(53 * Math.cos(a), 41 * Math.sin(a), 55, 13 + 19 * power, a * 1.5 + t, 0, tau);
+    } else if (mode === 2) {
+      for (let j = 0; j <= 200; j++) {
+        const angle = j * tau / 200;
+        const turbulence = Math.sin(angle * 7 + t + u * 5) + .6 * Math.cos(angle * 13 - t * 2 + u * 9);
+        const radius = 58 + u * 19 + power * 13 * turbulence;
+        ctx.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
+      }
+    } else if (mode === 3) {
+      ctx.ellipse(240 * u - 120, 30 * Math.sin(2 * a) * power, 16, 54, .65 * Math.cos(a * 2), 0, tau);
+    } else {
+      ctx.translate(85 * Math.sin(t + u * 2), 50 * Math.cos(2 * t + u * 4));
+      ctx.rotate(t + u * power * 2);
+      ctx.roundRect(-39, -39, 78, 78, 13);
+      ctx.setTransform(2, 0, 0, 2, 360, 240);
+    }
+    ctx.stroke();
+  }
 }
 
 export function MotionLab() {
-  const [replayKeys, setReplayKeys] = useState<number[]>(DEMOS.map(() => 0));
-  const [duration, setDuration] = useState(2000);
-  const [intensity, setIntensity] = useState(0.6);
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [activeDemo, setActiveDemo] = useState(0);
-
-  const replay = (index: number) => {
-    setReplayKeys((prev) => prev.map((k, i) => (i === index ? k + 1 : k)));
-  };
-
-  const replayAll = () => {
-    setReplayKeys((prev) => prev.map((k) => k + 1));
-  };
-
-  const togglePlay = () => {
-    setIsPlaying((p) => !p);
-  };
-
-  return (
-    <section id="lab" className="relative section-padding py-32 scroll-mt-20">
-      <style>{`
-        @keyframes lab-fade {
-          0%, 100% { opacity: 0.2; }
-          50% { opacity: 1; }
-        }
-        @keyframes lab-rotate {
-          0% { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
-        }
-        @keyframes lab-scale {
-          0%, 100% { transform: scale(1); }
-          50% { transform: scale(var(--scale, 1.4)); }
-        }
-        @keyframes lab-spring {
-          0% { transform: scale(1, 1); }
-          30% { transform: scale(1.3, 0.7); }
-          50% { transform: scale(0.85, 1.15); }
-          70% { transform: scale(1.1, 0.9); }
-          100% { transform: scale(1, 1); }
-        }
-        @keyframes lab-bounce {
-          0%, 100% { transform: translateY(0); }
-          50% { transform: translateY(var(--bounce, -50px)); }
-        }
-        @keyframes lab-squash {
-          0%, 100% { transform: scaleX(1) scaleY(1); }
-          25% { transform: scaleX(calc(1 / var(--squash, 0.7))) scaleY(var(--squash, 0.7)); }
-          75% { transform: scaleX(var(--squash, 0.7)) scaleY(calc(1 / var(--squash, 0.7))); }
-        }
-        input[type="range"]::-webkit-slider-thumb {
-          -webkit-appearance: none;
-          width: 14px;
-          height: 14px;
-          border-radius: 50%;
-          background: linear-gradient(135deg, #a83232, #c0392b);
-          cursor: pointer;
-          box-shadow: 0 0 10px rgba(168, 50, 50, 0.5);
-          transition: transform 0.15s ease;
-        }
-        input[type="range"]::-webkit-slider-thumb:hover {
-          transform: scale(1.2);
-        }
-      `}</style>
-
-      <div className="max-w-6xl mx-auto">
-        <Reveal variant="ink-spread">
-          <div className="text-center mb-16">
-            <div className="section-label">// Motion Lab</div>
-            <h2 className="section-title">
-              See it <span className="gradient-text">in motion</span>
-            </h2>
-            <p className="section-subtitle">
-              Live interactive playground — tweak parameters and feel the motion
-            </p>
-          </div>
-        </Reveal>
-
-        {/* Control panel */}
-        <Reveal variant="scale">
-          <div className="relative mb-10 p-5 rounded-2xl glass glass-premium border border-edge">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-8 h-8 rounded-lg bg-cinnabar/10 border border-cinnabar/20 flex items-center justify-center">
-                <Sliders className="w-4 h-4 text-cinnabar" />
-              </div>
-              <div>
-                <div className="font-display text-sm font-bold text-paper">Motion Controls</div>
-                <div className="font-mono text-[10px] text-mist">adjust parameters in real-time</div>
-              </div>
-            </div>
-
-            <div className="grid md:grid-cols-3 gap-6">
-              <Slider
-                label="Duration"
-                value={duration}
-                onChange={setDuration}
-                min={400}
-                max={4000}
-                unit="ms"
-              />
-              <Slider
-                label="Intensity"
-                value={Math.round(intensity * 100)}
-                onChange={(v) => setIntensity(v / 100)}
-                min={10}
-                max={100}
-                unit="%"
-              />
-              <div className="flex items-end gap-3">
-                <button
-                  onClick={togglePlay}
-                  className="flex-1 h-9 rounded-lg bg-cinnabar/10 border border-cinnabar/20 text-cinnabar font-mono text-xs flex items-center justify-center gap-2 hover:bg-cinnabar/20 transition-all"
-                >
-                  {isPlaying ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-                  {isPlaying ? "Pause All" : "Play All"}
-                </button>
-                <button
-                  onClick={replayAll}
-                  className="h-9 px-4 rounded-lg border border-edge text-mist font-mono text-xs flex items-center gap-2 hover:text-paper hover:border-paper/10 transition-all"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Replay
-                </button>
-              </div>
-            </div>
-          </div>
-        </Reveal>
-
-        {/* Demo grid */}
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-          {DEMOS.map((demo, i) => (
-            <Reveal key={demo.name} delay={i * 80}>
-              <div
-                className={`group relative p-5 rounded-2xl glass-hover h-full transition-all duration-300 cursor-pointer ${
-                  activeDemo === i ? "border-cinnabar/40 shadow-lg shadow-cinnabar/10" : ""
-                }`}
-                onClick={() => setActiveDemo(i)}
-              >
-                {/* Demo area */}
-                <div className="relative h-28 flex items-center justify-center mb-4 rounded-xl bg-ink/50 overflow-hidden">
-                  <div className="absolute inset-0 bg-grid opacity-20" />
-                  <div className="absolute inset-0 bg-gradient-to-b from-transparent to-ink/30" />
-                  <div style={{ animationPlayState: isPlaying ? "running" : "paused" }}>
-                    {demo.render(replayKeys[i], duration, intensity)}
-                  </div>
-                </div>
-
-                {/* Info */}
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-display text-sm font-bold text-paper">
-                      {demo.name}
-                    </h3>
-                    <p className="font-mono text-[10px] text-mist mt-0.5">
-                      {demo.code}
-                    </p>
-                  </div>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); replay(i); }}
-                    className="w-8 h-8 rounded-lg glass flex items-center justify-center text-mist hover:text-cinnabar hover:border-cinnabar/40 transition-all"
-                    aria-label={`Replay ${demo.name}`}
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
+  const text = useCopy();
+  const grid = useRef<HTMLDivElement>(null);
+  const clock = useRef(1);
+  const [focus, setFocus] = useState<number | null>(null);
+  useEffect(() => {
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") setFocus(null);
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, []);
+  const [speed, setSpeed] = useState(1);
+  const [power, setPower] = useState(1);
+  const [playing, setPlaying] = useState(() => !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => {
+    const contexts = Array.from(grid.current!.querySelectorAll("canvas"), canvas => canvas.getContext("2d"));
+    let frame = 0;
+    let last = 0;
+    function render(now: number) {
+      if (!last || now - last >= 33) {
+        if (last && now > last) clock.current += Math.min(100, now - last) * speed / 1000;
+        last = now;
+        contexts.forEach((ctx, i) => { if (ctx && (focus === null || focus === i)) paint(ctx, i, clock.current, power); });
+      }
+      if (playing) frame = requestAnimationFrame(render);
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(frame);
+      if (entry.isIntersecting) render(0);
+    });
+    observer.observe(grid.current!);
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, [speed, power, playing, focus]);
+  return <section id="lab" className="max-w-6xl mx-auto px-5 pt-20 pb-28 scroll-mt-14">
+    <h2 className="font-display text-4xl md:text-5xl tracking-tight">{text.lab}</h2>
+    <div className="flex flex-wrap items-center gap-5 my-8 text-sm">
+      <button className="bg-paper text-ink p-3 rounded-full" aria-label={playing ? text.pause : text.play} onClick={() => setPlaying(!playing)}>
+        {playing ? <Pause size={16}/> : <Play size={16}/>}
+      </button>
+      <label className="flex gap-3 items-center">{text.speed}<input type="range" min=".25" max="2" step=".05" value={speed} onChange={e => setSpeed(+e.target.value)}/>{speed.toFixed(2)}×</label>
+      <label className="flex gap-3 items-center">{text.intensity}<input type="range" min=".2" max="1.4" step=".01" value={power} onChange={e => setPower(+e.target.value)}/>{Math.round(power * 100)}%</label>
+      <button className="flex items-center gap-2" onClick={() => {setSpeed(1); setPower(1);}}><RotateCcw size={15}/>{text.reset}</button>
+    </div>
+    <div ref={grid} className="lab-grid grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {text.effects.map((name, i) => <figure key={i} hidden={focus !== null && focus !== i}
+        className={`overflow-hidden border border-edge rounded-2xl bg-ink2 ${focus === i ? "col-span-full" : i % 3 === 0 ? "lg:col-span-2" : ""}`}>
+        <button className="relative block w-full group" aria-label={text.expand + " " + name}
+          aria-pressed={focus === i} onClick={() => setFocus(focus === i ? null : i)}>
+          <span className="absolute top-4 right-4 rounded-full bg-black/50 p-2 text-white/80">
+            {focus === i ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}
+          </span>
+        <canvas width="720" height="480" className={`w-full block object-contain bg-[#060609] ${focus === i ? "max-h-[65vh]" : "lg:h-[255px]"}`} aria-label={name}/>
+        </button>
+        <figcaption className="px-5 py-4 text-sm tracking-wide border-t border-white/5">{name}</figcaption>
+      </figure>)}
+    </div>
+  </section>;
 }
