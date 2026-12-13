@@ -30,6 +30,7 @@ import { checkAccessibility } from "../../motion/accessibility.js";
 import { checkPerformance } from "../../motion/performance.js";
 import { generateMotionDocumentation } from "../../motion/documentation.js";
 import { importComponentsFromMarkdown } from "../services/componentService.js";
+import { diffComponents, diffAgainstMarkdown } from "../../motion/specDiff.js";
 import {
   listArcTemplates,
   planSequence,
@@ -272,11 +273,11 @@ export const motionRouter = Router();
 // ---------------------------------------------------------------------------
 
 /**
- * GET /api/projects/:id/intelligence — full motion intelligence report.
+ * GET /api/projects/:id/intelligence/details — full motion intelligence report.
  * Returns emotional analysis, rhythm, narrative structure, personality
  * profiles, and attention flow for the project's motion composition.
  */
-motionRouter.get("/projects/:id/intelligence", (req, res) => {
+motionRouter.get("/projects/:id/intelligence/details", (req, res) => {
   const spec = getProjectSpec(req.params.id);
   if (!spec) {
     res.status(404).json({ error: "project not found" });
@@ -1087,6 +1088,50 @@ motionRouter.post("/projects/:id/import/markdown", (req, res) => {
   }
   const result = importComponentsFromMarkdown(req.params.id, markdown);
   res.json(result);
+});
+
+/**
+ * POST /api/projects/:id/diff — compute a component-level diff between the
+ * current project and a reference spec. The reference is either a pasted
+ * Motion spec Markdown document (body.markdown) or another project
+ * (body.referenceProjectId). Reports added, removed, and modified components
+ * with field-level changes — like a version-control diff for motion.
+ */
+motionRouter.post("/projects/:id/diff", (req, res) => {
+  const spec = getProjectSpec(req.params.id);
+  if (!spec) {
+    res.status(404).json({ error: "project not found" });
+    return;
+  }
+  const markdown = typeof req.body?.markdown === "string" ? req.body.markdown : "";
+  const referenceProjectId =
+    typeof req.body?.referenceProjectId === "string" ? req.body.referenceProjectId : "";
+
+  if (!markdown.trim() && !referenceProjectId) {
+    res.status(400).json({ error: "provide markdown or referenceProjectId" });
+    return;
+  }
+
+  const current = spec.components ?? [];
+
+  if (referenceProjectId) {
+    const refSpec = getProjectSpec(referenceProjectId);
+    if (!refSpec) {
+      res.status(404).json({ error: "reference project not found" });
+      return;
+    }
+    const diff = diffComponents(current, refSpec.components ?? []);
+    res.json({ mode: "project", referenceProjectId, diff });
+    return;
+  }
+
+  const result = diffAgainstMarkdown(current, markdown);
+  res.json({
+    mode: "markdown",
+    referenceProjectName: result.referenceProjectName,
+    warnings: result.warnings,
+    diff: result.diff,
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -2374,7 +2419,7 @@ motionRouter.get("/projects/:id/analyze-all", (req, res) => {
       const { analysis, report } = engine.run();
       results.push({ name: engine.name, analysis, report });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = "Analysis failed";
       failures.push(engine.name);
       results.push({ name: engine.name, analysis: null, report: "", error: message });
     }

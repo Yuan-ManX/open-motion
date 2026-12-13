@@ -1,8 +1,7 @@
 import { Router } from "express";
-import { join, normalize } from "node:path";
 import { getProjectSpec } from "../../db/repositories/projects.js";
 import { generateStandaloneHtml } from "../../motion/generator/html.js";
-import { exportsDir } from "../../db/index.js";
+import { exportFile } from "../../db/index.js";
 import { publicBaseUrl } from "../../config.js";
 import { HttpError } from "../middleware/error.js";
 import { runAsync } from "../../utils/async.js";
@@ -28,7 +27,8 @@ previewRouter.get(
     if (filename.includes("/") || filename.includes("\\") || filename.includes("..")) {
       throw new HttpError(400, "invalid filename");
     }
-    const filePath = normalize(join(exportsDir, filename));
+    const filePath = exportFile(filename);
+    if (!filePath) throw new HttpError(404, "export not found");
     res.sendFile(filePath, (err) => {
       if (err) {
         res.status(404).json({ error: "export not found", url: `${publicBaseUrl()}/api/exports/${filename}` });

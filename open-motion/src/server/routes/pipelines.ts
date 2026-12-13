@@ -17,7 +17,7 @@ export const pipelinesRouter = Router();
 
 const StepSchema = z.object({
   tool: z.string().min(1),
-  args: z.record(z.unknown()).default({}),
+  args: z.record(z.string(), z.unknown()).default({}),
   description: z.string().optional(),
 });
 
@@ -140,7 +140,7 @@ pipelinesRouter.post(
       try {
         result = await executeTool(step.tool as ToolName, step.args, ctx);
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = "Tool execution failed";
         result = { ok: false, summary: `${step.tool} threw: ${message}`, specChanged: false };
       }
       results.push({

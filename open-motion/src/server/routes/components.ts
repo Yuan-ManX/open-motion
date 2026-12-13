@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import {
+  SetShaderEffectInput,
   EasingSchema,
   KeyframeSchema,
   CssStyleSchema,
@@ -12,9 +13,14 @@ import {
 } from "@openmotion/shared";
 import { validate, validated } from "../middleware/validate.js";
 import { runAsync } from "../../utils/async.js";
+import { executeTool } from "../../agent/tools/registry.js";
+import { getProjectSpec } from "../../db/repositories/projects.js";
+import { HttpError } from "../middleware/error.js";
+import { suggestComponentImprovements } from "../../motion/magicSuggestions.js";
 import {
   listProjectComponents,
   createProjectComponent,
+  createProjectLayers,
   getProjectComponent,
   patchProjectComponent,
   deleteProjectComponent,
@@ -48,6 +54,7 @@ const BatchUpdateSchema = z.object({
     z.object({
       componentId: z.string(),
       patch: ComponentInputSchema,
+      expectedStyle: CssStyleSchema.optional(),
     }),
   ),
 });
@@ -87,6 +94,17 @@ componentsRouter.post(
   }),
 );
 
+const PasteInput = z.object({ layers: z.array(ComponentInputSchema).min(1) });
+
+componentsRouter.post(
+  "/paste",
+  validate(PasteInput),
+  runAsync(async (req, res) => {
+    const { layers } = validated<z.infer<typeof PasteInput>>(req);
+    res.status(201).json(createProjectLayers(req.params.id, layers));
+  }),
+);
+
 componentsRouter.patch(
   "/batch",
   validate(BatchUpdateSchema),
@@ -103,6 +121,32 @@ componentsRouter.delete(
     const { componentIds } = validated<z.infer<typeof BatchDeleteSchema>>(req);
     const removed = batchDeleteProjectComponents(req.params.id, componentIds);
     res.json({ removed });
+  }),
+);
+
+const ShaderInput = SetShaderEffectInput.pick({ effectId: true, intensity: true, parameters: true });
+
+componentsRouter.put(
+  "/:cid/shader",
+  validate(ShaderInput),
+  runAsync(async (req, res) => {
+    getProjectComponent(req.params.id, req.params.cid);
+    const input = validated<z.infer<typeof ShaderInput>>(req);
+    const result = await executeTool("set_shader_effect", { ...input, componentId: req.params.cid }, { projectId: req.params.id });
+    if (!result.ok) throw new HttpError(422, result.summary);
+    res.json(getProjectComponent(req.params.id, req.params.cid));
+  }),
+);
+
+// AI magic suggestions: deterministic, apply-able improvements for one
+// component. Returns a list of patches the frontend can PATCH directly.
+componentsRouter.get(
+  "/:cid/magic",
+  runAsync(async (req, res) => {
+    const spec = getProjectSpec(req.params.id);
+    if (!spec) throw new HttpError(404, "project not found");
+    const suggestions = suggestComponentImprovements(spec, req.params.cid);
+    res.json({ suggestions });
   }),
 );
 

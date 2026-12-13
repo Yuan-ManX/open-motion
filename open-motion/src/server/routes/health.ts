@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { VERSION, providerMode, getProviderConfigs } from "../../config.js";
+import { VERSION, providerMode } from "../../config.js";
 import { listConfiguredProviders } from "../../agent/provider/index.js";
 import { hasNodeSqlite, hasPuppeteer, hasFfmpeg } from "../../utils/env.js";
 import { runAsync } from "../../utils/async.js";
@@ -20,7 +20,6 @@ healthRouter.get(
       db,
       provider: providerMode(),
       providers: listConfiguredProviders(),
-      providerConfigs: getProviderConfigs().map((c) => ({ type: c.type, model: c.model, baseUrl: c.baseUrl })),
       toolCallSupported: true,
       puppeteer,
       ffmpeg,

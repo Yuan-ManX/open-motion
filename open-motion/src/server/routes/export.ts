@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { normalize, join } from "node:path";
 import { z } from "zod";
 import { ExportVideoInputSchema } from "@openmotion/shared";
 import { HttpError } from "../middleware/error.js";
@@ -13,7 +12,7 @@ import {
   exportLottie,
   getJobOrThrow,
 } from "../services/exportService.js";
-import { exportsDir } from "../../db/index.js";
+import { exportFile } from "../../db/index.js";
 import { publicBaseUrl } from "../../config.js";
 
 export const exportRouter = Router();
@@ -86,7 +85,8 @@ exportRouter.get(
     if (filename.includes("/") || filename.includes("\\") || filename.includes("..")) {
       throw new HttpError(400, "invalid filename");
     }
-    const filePath = normalize(join(exportsDir, filename));
+    const filePath = exportFile(filename);
+    if (!filePath) throw new HttpError(404, "export not found");
     res.sendFile(filePath, (err) => {
       if (err) {
         res
