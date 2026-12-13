@@ -1,8 +1,12 @@
 <div align="center">
+  <img src="./assets/readme/openmotion-mark.gif" width="76" height="76" alt="OpenMotion">
   <h1>OpenMotion</h1>
   <p><strong>Describe it. Direct every frame.</strong></p>
   <p>OpenMotion is an open-source, AI-native motion design studio. Describe a scene, then edit its layers, curves and keyframes in the browser.</p>
-  <p><a href="https://yuan-manx.github.io/open-motion/">Website</a> · <a href="#inside-the-studio">Editor</a> · <a href="#motion-lab">Motion Lab</a> · <a href="#quick-start">Quick start</a> · <a href="#roadmap">Roadmap</a> · <a href="#contributing">Contributing</a> · <a href="./README_CN.md">简体中文</a></p>
+  <p><a href="#inside-the-studio">Editor</a> · <a href="#motion-lab">Motion Lab</a> · <a href="#quick-start">Quick start</a> · <a href="#roadmap">Roadmap</a> · <a href="#contributing">Contributing</a> · <a href="./README_CN.md">简体中文</a></p>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-20252d?style=flat-square" alt="MIT license"></a>
+  <a href="https://github.com/Yuan-ManX/open-motion/stargazers"><img src="https://img.shields.io/github/stars/Yuan-ManX/open-motion?style=flat-square&amp;color=ff893b" alt="GitHub stars"></a>
+  <p><strong><a href="https://github.com/Yuan-ManX/open-motion">Star OpenMotion</a></strong> · <a href="https://yuan-manx.github.io/open-motion/">Explore the website</a> · <a href="https://github.com/Yuan-ManX/open-motion/issues">Share a motion idea</a></p>
 </div>
 
 ![The OpenMotion editor with an Agent plan, a selected title, a layer stack and a multitrack timeline](./assets/readme/studio.webp)
@@ -125,12 +129,3 @@ These are proposed product directions. Join the discussion in Issues to help sha
 ## License
 
 OpenMotion is available under the [MIT License](./LICENSE).
-
-<div align="center">
-  <img src="./assets/readme/openmotion-mark.gif" width="76" height="76" alt="OpenMotion">
-  <br>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-20252d?style=flat-square" alt="MIT license"></a>
-  <a href="https://github.com/Yuan-ManX/open-motion/stargazers"><img src="https://img.shields.io/github/stars/Yuan-ManX/open-motion?style=flat-square&amp;color=ff893b" alt="GitHub stars"></a>
-</div>
-
-**[Star OpenMotion](https://github.com/Yuan-ManX/open-motion)** · [Explore the website](https://yuan-manx.github.io/open-motion/) · [Share a motion idea](https://github.com/Yuan-ManX/open-motion/issues)

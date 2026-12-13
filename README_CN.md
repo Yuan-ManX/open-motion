@@ -1,8 +1,12 @@
 <div align="center">
+  <img src="./assets/readme/openmotion-mark.gif" width="76" height="76" alt="OpenMotion">
   <h1>OpenMotion</h1>
   <p><strong>说出创意，让每一帧动起来。</strong></p>
   <p>OpenMotion 是开源的 AI 原生动效设计平台。用一句话描述场景，再在浏览器里逐层调整画面、曲线与关键帧。</p>
-  <p><a href="https://yuan-manx.github.io/open-motion/">官网</a> · <a href="#动效工作室">编辑器</a> · <a href="#motion-lab">Motion Lab</a> · <a href="#快速开始">快速开始</a> · <a href="#路线图">路线图</a> · <a href="#参与贡献">参与贡献</a> · <a href="./README.md">English</a></p>
+  <p><a href="#动效工作室">编辑器</a> · <a href="#motion-lab">Motion Lab</a> · <a href="#快速开始">快速开始</a> · <a href="#路线图">路线图</a> · <a href="#参与贡献">参与贡献</a> · <a href="./README.md">English</a></p>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-20252d?style=flat-square" alt="MIT 许可证"></a>
+  <a href="https://github.com/Yuan-ManX/open-motion/stargazers"><img src="https://img.shields.io/github/stars/Yuan-ManX/open-motion?style=flat-square&amp;color=ff893b" alt="GitHub Stars"></a>
+  <p><strong><a href="https://github.com/Yuan-ManX/open-motion">给 OpenMotion 点星</a></strong> · <a href="https://yuan-manx.github.io/open-motion/">探索官网</a> · <a href="https://github.com/Yuan-ManX/open-motion/issues">分享动效创意</a></p>
 </div>
 
 ![OpenMotion 编辑器中的 Agent 执行计划、标题选区、图层列表与多轨时间轴](./assets/readme/studio.webp)
@@ -125,12 +129,3 @@ npm run dev
 ## 许可证
 
 OpenMotion 使用 [MIT 许可证](./LICENSE)。
-
-<div align="center">
-  <img src="./assets/readme/openmotion-mark.gif" width="76" height="76" alt="OpenMotion">
-  <br>
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-20252d?style=flat-square" alt="MIT 许可证"></a>
-  <a href="https://github.com/Yuan-ManX/open-motion/stargazers"><img src="https://img.shields.io/github/stars/Yuan-ManX/open-motion?style=flat-square&amp;color=ff893b" alt="GitHub Stars"></a>
-</div>
-
-**[给 OpenMotion 点星](https://github.com/Yuan-ManX/open-motion)** · [探索官网](https://yuan-manx.github.io/open-motion/) · [分享动效创意](https://github.com/Yuan-ManX/open-motion/issues)
