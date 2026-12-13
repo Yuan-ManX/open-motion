@@ -8,8 +8,8 @@ export const errorMiddleware: ErrorRequestHandler = (err, _req, res, _next) => {
     return;
   }
   const status = (err as { status?: number }).status ?? 500;
-  const message = (err as Error).message || "internal_error";
-  logger.error(message, { stack: (err as Error).stack });
+  const message = status >= 500 ? "internal_error" : err instanceof HttpError ? err.message : "invalid_request";
+  logger.error("Request failed", { status });
   res.status(status).json({ error: message });
 };
 

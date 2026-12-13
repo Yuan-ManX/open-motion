@@ -31,11 +31,11 @@ import { analyticsRouter } from "./routes/analytics.js";
 import { mountMcpHttp } from "../mcp/transport-http.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-// Dev: src/server/ → ../../../web/dist ; Prod: dist/src/server/ → ../../../../web/dist
-const webDistPath =
-  [path.resolve(__dirname, "../../../web/dist"), path.resolve(__dirname, "../../../../web/dist")].find((p) =>
-    fs.existsSync(p),
-  ) ?? path.resolve(__dirname, "../../../web/dist");
+const webDistPath = path.resolve(__dirname,
+  path.basename(path.resolve(__dirname, "../..")) === "dist" ? "../../../../web/dist" : "../../../web/dist",
+);
+const hosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+if (config.PUBLIC_BASE_URL) hosts.add(new URL(config.PUBLIC_BASE_URL).hostname);
 
 /**
  * Assemble the Express application. Kept in one place so the HTTP server and the
@@ -43,6 +43,20 @@ const webDistPath =
  */
 export function createApp(): Express {
   const app = express();
+  app.disable("x-powered-by");
+  app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    if (req.path.startsWith("/api/")) res.setHeader("Cache-Control", "no-store");
+    if (!hosts.has(req.hostname)) {
+      res.sendStatus(403);
+      return;
+    }
+    if (/^\/api\/(projects\/[^/]+\/preview\/?$|exports\/)/i.test(req.path)) {
+      res.setHeader("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; media-src https: data:; base-uri 'none'; form-action 'none'");
+    }
+    next();
+  });
   app.use(corsMiddleware);
   app.use(requestLog);
   app.use(express.json({ limit: "4mb" }));

@@ -8,9 +8,9 @@ import { logger } from "../../utils/logger.js";
 export const requestLog: RequestHandler = (req, res, next) => {
   const start = Date.now();
   res.on("finish", () => {
-    if (req.path === "/api/health") return;
+    if (req.originalUrl === "/api/health") return;
     const duration = Date.now() - start;
-    logger.info(`${req.method} ${req.path} ${res.statusCode} ${duration}ms`);
+    logger.info(`${req.method} ${req.route?.path ?? "unmatched"} ${res.statusCode} ${duration}ms`);
   });
   next();
 };
