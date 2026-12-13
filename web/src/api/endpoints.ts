@@ -1,4 +1,6 @@
 import type {
+  MotionSpec,
+  ChatPlanPreview,
   HealthResponse,
   Template,
   ProjectResponse,
@@ -11,6 +13,9 @@ import type {
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from "./client.js";
 
 export const health = () => apiGet<HealthResponse>("/health");
+
+export const previewChatPlan = (projectId: string, message: string, selectedComponentId?: string) =>
+  apiPost<ChatPlanPreview>(`/projects/${projectId}/chat/preview`, { message, selectedComponentId });
 
 export const listTemplates = () => apiGet<Template[]>("/templates");
 
@@ -57,6 +62,9 @@ export const listComponents = (projectId: string) =>
   apiGet<MotionComponent[]>(`/projects/${projectId}/components`);
 export const createComponent = (projectId: string, opts: { name?: string; templateId?: string }) =>
   apiPost<MotionComponent>(`/projects/${projectId}/components`, opts);
+export const applyComponentShader = (projectId: string, componentId: string, effectId: string, parameters: Record<string, number>) =>
+  apiPut<MotionComponent>(`/projects/${projectId}/components/${componentId}/shader`, { effectId, parameters });
+
 export const patchComponent = (projectId: string, componentId: string, patch: Partial<MotionComponent>) =>
   apiPatch<MotionComponent>(`/projects/${projectId}/components/${componentId}`, patch);
 export const removeComponent = (projectId: string, componentId: string) =>
@@ -65,9 +73,22 @@ export const batchRemoveComponents = (projectId: string, componentIds: string[])
   apiDelete<{ removed: number }>(`/projects/${projectId}/components/batch`, { componentIds });
 export const duplicateComponent = (projectId: string, componentId: string) =>
   apiPost<MotionComponent>(`/projects/${projectId}/components/${componentId}/duplicate`, {});
+
+export interface MagicSuggestion {
+  id: string;
+  kind: string;
+  label: string;
+  description: string;
+  /** A valid component patch that can be applied directly via patchComponent. */
+  patch: Partial<MotionComponent>;
+}
+export const getComponentMagic = (projectId: string, componentId: string) =>
+  apiGet<{ suggestions: MagicSuggestion[] }>(
+    `/projects/${projectId}/components/${componentId}/magic`,
+  );
 export const batchUpdateComponents = (
   projectId: string,
-  updates: { componentId: string; patch: Partial<MotionComponent> }[],
+  updates: { componentId: string; patch: Partial<MotionComponent>; expectedStyle?: MotionComponent["style"] }[],
 ) =>
   apiPatch<MotionComponent[]>(`/projects/${projectId}/components/batch`, { updates });
 export const reorderComponents = (projectId: string, orderedIds: string[]) =>
@@ -503,12 +524,15 @@ export interface VersionSummary {
   createdAt: string;
 }
 
+export const restoreHistory = (projectId: string, expected: MotionSpec, target: MotionSpec) =>
+  apiPut<MotionSpec>(`/projects/${projectId}/history`, { expected, target });
+
 export const listVersions = (projectId: string) =>
   apiGet<VersionSummary[]>(`/projects/${projectId}/versions`);
 export const createVersion = (projectId: string, label: string) =>
   apiPost<VersionSummary>(`/projects/${projectId}/versions`, { label });
 export const restoreVersion = (projectId: string, versionId: string) =>
-  apiPost<ProjectResponse>(`/projects/${projectId}/versions/${versionId}/restore`, {});
+  apiPost<MotionSpec>(`/projects/${projectId}/versions/${versionId}/restore`, {});
 export const deleteVersion = (projectId: string, versionId: string) =>
   apiDelete<void>(`/projects/${projectId}/versions/${versionId}`);
 
@@ -629,6 +653,83 @@ export interface ProjectInsights {
 
 export const getProjectInsights = (projectId: string) =>
   apiGet<ProjectInsights>(`/projects/${projectId}/insights`);
+
+// --- Live quality overview — real computed dimension scores, no chat round-trip ---
+
+export interface QualityDimensionScore {
+  key: string;
+  name: string;
+  description: string;
+  threshold: number;
+  score: number;
+  passed: boolean;
+  findingCount: number;
+  warningCount: number;
+  errorCount: number;
+}
+
+export interface QualityOverview {
+  ok: boolean;
+  projectId: string;
+  componentCount: number;
+  overall: number;
+  grade: "S" | "A" | "B" | "C" | "D" | "F";
+  pass: boolean;
+  dimensions: QualityDimensionScore[];
+  principles: { score: number; presentCount: number; total: number };
+  restraint: { score: number; peakSimultaneous: number; warningCount: number };
+}
+
+export const getQualityOverview = (projectId: string) =>
+  apiGet<QualityOverview>(`/projects/${projectId}/quality/overview`);
+
+// --- Motion Intelligence Summary endpoint ---
+
+export interface IntelligenceScoreCard {
+  label: string;
+  score: number;
+  max: number;
+  status: "excellent" | "good" | "fair" | "poor";
+  detail: string;
+}
+
+export interface IntelligenceSummary {
+  generatedAt: string;
+  overallScore: number;
+  grade: string;
+  scorecards: IntelligenceScoreCard[];
+  warnings: string[];
+  recommendations: string[];
+  dnaDistribution: Record<string, number>;
+  easingDistribution: Record<string, number>;
+  durationBuckets: { fast: number; normal: number; slow: number };
+  collaborationReadiness: {
+    totalModules: number;
+    activatedModules: string[];
+    moduleNames: string[];
+  };
+  proactiveSuggestions: Array<{
+    title: string;
+    reason: string;
+    tool: string;
+    prompt: string;
+    kind: string;
+  }>;
+  stats: {
+    componentCount: number;
+    propertyCount: number;
+    easingVariety: number;
+    loopCount: number;
+    totalDurationMs: number;
+    averageDurationMs: number;
+  };
+  narrative: { hasArc: boolean; beatCount: number; tensionCurve: string };
+  physics: { simulated: boolean; forcesDetected: string[]; energyLevel: string };
+  entropy: { overallEntropy: number; densityWindows: number; mutualInformationPairs: number };
+}
+
+export const getIntelligenceSummary = (projectId: string) =>
+  apiGet<IntelligenceSummary>(`/projects/${projectId}/intelligence`);
 
 /* ----------------------------- Catalog endpoints ----------------------------- */
 
@@ -1261,6 +1362,271 @@ export const predictPerception = (projectId: string) =>
   apiGet<PerceptionReport>(`/projects/${projectId}/perception`);
 
 // ---------------------------------------------------------------------------
+// Motion Chronopath — gaze trajectory prediction
+// ---------------------------------------------------------------------------
+
+export interface GazeTarget {
+  timeMs: number;
+  componentId: string;
+  componentName: string;
+  x: number;
+  y: number;
+  confidence: number;
+  reason: "motion_onset" | "color_contrast" | "size_dominant" | "trajectory_end" | "novelty" | "social_cue" | "brightness";
+}
+
+export interface SaccadeSegment {
+  startMs: number;
+  endMs: number;
+  fromIndex: number;
+  toIndex: number;
+  type: "saccade" | "smooth_pursuit" | "fixation";
+  angle: number;
+  distance: number;
+}
+
+export interface GazeCollision {
+  timeMs: number;
+  competitors: string[];
+  severity: number;
+  recommendation: string;
+}
+
+export interface DeadZone {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  hasContent: boolean;
+}
+
+export interface RevealOrdering {
+  orderedIds: string[];
+  pattern: "F_pattern" | "Z_pattern" | "diagonal" | "center_out" | "left_to_right";
+  confidence: number;
+  rationale: string;
+}
+
+export interface ChronopathReport {
+  gazePath: GazeTarget[];
+  segments: SaccadeSegment[];
+  collisions: GazeCollision[];
+  deadZones: DeadZone[];
+  revealOrdering: RevealOrdering;
+  efficiencyScore: number;
+  totalGazeDistance: number;
+  fixationCount: number;
+  avgFixationMs: number;
+  summary: string;
+  timestamp: number;
+}
+
+export const predictChronopath = (projectId: string) =>
+  apiGet<ChronopathReport>(`/projects/${projectId}/chronopath`);
+
+// ---------------------------------------------------------------------------
+// Motion Creative Context
+// ---------------------------------------------------------------------------
+
+export interface CreativeDecision {
+  timestamp: number;
+  action: string;
+  componentId?: string;
+  summary: string;
+  intent: string;
+  approved: boolean;
+}
+
+export interface ContextRecommendation {
+  action: string;
+  reason: string;
+  tool: string;
+  prompt: string;
+  priority: number;
+}
+
+export interface CreativeDirection {
+  primaryIntent: string;
+  secondaryIntents: string[];
+  maturity: number;
+  confidence: number;
+  style: string;
+  velocity: number;
+  recommendations: ContextRecommendation[];
+}
+
+export interface DesignPatternInfo {
+  name: string;
+  description: string;
+  confidence: number;
+  components: string[];
+}
+
+export interface SessionStatsInfo {
+  totalActions: number;
+  uniqueComponentsTouched: number;
+  averageActionsPerComponent: number;
+  timeSpentMs: number;
+  intentDistribution: Record<string, number>;
+  mostUsedTools: Array<{ tool: string; count: number }>;
+  experimentationRate: number;
+}
+
+export interface CreativeContextReport {
+  decisions: CreativeDecision[];
+  direction: CreativeDirection;
+  patterns: DesignPatternInfo[];
+  stats: SessionStatsInfo;
+  summary: string;
+  timestamp: number;
+}
+
+export const analyzeCreativeContext = (projectId: string) =>
+  apiGet<CreativeContextReport>(`/projects/${projectId}/creative-context`);
+
+// ---------------------------------------------------------------------------
+// Motion Flow State
+// ---------------------------------------------------------------------------
+
+export interface FlowStateSnapshot {
+  phase: string;
+  momentum: number;
+  focusScore: number;
+  experimentationScore: number;
+  velocityActionsPerMin: number;
+  totalTimeMs: number;
+  phaseDurationMs: number;
+  recommendations: string[];
+  summary: string;
+}
+
+export const getFlowState = (projectId: string) =>
+  apiGet<FlowStateSnapshot>(`/projects/${projectId}/flow-state`);
+
+// ---------------------------------------------------------------------------
+// Motion Heuristics
+// ---------------------------------------------------------------------------
+
+export interface HeuristicResult {
+  id: string;
+  name: string;
+  category: string;
+  score: number;
+  rationale: string;
+  suggestion: string;
+  affectedComponents: string[];
+}
+
+export interface HeuristicsReport {
+  results: HeuristicResult[];
+  compositeScore: number;
+  topIssue: string | null;
+  quickWins: string[];
+  summary: string;
+}
+
+export const runHeuristics = (projectId: string) =>
+  apiGet<HeuristicsReport>(`/projects/${projectId}/heuristics`);
+
+// ---------------------------------------------------------------------------
+// Motion Atelier
+// ---------------------------------------------------------------------------
+
+export interface AtelierCheckpoint {
+  stage: string;
+  timestamp: number;
+  flowPhase: string;
+  heuristicScore: number;
+  creativeMaturity: number;
+  recommendation: string;
+}
+
+export interface AtelierReport {
+  stage: string;
+  flowSnapshot: FlowStateSnapshot;
+  heuristics: HeuristicsReport | null;
+  creativeContext: CreativeContextReport | null;
+  checkpoint: AtelierCheckpoint | null;
+  nextActions: string[];
+  stageProgress: number;
+  overallProgress: number;
+  summary: string;
+}
+
+export interface AtelierManifesto {
+  creativeDirection: string;
+  styleArchetype: string;
+  keyDecisions: string[];
+  qualityJourney: { time: number; score: number }[];
+  breakthroughs: string[];
+  finalScore: number;
+  narrative: string;
+}
+
+export const getAtelierReport = (projectId: string) =>
+  apiGet<AtelierReport>(`/projects/${projectId}/atelier`);
+
+export const generateManifesto = (projectId: string) =>
+  apiGet<AtelierManifesto>(`/projects/${projectId}/manifesto`);
+
+// ---------------------------------------------------------------------------
+// Motion Spec Document (portable Markdown)
+// ---------------------------------------------------------------------------
+
+export interface MotionDocResponse {
+  format: "markdown" | "json";
+  projectName: string | null;
+  generatedAt: number;
+  contentLength: number;
+  content: string;
+}
+
+export interface MotionDocImportResult {
+  imported: number;
+  warnings: string[];
+  projectName: string | null;
+}
+
+export const getProjectDocs = (projectId: string, format: "markdown" | "json" = "markdown") =>
+  apiGet<MotionDocResponse>(`/projects/${projectId}/docs?format=${format}`);
+
+export const importMotionMarkdown = (projectId: string, markdown: string) =>
+  apiPost<MotionDocImportResult>(`/projects/${projectId}/import/markdown`, { markdown });
+
+export interface SpecDiffChange {
+  field: string;
+  from: unknown;
+  to: unknown;
+}
+
+export interface SpecDiffEntry {
+  name: string;
+  selector: string | null;
+  changes: SpecDiffChange[];
+}
+
+export interface SpecDiffResult {
+  added: SpecDiffEntry[];
+  removed: SpecDiffEntry[];
+  modified: SpecDiffEntry[];
+  unchangedCount: number;
+  summary: string;
+}
+
+export interface SpecDiffResponse {
+  mode: "markdown" | "project";
+  referenceProjectName?: string | null;
+  referenceProjectId?: string;
+  warnings?: string[];
+  diff: SpecDiffResult;
+}
+
+export const diffMotionSpec = (
+  projectId: string,
+  opts: { markdown?: string; referenceProjectId?: string },
+) => apiPost<SpecDiffResponse>(`/projects/${projectId}/diff`, opts);
+
+// ---------------------------------------------------------------------------
 // Motion Semantics
 // ---------------------------------------------------------------------------
 
@@ -1631,6 +1997,63 @@ export const planCollaboration = (request: string) =>
 export const executeCollaboration = (request: string) =>
   apiPost<CollaborationResult>("/motion/collaboration/execute", { request });
 
+// Streaming collaboration — emits live progress events via SSE
+export type CollaborationStreamEvent =
+  | { type: "plan"; plan: CollaborationPlan }
+  | { type: "module_start"; moduleId: string; moduleName: string; objective: string }
+  | { type: "module_done"; moduleId: string; moduleName: string; confidence: number; notes: string }
+  | { type: "module_error"; moduleId: string; error: string }
+  | { type: "merge_start" }
+  | { type: "merge_done"; conflictResolutions: string[] }
+  | { type: "done"; result: CollaborationResult }
+  | { type: "error"; message: string };
+
+export function streamCollaboration(
+  request: string,
+  onEvent: (event: CollaborationStreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<CollaborationResult | null> {
+  return fetch("/api/collaboration/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ request }),
+    signal,
+  }).then(async (res) => {
+    if (!res.ok) throw new Error(`collaboration stream failed: ${res.status}`);
+    const reader = res.body?.getReader();
+    if (!reader) throw new Error("no response body");
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let finalResult: CollaborationResult | null = null;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+
+      let currentEventType = "";
+      for (const line of lines) {
+        if (line.startsWith("event: ")) {
+          currentEventType = line.slice(7).trim();
+        } else if (line.startsWith("data: ") && currentEventType) {
+          try {
+            const data = JSON.parse(line.slice(6));
+            const event = { type: currentEventType, ...data } as CollaborationStreamEvent;
+            onEvent(event);
+            if (event.type === "done") finalResult = event.result;
+          } catch {
+            // skip malformed JSON
+          }
+          currentEventType = "";
+        }
+      }
+    }
+    return finalResult;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Motion Resonance Engine
 // ---------------------------------------------------------------------------
@@ -1838,6 +2261,12 @@ export interface HarmonicAnalysis {
   beatCount: number;
   summary: string;
   report?: string;
+}
+
+export interface HarmonicPartners {
+  target: FrequencySignature | null;
+  compatible: HarmonicRelation[];
+  dissonant: HarmonicRelation[];
 }
 
 export const analyzeHarmonics = (projectId: string) =>
@@ -3243,13 +3672,12 @@ export const pickStrictestAccessibilityProfile = (ids: string[]) =>
 // --- Cursor Choreography ---
 
 export type CursorPattern =
-  | "reveal"
-  | "trail"
-  | "magnet"
-  | "spotlight"
-  | "repel"
-  | "tug"
-  | "wake";
+  | "magnetic"
+  | "tactile"
+  | "lively"
+  | "subtle"
+  | "playful"
+  | "professional";
 
 export interface CursorChoreography {
   id: string;
@@ -3606,3 +4034,26 @@ export const predictIntent = (
     ...(projectId !== undefined ? { projectId } : {}),
     ...(topK !== undefined ? { topK } : {}),
   });
+
+// ---------------------------------------------------------------------------
+// Additional cross-disciplinary analysis endpoints
+// (Types are already defined earlier in this file)
+// ---------------------------------------------------------------------------
+
+export const getSynesthesia = (projectId: string) =>
+  apiGet<SynestheticExperience>(`/projects/${projectId}/synesthesia`);
+
+export const getHarmonics = (projectId: string) =>
+  apiGet<HarmonicAnalysis>(`/projects/${projectId}/harmonics`);
+
+export const findHarmonicPartners = (projectId: string, componentId: string) =>
+  apiGet<HarmonicPartners>(`/projects/${projectId}/harmonics/${componentId}`);
+
+export const getTopology = (projectId: string) =>
+  apiGet<TopologyAnalysis>(`/projects/${projectId}/topology`);
+
+export const getAlchemy = (projectId: string) =>
+  apiGet<AlchemyAnalysis>(`/projects/${projectId}/alchemy`);
+
+export const getCinema = (projectId: string) =>
+  apiGet<CinemaAnalysis>(`/projects/${projectId}/cinema`);

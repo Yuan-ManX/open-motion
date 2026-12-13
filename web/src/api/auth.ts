@@ -2,7 +2,8 @@ const STORAGE_KEY = "openmotion:api-key";
 
 export function getApiKey(): string | null {
   try {
-    return localStorage.getItem(STORAGE_KEY);
+    localStorage.removeItem(STORAGE_KEY);
+    return sessionStorage.getItem(STORAGE_KEY);
   } catch {
     return null;
   }
@@ -10,8 +11,8 @@ export function getApiKey(): string | null {
 
 export function setApiKey(key: string): void {
   try {
-    if (key) localStorage.setItem(STORAGE_KEY, key);
-    else localStorage.removeItem(STORAGE_KEY);
+    if (key) sessionStorage.setItem(STORAGE_KEY, key);
+    else sessionStorage.removeItem(STORAGE_KEY);
   } catch {
     /* ignore */
   }

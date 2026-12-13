@@ -1,8 +1,6 @@
 import { useCallback } from "react";
 import { useUiStore } from "../../store/uiStore.js";
-import { useProjectStore } from "../../store/projectStore.js";
-import * as api from "../../api/endpoints.js";
-import type { MotionComponent } from "@openmotion/shared";
+import { commitCanvasEdit, useProjectStore } from "../../store/projectStore.js";
 
 type AlignAction =
   | "left"
@@ -55,7 +53,6 @@ export function AlignmentToolbar() {
   const selectedIds = useUiStore((s) => s.selectedIds);
   const components = useProjectStore((s) => s.components);
   const projectId = useProjectStore((s) => s.projectId);
-  const loadProject = useProjectStore((s) => s.loadProject);
 
   const handleAlign = useCallback(
     async (action: AlignAction) => {
@@ -129,12 +126,12 @@ export function AlignmentToolbar() {
         });
       }
 
-      await Promise.all(
-        patches.map((p) => api.patchComponent(projectId, p.id, { style: p.style } as Partial<MotionComponent>)),
-      );
-      await loadProject(projectId);
+      const store = useProjectStore.getState();
+      if (store.historyBusy) return;
+      for (const patch of patches) store.updateComponentLive(patch.id, patch.style);
+      await commitCanvasEdit(components, patches.map(patch => patch.id));
     },
-    [projectId, selectedIds, components, loadProject],
+    [projectId, selectedIds, components],
   );
 
   if (selectedIds.size < 2) return null;

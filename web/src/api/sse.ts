@@ -12,6 +12,8 @@ export function streamChat(
   message: string,
   onEvent: (event: ChatEvent) => void,
   onError?: (err: Error) => void,
+  selectedComponentId?: string,
+  reviewedPlan?: string,
 ): AbortController {
   const controller = new AbortController();
 
@@ -26,7 +28,7 @@ export function streamChat(
       const res = await fetch(`/api/projects/${projectId}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ message, model }),
+        body: JSON.stringify({ message, model, selectedComponentId, reviewedPlan }),
         signal: controller.signal,
       });
       if (!res.ok || !res.body) {
@@ -42,22 +44,24 @@ export function streamChat(
         const { done, value } = await reader.read();
         if (done) break;
         const text = decoder.decode(value, { stream: true });
-        buffer += text;
+        buffer = (buffer + text).replace(/\r\n/g, "\n");
         const frames = buffer.split("\n\n");
         buffer = frames.pop() ?? "";
         for (const frame of frames) {
           const dataLine = frame.match(/^data:\s*(.*)$/m)?.[1];
           if (!dataLine) continue;
-          try {
-            const parsed = JSON.parse(dataLine) as ChatEvent;
-            onEvent(parsed);
-          } catch {
-            /* skip malformed frame */
+          const event = JSON.parse(dataLine) as ChatEvent;
+          onEvent(event);
+          if (event.type === "done" || event.type === "error") {
+            await reader.cancel().catch(() => {});
+            return;
           }
         }
       }
+      throw new Error("The agent connection closed before a result arrived. Try again.");
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
+      if (!controller.signal.aborted) {
+        controller.abort();
         onError?.(err as Error);
       }
     }
