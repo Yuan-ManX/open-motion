@@ -7,29 +7,28 @@ import type {
 } from "../../api/endpoints.js";
 
 const PATTERNS: CursorPattern[] = [
-  "spotlight",
-  "magnet",
-  "trail",
-  "repel",
-  "tug",
-  "reveal",
-  "wake",
+  "magnetic",
+  "tactile",
+  "lively",
+  "subtle",
+  "playful",
+  "professional",
 ];
 
 const PATTERN_GLYPH: Record<CursorPattern, string> = {
-  spotlight: "◉",
-  magnet: "✦",
-  trail: "〜",
-  repel: "◌",
-  tug: "↣",
-  reveal: "▨",
-  wake: "☼",
+  magnetic: "✦",
+  tactile: "◉",
+  lively: "〜",
+  subtle: "▨",
+  playful: "✺",
+  professional: "◈",
 };
 
 /**
  * Cursor Choreography panel — surfaces the cursor-reactive scene presets.
- * Each preset defines a cursor-driven pattern (spotlight, magnet, trail,
- * repel, tug, reveal, wake) with radius, intensity, easing, and timing.
+ * Each preset defines a cursor-reactive response profile across six feel
+ * categories (magnetic, tactile, lively, subtle, playful, professional)
+ * with derived radius, intensity, easing, and timing metrics.
  * Includes a free-text matcher that resolves a natural-language hint to the
  * closest preset so the designer can describe an interaction feel and get a
  * matching cursor choreography.

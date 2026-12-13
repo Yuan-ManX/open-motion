@@ -2,13 +2,18 @@ import React, { useMemo } from "react";
 import type { MotionComponent } from "@openmotion/shared";
 
 // Inference rules mapping common property inflections to AI-suggested
-// easing archetypes. All heuristics are deterministic and simulation-safe.
+// easing archetypes. All heuristic outputs are valid EASING_PRESETS names so
+// one-click applies pass backend schema validation. Deterministic and
+// simulation-safe.
 type CurveHint =
-  | { kind: "over-shoot"; easing: "snappy" | "ease-out-back" }
-  | { kind: "settle"; easing: "gentle" | "smooth" }
+  | { kind: "over-shoot"; easing: "snappy" | "back" }
+  | { kind: "settle"; easing: "soft" | "smooth" }
   | { kind: "rebound"; easing: "bounce" | "elastic" }
-  | { kind: "wind-up"; easing: "ease-in-out-expo" }
+  | { kind: "wind-up"; easing: "ease-in-out-cubic" }
   | { kind: "linear-progress"; easing: "linear" };
+
+/** Re-export the union of easing names this panel can suggest/apply. */
+export type TimelineEasing = CurveHint["easing"];
 
 function inferHints(c: MotionComponent): CurveHint[] {
   const hints: CurveHint[] = [];
@@ -40,7 +45,7 @@ function inferHints(c: MotionComponent): CurveHint[] {
     kfs.some((k) => typeof k.properties.rotate !== "undefined") &&
     kfs.some((k) => typeof k.properties.rotateZ !== "undefined")
   ) {
-    hints.push({ kind: "wind-up", easing: "ease-in-out-expo" });
+    hints.push({ kind: "wind-up", easing: "ease-in-out-cubic" });
   }
   const durationMs = c.durationMs ?? 0;
   if (durationMs > 1500 && opacities.length >= 8) {
@@ -125,7 +130,7 @@ export const SmartTimelinePanel: React.FC<Props> = ({
   const focused = analysis.find((a) => a.component.id === selectedId);
 
   return (
-    <div className="space-y-4 text-sm">
+    <div className="h-full overflow-y-auto space-y-4 text-sm p-3">
       <header className="flex items-center justify-between">
         <h3 className="font-semibold text-slate-100">Smart Timeline</h3>
         <span className="text-xs text-slate-400">
@@ -159,7 +164,7 @@ export const SmartTimelinePanel: React.FC<Props> = ({
                   type="button"
                   onClick={() => onApplyDuration?.(focused.component.id, focused.beat.rounded)}
                   disabled={focused.beat.driftMs < 1}
-                  className="rounded-md bg-sky-600/80 px-2 py-1 text-[11px] text-white disabled:opacity-40 hover:bg-sky-500"
+                  className="rounded-md bg-accent px-2 py-1 text-[11px] text-black disabled:opacity-40 hover:bg-accent2 transition-colors"
                 >
                   Snap to {focused.beat.rounded}ms
                 </button>
@@ -172,12 +177,12 @@ export const SmartTimelinePanel: React.FC<Props> = ({
                 >
                   <div>
                     <p className="text-slate-300">Curve hint: {h.kind.replace("-", " ")}</p>
-                    <p className="text-slate-500">Apply the <code className="text-sky-400">{h.easing}</code> archetype</p>
+                    <p className="text-slate-500">Apply the <code className="text-gray-200">{h.easing}</code> archetype</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => onApplyEasing?.(focused.component.id, h.easing)}
-                    className="rounded-md bg-indigo-600/80 px-2 py-1 text-[11px] text-white hover:bg-indigo-500"
+                    className="rounded-md border border-edge bg-panel3 px-2 py-1 text-[11px] text-gray-100 hover:bg-panel2 transition-colors"
                   >
                     Apply
                   </button>
@@ -185,9 +190,9 @@ export const SmartTimelinePanel: React.FC<Props> = ({
               ))}
 
               {focused.gaps.filter((g) => g.suspicion).length > 0 && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-2 py-1.5 text-amber-200/90">
-                  <p className="font-medium text-amber-200">Keyframe spacing flags</p>
-                  <ul className="mt-1 list-disc pl-4 text-[11px] text-amber-100/70">
+                <div className="rounded-lg border border-edge bg-panel2 px-2 py-1.5 text-gray-300">
+                  <p className="font-medium text-gray-200">Keyframe spacing flags</p>
+                  <ul className="mt-1 list-disc pl-4 text-[11px] text-gray-400">
                     {focused.gaps.filter((g) => g.suspicion).map((g) => (
                       <li key={`${g.fromIndex}-${g.toIndex}`}>
                         kf{g.fromIndex + 1}→kf{g.toIndex + 1}: {g.gapMs.toFixed(0)}ms gap — {g.suspicion}
@@ -210,7 +215,7 @@ export const SmartTimelinePanel: React.FC<Props> = ({
             <div
               key={a.component.id}
               title={`${a.component.name} · ${a.component.durationMs}ms`}
-              className={`rounded ${a.component.id === selectedId ? "bg-sky-400" : "bg-slate-600"}`}
+              className={`rounded ${a.component.id === selectedId ? "bg-accent" : "bg-slate-600"}`}
               style={{
                 width: `${Math.max(6, Math.min(48, (a.component.durationMs ?? 0) / 40))}px`,
                 height: `${Math.max(10, Math.min(56, (a.component.keyframes?.length ?? 0) * 6 + 12))}px`,

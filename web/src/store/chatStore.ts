@@ -5,7 +5,7 @@ import { streamChat } from "../api/sse.js";
 import { listMessages, clearMessages, createComponent, patchComponent } from "../api/endpoints.js";
 import { useProjectStore } from "./projectStore.js";
 import { useUiStore } from "./uiStore.js";
-import { useClipboardStore } from "./clipboardStore.js";
+import { pasteLayers, useClipboardStore } from "./clipboardStore.js";
 import { useGenerationStore } from "./generationStore.js";
 
 export interface ToolActivity {
@@ -413,30 +413,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
                 }
               } else if (resultData.uiAction === "paste_from_clipboard") {
                 const d = resultData as { x?: number; y?: number };
-                void (async () => {
-                  const entries = useClipboardStore.getState().entries;
-                  const projectId = useProjectStore.getState().project?.id;
-                  if (entries.length === 0 || !projectId) return;
-                  for (const entry of entries) {
-                    const clone = await createComponent(projectId, { name: `${entry.name} (paste)` });
-                    const newStyle = { ...entry.style };
-                    const left = typeof newStyle.left === "number" ? newStyle.left : parseFloat(String(newStyle.left ?? "0")) || 0;
-                    const top = typeof newStyle.top === "number" ? newStyle.top : parseFloat(String(newStyle.top ?? "0")) || 0;
-                    newStyle.left = left + (d.x ?? 20);
-                    newStyle.top = top + (d.y ?? 20);
-                    await patchComponent(projectId, clone.id, {
-                      easing: entry.easing,
-                      durationMs: entry.durationMs,
-                      delayMs: entry.delayMs,
-                      iterationCount: entry.iterationCount,
-                      direction: entry.direction,
-                      keyframes: entry.keyframes,
-                      style: newStyle,
-                      trigger: entry.trigger,
-                    });
-                    useProjectStore.getState().addComponentLocal(clone);
-                  }
-                })();
+                void pasteLayers(projectId, d.x, d.y);
               } else if (resultData.uiAction === "toggle_auto_keyframe") {
                 const d = resultData as { enabled: boolean };
                 useUiStore.getState().setAutoKeyframe(d.enabled);
@@ -611,7 +588,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
                 ui.setPlaybackSpeed(Number(a.speed));
                 break;
               case "setPlaying":
-                useUiStore.getState().setIsPlaying(Boolean(a.playing));
+                ui.setTimelineCommand(a.playing ? "play" : "pause");
                 break;
               case "setShowRulers":
                 ui.setShowRulers(Boolean(a.show));
@@ -752,7 +729,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
               }
               case "setPlaybackRange": {
                 const range = a.range as { startMs: number; endMs: number } | null;
-                ui.setPlaybackRange(range);
+                useUiStore.setState({ playbackRange: range, loopPlayback: !!range });
                 break;
               }
               case "refresh_canvas":

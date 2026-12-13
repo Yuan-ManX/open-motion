@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
 import { buildMotionDna } from "../../motion/dna.js";
 import * as api from "../../api/endpoints.js";
-import type { AgentSelfTestResult } from "../../api/endpoints.js";
+import type { AgentSelfTestResult, QualityOverview } from "../../api/endpoints.js";
 
 interface ScoreRing {
   label: string;
@@ -73,6 +73,35 @@ export function HealthDashboard() {
   const [selfTest, setSelfTest] = useState<AgentSelfTestResult | null>(null);
   const [selfTestBusy, setSelfTestBusy] = useState(false);
 
+  // Live quality overview — real computed scores fetched from the backend
+  // quality pipeline. Re-fetches (debounced) whenever components change so the
+  // dashboard reflects edits immediately without a chat round-trip.
+  const [overview, setOverview] = useState<QualityOverview | null>(null);
+  const [overviewLoading, setOverviewLoading] = useState(false);
+
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setOverviewLoading(true);
+      try {
+        const o = await api.getQualityOverview(projectId);
+        if (!cancelled) setOverview(o);
+      } catch {
+        // Non-fatal: the dashboard keeps showing its client-side stats.
+        if (!cancelled) setOverview(null);
+      } finally {
+        if (!cancelled) setOverviewLoading(false);
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [projectId, components]);
+
+  const dimScore = (key: string) => overview?.dimensions.find((d) => d.key === key) ?? null;
+
   if (!projectId) {
     return (
       <div className="px-4 py-6 text-center text-xs text-gray-600">
@@ -106,10 +135,10 @@ export function HealthDashboard() {
   };
 
   const rings: ScoreRing[] = [
-    { label: "Accessibility", value: 0, hint: "Vestibular, seizure, reduced-motion, cognitive", trigger: "Check the accessibility and safety of all motion in this project", icon: "⊘" },
-    { label: "Performance", value: 0, hint: "Paint, layout, composite, frame budget", trigger: "Check the performance and frame budget of all motion in this project", icon: "⚡" },
-    { label: "Principles", value: 0, hint: "The 12 fundamental principles of animation", trigger: "Analyze the animation principles of all components in this project", icon: "✦" },
-    { label: "Restraint", value: 0, hint: "Motion density, loop competition, timing", trigger: "Analyze the restraint budget of this project", icon: "◐" },
+    { label: "Accessibility", value: dimScore("a11y")?.score ?? 0, hint: "Vestibular, seizure, reduced-motion, cognitive", trigger: "Check the accessibility and safety of all motion in this project", icon: "⊘" },
+    { label: "Performance", value: dimScore("performance")?.score ?? 0, hint: "Paint, layout, composite, frame budget", trigger: "Check the performance and frame budget of all motion in this project", icon: "⚡" },
+    { label: "Principles", value: overview?.principles.score ?? 0, hint: `The 12 fundamental principles of animation — ${overview ? `${overview.principles.presentCount}/${overview.principles.total} present` : ""}`, trigger: "Analyze the animation principles of all components in this project", icon: "✦" },
+    { label: "Restraint", value: overview?.restraint.score ?? 0, hint: overview ? `Peak ${overview.restraint.peakSimultaneous} simultaneous, ${overview.restraint.warningCount} warning(s)` : "Motion density, loop competition, timing", trigger: "Analyze the restraint budget of this project", icon: "◐" },
   ];
 
   return (
@@ -205,6 +234,58 @@ export function HealthDashboard() {
               </div>
             </div>
 
+            {/* Live quality scores — computed from the real backend pipeline */}
+            {overview && (
+              <div className="border border-edge p-2 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[8px] font-mono uppercase text-gray-600">Live Quality</span>
+                  <div className="flex items-center gap-2">
+                    {overviewLoading && <span className="text-[8px] text-gray-600">updating…</span>}
+                    <span className={`text-[10px] font-mono ${overview.pass ? "text-gray-300" : "text-gray-500"}`}>
+                      {overview.overall}/100 · {overview.grade}
+                    </span>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  {overview.dimensions.map((d) => (
+                    <div key={d.key}>
+                      <div className="flex items-center justify-between text-[8px]">
+                        <span className="text-gray-500 truncate" title={d.description}>{d.name}</span>
+                        <span className={`font-mono ${d.passed ? "text-gray-300" : "text-gray-500"}`}>
+                          {d.score}
+                          {d.errorCount > 0
+                            ? ` · ${d.errorCount} err`
+                            : d.warningCount > 0
+                              ? ` · ${d.warningCount} warn`
+                              : ""}
+                        </span>
+                      </div>
+                      <div className="h-1 bg-panel2 mt-0.5">
+                        <div
+                          className={`h-full ${d.passed ? "bg-gray-300" : "bg-gray-600"}`}
+                          style={{ width: `${Math.min(100, d.score)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                  <div className="border border-edge p-1 text-center">
+                    <div className="text-[10px] font-mono text-gray-200">{overview.principles.score}</div>
+                    <div className="text-[7px] font-mono uppercase text-gray-600">
+                      Principles {overview.principles.presentCount}/{overview.principles.total}
+                    </div>
+                  </div>
+                  <div className="border border-edge p-1 text-center">
+                    <div className="text-[10px] font-mono text-gray-200">{overview.restraint.score}</div>
+                    <div className="text-[7px] font-mono uppercase text-gray-600">
+                      Restraint · peak {overview.restraint.peakSimultaneous}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Quality checks */}
             <div className="space-y-1.5">
               <div className="text-[8px] font-mono uppercase text-gray-600 px-1">Quality Checks</div>
@@ -221,6 +302,9 @@ export function HealthDashboard() {
                       <div className="text-[10px] text-gray-300 group-hover:text-gray-100">{r.label}</div>
                       <div className="text-[8px] text-gray-600 truncate">{r.hint}</div>
                     </div>
+                    <span className={`text-[11px] font-mono ${r.value > 0 ? "text-gray-200" : "text-gray-600"}`}>
+                      {r.value > 0 ? r.value : "—"}
+                    </span>
                     <span className="text-[9px] text-gray-600 group-hover:text-gray-400">→</span>
                   </div>
                 </button>

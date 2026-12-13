@@ -1,3 +1,4 @@
+import { useUiStore } from "../../store/uiStore.js";
 import { useCallback, useEffect, useState } from "react";
 import {
   listVersions,
@@ -42,7 +43,7 @@ export function VersionHistoryPanel({ projectId }: { projectId: string }) {
   const [busy, setBusy] = useState(false);
   const [restore, setRestore] = useState<RestoreState | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const loadProject = useProjectStore((s) => s.loadProject);
+
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -79,8 +80,15 @@ export function VersionHistoryPanel({ projectId }: { projectId: string }) {
   const handleRestore = async (versionId: string) => {
     setRestore({ versionId, status: "restoring" });
     try {
-      await restoreVersion(projectId, versionId);
-      await loadProject(projectId);
+      const spec = await restoreVersion(projectId, versionId);
+      const store = useProjectStore.getState();
+      if (store.projectId !== projectId) return;
+      store.applySpecUpdate(spec.components, spec.project);
+      const tokens = spec.project.tokens;
+      useUiStore.getState().setCanvasSize({
+        width: Number(tokens.artboardWidth) || 640,
+        height: Number(tokens.artboardHeight) || 360,
+      });
       setRestore({ versionId, status: "done" });
       void refresh();
       setTimeout(() => setRestore(null), 1500);

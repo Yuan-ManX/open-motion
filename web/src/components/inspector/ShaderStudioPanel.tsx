@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import {
   SHADER_PRESETS,
   SHADER_CATEGORIES,
@@ -7,13 +7,25 @@ import {
 import { createShaderRenderer, type ShaderRenderer } from "../../motion/webglRenderer.js";
 import { useUiStore } from "../../store/uiStore.js";
 import { useProjectStore } from "../../store/projectStore.js";
-import { useChatStore } from "../../store/chatStore.js";
+import { applyComponentShader } from "../../api/endpoints.js";
+
+import { getShaderCss, getShaderEffect } from "../../../../open-motion/src/motion/shaders.js";
 
 export function ShaderStudioPanel() {
-  const [selectedId, setSelectedId] = useState<string>(SHADER_PRESETS[0].id);
+  const targetId = useUiStore((s) => s.selectedComponentId);
+  const style = useProjectStore((s) => s.components.find((c) => c.id === targetId)?.style);
+  return <ShaderControls key={targetId} layerStyle={style} />;
+}
+
+function ShaderControls({ layerStyle }: { layerStyle?: Record<string, string | number> }) {
+  const savedId = String(layerStyle?._shaderId ?? "");
+  const [selectedId, setSelectedId] = useState(getShaderPreset(savedId)?.id ?? SHADER_PRESETS[0].id);
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [params, setParams] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [applyStatus, setApplyStatus] = useState("");
+  const [showGL, setShowGL] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<ShaderRenderer | null>(null);
 
@@ -29,11 +41,12 @@ export function ShaderStudioPanel() {
 
   const defaultParams = useMemo(() => {
     const dp: Record<string, number> = {};
-    for (const [name, spec] of Object.entries(selected.parameters)) {
-      dp[name] = spec.default;
+    for (const [name, spec] of Object.entries(getShaderEffect(selected.id)!.parameters)) {
+      const saved = Number(layerStyle?.[`_shaderParam_${name}`]);
+      dp[name] = selected.id === savedId && saved >= spec.min && saved <= spec.max ? saved : spec.default;
     }
     return dp;
-  }, [selected]);
+  }, [selected, savedId, layerStyle]);
 
   useEffect(() => {
     setParams(defaultParams);
@@ -62,32 +75,47 @@ export function ShaderStudioPanel() {
         rendererRef.current = null;
       }
     };
-  }, [selected, defaultParams]);
+  }, [selected, defaultParams, showGL]);
 
   useEffect(() => {
     if (!rendererRef.current) return;
     for (const [name, value] of Object.entries(params)) {
       rendererRef.current.setParameter(name, value);
     }
-  }, [params]);
+  }, [params, showGL]);
 
-  const handleApply = useCallback(() => {
-    if (!projectId || !selectedComponentId) return;
-    const paramStr = Object.entries(params)
-      .map(([k, v]) => `${k} ${v}`)
-      .join(", ");
-    const prompt = `Apply the ${selected.name} shader effect to the selected component${paramStr ? ` with ${paramStr}` : ""}`;
-    useChatStore.getState().send(projectId, prompt);
-  }, [projectId, selectedComponentId, selected, params]);
+  const handleApply = async (remove = false) => {
+    if (!projectId || !selectedComponentId || applying) return;
+    setApplying(true);
+    setApplyStatus("");
+    try {
+      const updated = await applyComponentShader(projectId, selectedComponentId, remove ? "none" : selected.id, remove ? {} : parameters);
+      const store = useProjectStore.getState();
+      if (store.projectId === projectId) store.patchComponentLocal(selectedComponentId, { style: updated.style });
+      setApplyStatus(remove ? "Shader removed." : `${selected.name} applied as a CSS effect.`);
+    } catch (error) {
+      setApplyStatus(error instanceof Error ? error.message : "Could not apply this effect.");
+    } finally {
+      setApplying(false);
+    }
+  };
 
-  const paramEntries = Object.entries(selected.parameters);
+  const paramEntries = Object.entries(getShaderEffect(selected.id)!.parameters);
 
+  const parameters = Object.fromEntries(paramEntries.map(([key, spec]) => [key, params[key] ?? defaultParams[key] ?? spec.default]));
+  const outputStyle = getShaderCss(selected.id, parameters) ?? {};
   return (
     <div className="flex flex-col h-full">
       {/* Live WebGL preview */}
       <div className="relative border-b border-edge flex-shrink-0" style={{ height: 140 }}>
-        <canvas ref={canvasRef} className="w-full h-full block" />
-        {error && (
+        {showGL ? <canvas ref={canvasRef} className="w-full h-full block" /> :
+          <div className="grid h-full place-items-center overflow-hidden">
+            <div aria-label="Layer effect sample" className="grid h-16 w-20 place-items-center rounded-md bg-indigo-600 text-2xl text-white" style={outputStyle}>M</div>
+          </div>}
+        <button className="absolute right-2 top-1 text-[10px] rounded bg-black/70 px-2 text-white" onClick={() => setShowGL(!showGL)}>
+          {showGL ? "Show output" : "Explore GLSL"}
+        </button>
+        {showGL && error && (
           <div className="absolute inset-0 flex items-center justify-center bg-panel2/80">
             <div className="text-center px-3">
               <div className="text-[10px] text-red-400 mb-1">Shader Error</div>
@@ -108,15 +136,16 @@ export function ShaderStudioPanel() {
               <label className="text-[10px] text-gray-500 w-16 flex-shrink-0 capitalize">{name}</label>
               <input
                 type="range"
+                aria-label={name}
                 min={spec.min}
                 max={spec.max}
-                step={(spec.max - spec.min) / 100}
-                value={params[name] ?? spec.default}
+                step={0.001}
+                value={params[name] ?? defaultParams[name] ?? spec.default}
                 onChange={(e) => setParams((p) => ({ ...p, [name]: Number(e.target.value) }))}
                 className="flex-1 h-1 accent-white"
               />
               <span className="text-[9px] text-gray-600 font-mono w-8 text-right">
-                {(params[name] ?? spec.default).toFixed(2)}
+                {(params[name] ?? defaultParams[name] ?? spec.default).toFixed(2)}
               </span>
             </div>
           ))}
@@ -126,13 +155,21 @@ export function ShaderStudioPanel() {
       {/* Apply button */}
       <div className="px-3 py-2 border-b border-edge flex-shrink-0">
         <button
-          onClick={handleApply}
-          disabled={!projectId || !selectedComponentId}
+          onClick={() => handleApply()}
+          disabled={!projectId || !selectedComponentId || applying}
           className="w-full text-[10px] py-1.5 rounded border border-edge bg-panel2 text-gray-300 hover:text-white hover:border-accent transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           title={!projectId ? "Open a project first" : !selectedComponentId ? "Select a component first" : `Apply ${selected.name} to selected component`}
         >
-          {selectedComponentId ? `Apply to Selected` : "Select a Component"}
+          {applying ? "Applying…" : selectedComponentId ? "Apply CSS Effect" : "Select a Component"}
         </button>
+        {savedId && (
+          <button className="w-full py-1 text-xs text-gray-300 hover:text-white" disabled={applying}
+            onClick={() => handleApply(true)}>
+            Remove {getShaderPreset(savedId)?.name ?? "shader"}
+          </button>
+        )}
+        <p className="mt-1 text-[10px] text-gray-400">{showGL ? "GLSL study · Apply uses the layer output" : "Layer output · Canvas and HTML export"}</p>
+        {applyStatus && <p role="status" className="mt-1 text-xs text-gray-300">{applyStatus}</p>}
       </div>
 
       {/* Category filter */}
@@ -170,7 +207,7 @@ export function ShaderStudioPanel() {
         {filteredPresets.map((shader) => (
           <button
             key={shader.id}
-            onClick={() => setSelectedId(shader.id)}
+            onClick={() => { setParams({}); setApplyStatus(""); setSelectedId(shader.id); }}
             className={`w-full text-left rounded-lg border p-2 transition-colors ${
               selectedId === shader.id
                 ? "border-accent bg-panel2"

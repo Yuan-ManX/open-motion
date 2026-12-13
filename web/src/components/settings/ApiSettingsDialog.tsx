@@ -253,7 +253,7 @@ export function ApiSettingsDialog() {
 
   const handleSaveOmKey = () => {
     setApiKey(omApiKey.trim());
-    setSuccess(omApiKey.trim() ? "OpenMotion API key saved to browser" : "OpenMotion API key cleared");
+    setSuccess(omApiKey.trim() ? "OpenMotion API key saved for this tab" : "OpenMotion API key cleared");
   };
 
   const handleModeChange = async (newMode: string) => {

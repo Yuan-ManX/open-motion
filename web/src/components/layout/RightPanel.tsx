@@ -17,6 +17,7 @@ import { BrandPackPanel } from "../inspector/BrandPackPanel.js";
 import { MotionCapturePanel } from "../inspector/MotionCapturePanel.js";
 import { ExportPresetsPanel } from "../inspector/ExportPresetsPanel.js";
 import { SessionLineagePanel } from "../inspector/SessionLineagePanel.js";
+import { SpecDocPanel } from "../inspector/SpecDocPanel.js";
 import { StoryboardPanel } from "../inspector/StoryboardPanel.js";
 import { HealthDashboard } from "../inspector/HealthDashboard.js";
 import { VariantComparison } from "../inspector/VariantComparison.js";
@@ -37,14 +38,16 @@ import { ColorPalettesPanel } from "../inspector/ColorPalettesPanel.js";
 import { PlatformPresetsPanel } from "../inspector/PlatformPresetsPanel.js";
 import { CursorChoreographyPanel } from "../inspector/CursorChoreographyPanel.js";
 import { CognitionPanel } from "../inspector/CognitionPanel.js";
+import { SmartTimelinePanel, type TimelineEasing } from "../inspector/SmartTimelinePanel.js";
+import * as api from "../../api/endpoints.js";
 
 type TabId =
   | "layers" | "inspector" | "effects" | "graph" | "code" | "shader" | "recipe" | "brand"
-  | "capture" | "export" | "lineage" | "a11y" | "perf"
+  | "capture" | "export" | "lineage" | "specdoc" | "a11y" | "perf"
   | "storyboard" | "health" | "variants" | "sequencer" | "sandbox"
   | "intelligence" | "causal" | "budget" | "stategraph" | "engines" | "storytelling" | "adaptive" | "templates" | "skills"
   | "states" | "memory" | "versions" | "scenes" | "palette" | "platform" | "cursor" | "narrative"
-  | "cognition";
+  | "cognition" | "smarttimeline";
 
 type CategoryId = "design" | "motion" | "intel" | "assets" | "output";
 
@@ -88,6 +91,7 @@ const CATEGORIES: CategoryDef[] = [
       { id: "capture", label: "Capture", icon: "✎" },
       { id: "sequencer", label: "Sequence", icon: "▤" },
       { id: "sandbox", label: "Sandbox", icon: "◇" },
+      { id: "smarttimeline", label: "Smart", icon: "◷" },
       { id: "states", label: "States", icon: "⚙" },
       { id: "platform", label: "Platform", icon: "⊞" },
       { id: "cursor", label: "Cursor", icon: "◉" },
@@ -130,6 +134,7 @@ const CATEGORIES: CategoryDef[] = [
     tabs: [
       { id: "export", label: "Export", icon: "↗" },
       { id: "lineage", label: "Lineage", icon: "⬥" },
+      { id: "specdoc", label: "Spec Doc", icon: "❖" },
       { id: "versions", label: "History", icon: "⌛" },
       { id: "a11y", label: "A11y", icon: "♿" },
       { id: "perf", label: "Perf", icon: "⚡" },
@@ -161,6 +166,22 @@ export function RightPanel() {
   const projectId = useProjectStore((s) => s.projectId);
   const collapsed = useUiStore((s) => s.rightPanelCollapsed);
   const setCollapsed = useUiStore((s) => s.setRightPanelCollapsed);
+  const components = useProjectStore((s) => s.components);
+  const patchComponentLocal = useProjectStore((s) => s.patchComponentLocal);
+
+  // One-click corrections from the Smart Timeline panel: optimistically update
+  // the local store for instant canvas feedback, then persist to the backend.
+  const applyTimelineDuration = (componentId: string, durationMs: number) => {
+    if (!projectId) return;
+    patchComponentLocal(componentId, { durationMs });
+    void api.patchComponent(projectId, componentId, { durationMs }).catch(() => {});
+  };
+  const applyTimelineEasing = (componentId: string, name: TimelineEasing) => {
+    if (!projectId) return;
+    const easing = { type: "preset" as const, name };
+    patchComponentLocal(componentId, { easing });
+    void api.patchComponent(projectId, componentId, { easing }).catch(() => {});
+  };
 
   const activeCategory = categoryOfTab(tab as TabId);
   const currentCategory = CATEGORIES.find((c) => c.id === activeCategory) ?? CATEGORIES[0];
@@ -304,6 +325,8 @@ export function RightPanel() {
           <ExportPresetsPanel />
         ) : tab === "lineage" ? (
           <SessionLineagePanel />
+        ) : tab === "specdoc" ? (
+          <SpecDocPanel projectId={projectId} />
         ) : tab === "a11y" ? (
           <AccessibilityPanel />
         ) : tab === "perf" ? (
@@ -344,6 +367,13 @@ export function RightPanel() {
           <CursorChoreographyPanel />
         ) : tab === "cognition" ? (
           <CognitionPanel />
+        ) : tab === "smarttimeline" ? (
+          <SmartTimelinePanel
+            components={components}
+            selectedId={selectedId}
+            onApplyDuration={applyTimelineDuration}
+            onApplyEasing={applyTimelineEasing}
+          />
         ) : !projectId ? (
           <div className="px-4 py-8 text-center text-xs text-gray-600">
             {tab === "layers" || tab === "states" || tab === "memory" || tab === "versions" || tab === "graph" || tab === "effects"
@@ -366,7 +396,7 @@ export function RightPanel() {
               <GenerationHistory />
             </div>
             <div style={{ flex: 1, overflow: "auto" }}>
-              <VersionHistoryPanel projectId={projectId} />
+              <VersionHistoryPanel key={projectId} projectId={projectId} />
             </div>
           </div>
         ) : (

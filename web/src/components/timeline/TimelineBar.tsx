@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
-import { useClipboardStore } from "../../store/clipboardStore.js";
+import { pasteLayers, useClipboardStore } from "../../store/clipboardStore.js";
 import { buildMotionDna } from "../../motion/dna.js";
 import * as api from "../../api/endpoints.js";
 import type { MotionComponent } from "@openmotion/shared";
@@ -27,16 +27,16 @@ function dnaEasingColor(dna: string): string {
 
 const SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
 const ZOOM_LEVELS = [1, 2, 4, 8] as const;
-const FPS = 60;
+
 type TimeFormat = "ms" | "s" | "frames";
 
 /** Format a millisecond value for the timeline ruler and status display. */
-function formatTime(ms: number, fmt: TimeFormat): string {
+function formatTime(ms: number, fmt: TimeFormat, fps: number): string {
   if (fmt === "s") {
     return ms >= 1000 ? `${(ms / 1000).toFixed(ms % 1000 === 0 ? 0 : 2)}s` : `${ms}ms`;
   }
   if (fmt === "frames") {
-    return `${Math.round((ms / 1000) * FPS)}f`;
+    return `${Math.round((ms / 1000) * fps)}f`;
   }
   return `${Math.round(ms)}ms`;
 }
@@ -57,7 +57,7 @@ export function TimelineBar({ onReplay }: Props) {
   const clearSelection = useUiStore((s) => s.clearSelection);
   const speed = useUiStore((s) => s.playbackSpeed);
   const setSpeed = useUiStore((s) => s.setPlaybackSpeed);
-  const triggerReplay = useUiStore((s) => s.triggerReplay);
+
   const playbackRange = useUiStore((s) => s.playbackRange);
   const setPlaybackRange = useUiStore((s) => s.setPlaybackRange);
   const autoKeyframe = useUiStore((s) => s.autoKeyframe);
@@ -75,11 +75,15 @@ export function TimelineBar({ onReplay }: Props) {
 
   const isPlaying = useUiStore((s) => s.isPlaying);
   const setIsPlaying = useUiStore((s) => s.setIsPlaying);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [loop, setLoop] = useState(false);
+  const currentTime = useUiStore(s => s.playheadMs);
+  const [fps, setFps] = useState(60);
+  useEffect(() => {
+    useUiStore.setState({ playheadMs: 0, timelineActive: false, loopPlayback: false, isPlaying: false, playbackRange: null });
+  }, [projectId]);
+  const loop = useUiStore(s => s.loopPlayback);
   const [zoom, setZoom] = useState(1);
   const [timeFormat, setTimeFormat] = useState<TimeFormat>("ms");
-  const [draggingKf, setDraggingKf] = useState<{ compId: string; kfIndex: number; barLeft: number; barWidth: number } | null>(null);
+  const [draggingKf, setDraggingKf] = useState<{ compId: string; kfIndex: number; barLeft: number; barWidth: number; original: MotionComponent } | null>(null);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [draggingRange, setDraggingRange] = useState<"in" | "out" | null>(null);
   const [expandedTracks, setExpandedTracks] = useState<Set<string>>(new Set());
@@ -164,7 +168,7 @@ export function TimelineBar({ onReplay }: Props) {
       rows: sorted.map((c) => {
         const span = componentSpan(c.durationMs, c.delayMs, c.iterationCount);
         const leftPct = (c.delayMs / max) * 100;
-        const widthPct = (span / max) * 100;
+        const widthPct = ((span - c.delayMs) / max) * 100;
         const keyframes = c.keyframes.map((kf) => ({
           offset: kf.offset,
           leftPct: ((c.delayMs + kf.offset * c.durationMs) / max) * 100,
@@ -217,9 +221,8 @@ export function TimelineBar({ onReplay }: Props) {
     const clip = clips.find((c) => c.id === clipId);
     if (!clip) return;
     setPlaybackRange({ startMs: clip.startMs, endMs: clip.endMs });
-    setCurrentTime(clip.startMs);
     setPlayheadMs(clip.startMs);
-    onReplay();
+
     setIsPlaying(true);
   }, [clips, setPlaybackRange, setPlayheadMs, onReplay]);
 
@@ -424,30 +427,7 @@ export function TimelineBar({ onReplay }: Props) {
   /** Paste clipboard contents as new components. */
   const handlePaste = useCallback(async () => {
     if (!projectId) return;
-    const entries = useClipboardStore.getState().entries;
-    if (entries.length === 0) return;
-    for (const entry of entries) {
-      try {
-        const clone = await api.createComponent(projectId, { name: `${entry.name} (paste)` });
-        const newStyle = { ...entry.style };
-        const left = typeof newStyle.left === "number" ? newStyle.left : parseFloat(String(newStyle.left ?? "0")) || 0;
-        const top = typeof newStyle.top === "number" ? newStyle.top : parseFloat(String(newStyle.top ?? "0")) || 0;
-        newStyle.left = left + 20;
-        newStyle.top = top + 20;
-        await api.patchComponent(projectId, clone.id, {
-          easing: entry.easing,
-          durationMs: entry.durationMs,
-          delayMs: entry.delayMs,
-          iterationCount: entry.iterationCount,
-          direction: entry.direction,
-          keyframes: entry.keyframes,
-          style: newStyle,
-          trigger: entry.trigger,
-        });
-        useProjectStore.getState().addComponentLocal(clone);
-        selectComponent(clone.id);
-      } catch { /* ignore */ }
-    }
+    await pasteLayers(projectId);
   }, [projectId, selectComponent]);
 
   /** Whether the clipboard has content to paste. */
@@ -469,22 +449,14 @@ export function TimelineBar({ onReplay }: Props) {
       lastTsRef.current = ts;
       const rangeStart = playbackRange?.startMs ?? 0;
       const rangeEnd = playbackRange?.endMs ?? maxSpan;
-      setCurrentTime((prev) => {
-        const next = prev + delta;
-        if (next >= rangeEnd) {
-          if (loop) {
-            onReplay();
-            setPlayheadMs(rangeStart);
-            return rangeStart;
-          }
-          stop();
-          setPlayheadMs(rangeEnd);
-          return rangeEnd;
-        }
-        if (next < rangeStart) return rangeStart;
-        setPlayheadMs(next);
-        return next;
-      });
+      const next = useUiStore.getState().playheadMs + delta;
+      if (next >= rangeEnd && !loop) {
+        setPlayheadMs(rangeEnd);
+        stop();
+        return;
+      }
+      const span = Math.max(1, rangeEnd - rangeStart);
+      setPlayheadMs(next >= rangeEnd ? rangeStart + (next - rangeStart) % span : Math.max(rangeStart, next));
       rafRef.current = requestAnimationFrame(tick);
     },
     [maxSpan, speed, loop, onReplay, stop, playbackRange],
@@ -493,9 +465,10 @@ export function TimelineBar({ onReplay }: Props) {
   const play = useCallback(() => {
     const rangeStart = playbackRange?.startMs ?? 0;
     const rangeEnd = playbackRange?.endMs ?? maxSpan;
-    setCurrentTime((prev) => (prev >= rangeEnd || prev < rangeStart ? rangeStart : prev));
+    const time = useUiStore.getState().playheadMs;
+    setPlayheadMs(time >= rangeEnd || time < rangeStart ? rangeStart : time);
     setIsPlaying(true);
-    onReplay();
+
   }, [maxSpan, onReplay, playbackRange]);
 
   const pause = useCallback(() => {
@@ -515,7 +488,7 @@ export function TimelineBar({ onReplay }: Props) {
   }, [isPlaying, tick]);
 
   useEffect(() => {
-    setCurrentTime((prev) => Math.min(prev, maxSpan));
+    if (currentTime > maxSpan) setPlayheadMs(maxSpan);
     if (isPlaying && currentTime >= maxSpan) stop();
   }, [maxSpan]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -526,26 +499,24 @@ export function TimelineBar({ onReplay }: Props) {
     if (nonce === 0) return;
     const rangeStart = playbackRange?.startMs ?? 0;
     const rangeEnd = playbackRange?.endMs ?? maxSpan;
-    if (action === "togglePlay") {
+    if (action === "play") play();
+    else if (action === "pause") stop();
+    else if (action === "togglePlay") {
       if (isPlaying) stop();
       else play();
     } else if (action === "stepForward") {
       stop();
-      const next = Math.min(rangeEnd, currentTime + 50);
-      setCurrentTime(next);
+      const next = Math.min(rangeEnd, currentTime + 1000 / fps);
       setPlayheadMs(next);
     } else if (action === "stepBackward") {
       stop();
-      const next = Math.max(rangeStart, currentTime - 50);
-      setCurrentTime(next);
+      const next = Math.max(rangeStart, currentTime - 1000 / fps);
       setPlayheadMs(next);
     } else if (action === "jumpStart") {
       stop();
-      setCurrentTime(rangeStart);
       setPlayheadMs(rangeStart);
     } else if (action === "jumpEnd") {
       stop();
-      setCurrentTime(rangeEnd);
       setPlayheadMs(rangeEnd);
     } else if (action === "addMarker") {
       void handleAddMarker();
@@ -558,8 +529,10 @@ export function TimelineBar({ onReplay }: Props) {
   /** Start a drag-scrub on the timeline track. */
   const startScrub = useCallback(
     (e: React.MouseEvent) => {
-      if (draggingKf) return;
+      if (draggingKf || e.button !== 0 || (e.target as Element).closest("button,input,select")) return;
+      if (trackInnerRef.current && e.clientX < trackInnerRef.current.getBoundingClientRect().left) return;
       e.preventDefault();
+      stop();
       setIsScrubbing(true);
       const el = trackInnerRef.current;
       if (!el) return;
@@ -568,7 +541,6 @@ export function TimelineBar({ onReplay }: Props) {
       const rangeStart = playbackRange?.startMs ?? 0;
       const rangeEnd = playbackRange?.endMs ?? maxSpan;
       const clampedMs = Math.max(rangeStart, Math.min(rangeEnd, ratio * maxSpan));
-      setCurrentTime(clampedMs);
       setPlayheadMs(clampedMs);
       document.body.style.cursor = "grabbing";
       document.body.style.userSelect = "none";
@@ -587,7 +559,6 @@ export function TimelineBar({ onReplay }: Props) {
       const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
       const rangeStart = playbackRange?.startMs ?? 0;
       const rangeEnd = playbackRange?.endMs ?? maxSpan;
-      setCurrentTime(Math.max(rangeStart, Math.min(rangeEnd, ratio * maxSpan)));
       setPlayheadMs(Math.max(rangeStart, Math.min(rangeEnd, ratio * maxSpan)));
     };
 
@@ -643,14 +614,20 @@ export function TimelineBar({ onReplay }: Props) {
     (e: React.MouseEvent, compId: string, kfIndex: number) => {
       e.stopPropagation();
       e.preventDefault();
-      const barEl = (e.currentTarget.parentElement as HTMLElement);
-      if (!barEl) return;
-      const barRect = barEl.getBoundingClientRect();
-      setDraggingKf({ compId, kfIndex, barLeft: barRect.left, barWidth: barRect.width });
+      const original = components.find(layer => layer.id === compId);
+      const ruler = trackInnerRef.current;
+      if (!original || !ruler || lockedIds.has(compId) || useProjectStore.getState().historyBusy) return;
+      stop();
+      selectComponent(compId);
+      setPlayheadMs(original.delayMs + original.keyframes[kfIndex].offset * original.durationMs);
+      const rect = ruler.getBoundingClientRect();
+      const barLeft = rect.left + rect.width * original.delayMs / maxSpan;
+      const barWidth = rect.width * original.durationMs / maxSpan;
+      setDraggingKf({ compId, kfIndex, barLeft, barWidth, original });
       document.body.style.cursor = "grabbing";
       document.body.style.userSelect = "none";
     },
-    [],
+    [components, lockedIds, maxSpan, stop, selectComponent, setPlayheadMs],
   );
 
   /** Handle keyframe drag — updates offset in real-time, persists on mouseup. */
@@ -660,38 +637,42 @@ export function TimelineBar({ onReplay }: Props) {
     const onMouseMove = (e: MouseEvent) => {
       const { barLeft, barWidth, compId, kfIndex } = draggingKf;
       const ratio = Math.max(0, Math.min(1, (e.clientX - barLeft) / barWidth));
-      const comp = components.find((c) => c.id === compId);
-      if (!comp) return;
-      const nextKfs = comp.keyframes.map((kf, i) =>
-        i === kfIndex ? { ...kf, offset: Math.round(ratio * 1000) / 1000 } : kf,
-      );
-      // Update local store immediately for visual feedback
-      useProjectStore.setState((s) => ({
-        components: s.components.map((c) =>
-          c.id === compId ? { ...c, keyframes: nextKfs } : c,
-        ),
+      const comp = draggingKf.original;
+      const lower = comp.keyframes[kfIndex - 1]?.offset ?? 0;
+      const upper = comp.keyframes[kfIndex + 1]?.offset ?? 1;
+      const offset = Math.max(lower, Math.min(upper, Math.round(ratio * 10000) / 10000));
+      setPlayheadMs(comp.delayMs + offset * comp.durationMs);
+      const keyframes = comp.keyframes.map((kf, i) => i === kfIndex ? { ...kf, offset } : kf);
+      useProjectStore.setState(state => ({
+        components: state.components.map(layer => layer.id === compId ? { ...layer, keyframes } : layer),
       }));
     };
 
     const onMouseUp = async () => {
-      const { compId, kfIndex } = draggingKf;
+      const { compId, original, kfIndex } = draggingKf;
       setDraggingKf(null);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
-      // Persist to backend
-      const comp = useProjectStore.getState().components.find((c) => c.id === compId);
-      if (comp && projectId) {
-        const kf = comp.keyframes[kfIndex];
-        if (kf) {
-          try {
-            await api.patchComponent(projectId, compId, {
-              keyframes: comp.keyframes,
-            } as Partial<MotionComponent>);
-            void loadProject(projectId);
-          } catch {
-            /* ignore */
-          }
+      const store = useProjectStore.getState();
+      const layer = store.components.find(c => c.id === compId);
+      if (!layer || !projectId || store.projectId !== projectId || !store.project) return;
+      if (layer.keyframes[kfIndex]?.offset === original.keyframes[kfIndex].offset) return;
+      const before = store.components.map(c => c.id === compId ? { ...c, keyframes: original.keyframes } : c);
+      useProjectStore.setState({ components: before, historyBusy: true, historyError: "" });
+      try {
+        const saved = await api.restoreHistory(projectId,
+          { project: store.project, components: before },
+          { project: store.project, components: store.components });
+        const latest = useProjectStore.getState();
+        if (latest.projectId === projectId && latest.components === before) {
+          latest.applySpecUpdate(saved.components, saved.project);
         }
+      } catch (error) {
+        if (useProjectStore.getState().projectId === projectId) {
+          useProjectStore.setState({ historyError: error instanceof Error ? error.message : "Keyframe edit failed" });
+        }
+      } finally {
+        if (useProjectStore.getState().projectId === projectId) useProjectStore.setState({ historyBusy: false });
       }
     };
 
@@ -701,7 +682,7 @@ export function TimelineBar({ onReplay }: Props) {
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
     };
-  }, [draggingKf, components, projectId, loadProject]);
+  }, [draggingKf, projectId, setPlayheadMs]);
 
   // Close the context menu on any outside click or Escape key
   useEffect(() => {
@@ -915,7 +896,7 @@ export function TimelineBar({ onReplay }: Props) {
     return (
       <div className="bg-panel border-t border-edge flex flex-col" style={{ height: 200 }}>
         {/* Toolbar — transport controls grouped with separators */}
-        <div className="px-3 py-1.5 border-b border-edge flex items-center gap-2">
+        <div className="px-3 py-1.5 border-b border-edge flex items-center gap-2 overflow-x-auto [&>*]:shrink-0">
           <div className="flex items-center gap-1">
             <button className="w-7 h-7 flex items-center justify-center rounded-md bg-panel2 text-gray-700 text-xs" disabled title="Play">▶</button>
             <button className="w-7 h-7 flex items-center justify-center rounded-md bg-panel2 text-gray-700 text-xs" disabled title="Loop">⟲</button>
@@ -975,6 +956,12 @@ export function TimelineBar({ onReplay }: Props) {
     );
   }
 
+  const keyTimes = rows.flatMap(({ component }) => {
+    if (selectedIds.size && !selectedIds.has(component.id)) return [];
+    return component.keyframes.map(frame => component.delayMs + frame.offset * component.durationMs);
+  }).filter(ms => !playbackRange || (ms >= playbackRange.startMs && ms <= playbackRange.endMs));
+  const previousKey = Math.max(...keyTimes.filter(ms => ms < currentTime - .001));
+  const nextKey = Math.min(...keyTimes.filter(ms => ms > currentTime + .001));
   const playheadPct = maxSpan > 0 ? (currentTime / maxSpan) * 100 : 0;
   const rulerTickCount = Math.min(40, 8 * zoom);
   const rulerTicks = Array.from({ length: rulerTickCount + 1 }, (_, i) => i);
@@ -982,7 +969,7 @@ export function TimelineBar({ onReplay }: Props) {
 
   return (
     <div className="bg-panel border-t border-edge flex flex-col" style={{ height: 200 }}>
-      <div className="px-3 py-1.5 border-b border-edge flex items-center gap-2">
+      <div className="px-3 py-1.5 border-b border-edge flex items-center gap-2 overflow-x-auto [&>*]:shrink-0">
         {/* Transport group: play / loop / auto-keyframe */}
         <div className="flex items-center gap-1">
           <button
@@ -993,8 +980,17 @@ export function TimelineBar({ onReplay }: Props) {
           >
             {isPlaying ? "⏸" : "▶"}
           </button>
+          {[previousKey, nextKey].map((ms, index) => (
+            <button key={index} disabled={!Number.isFinite(ms)}
+              aria-label={index ? "Next keyframe" : "Previous keyframe"}
+              title={index ? "Next keyframe" : "Previous keyframe"}
+              className="px-1.5 py-1 text-xs text-amber-300 rounded hover:bg-panel2 disabled:opacity-30"
+              onClick={() => { stop(); setPlayheadMs(ms); }}>
+              {index ? "◆›" : "‹◆"}
+            </button>
+          ))}
           <button
-            onClick={() => setLoop((v) => !v)}
+            onClick={() => useUiStore.setState({ loopPlayback: !loop })}
             className={`w-7 h-7 flex items-center justify-center rounded-md text-xs ${
               loop ? "bg-accent2/30 text-accent2" : "bg-panel2 text-gray-500 hover:text-gray-300"
             }`}
@@ -1024,7 +1020,6 @@ export function TimelineBar({ onReplay }: Props) {
               key={s}
               onClick={() => {
                 setSpeed(s);
-                triggerReplay();
               }}
               className={`px-2 py-0.5 text-[10px] ${
                 speed === s ? "bg-accent text-black font-medium" : "text-gray-500 hover:text-gray-300"
@@ -1180,33 +1175,42 @@ export function TimelineBar({ onReplay }: Props) {
               {selectedIds.size} selected
             </span>
           )}
+          {(["stepBackward", "stepForward"] as const).map((action, index) => (
+            <button key={action} className="px-1.5 py-1 rounded hover:bg-panel2 text-xs"
+              aria-label={index ? "Next frame" : "Previous frame"}
+              onClick={() => useUiStore.getState().setTimelineCommand(action)}>
+              {index ? "▸|" : "|◂"}
+            </button>
+          ))}
+          <select aria-label="Timeline frame rate" className="bg-panel2 text-gray-300 text-xs rounded p-1"
+            value={fps} onChange={event => setFps(Number(event.target.value))}>
+            {[24, 25, 30, 50, 60].map(rate => <option key={rate} value={rate}>{rate} fps</option>)}
+          </select>
           <button
             onClick={() => setTimeFormat((f) => f === "ms" ? "s" : f === "s" ? "frames" : "ms")}
             className="text-[10px] text-gray-600 font-mono hover:text-gray-300 transition-colors bg-panel2 px-1.5 py-0.5 rounded"
             title={`Time format: ${timeFormat} — click to toggle (ms → s → frames)`}
             aria-label="Toggle time format"
           >
-            <span className="text-gray-300">{formatTime(currentTime, timeFormat)}</span>
-            <span className="text-gray-700"> / {formatTime(maxSpan, timeFormat)}</span>
+            <span className="text-gray-300">{formatTime(currentTime, timeFormat, fps)}</span>
+            <span className="text-gray-700"> / {formatTime(maxSpan, timeFormat, fps)}</span>
           </button>
         </div>
       </div>
 
       <div ref={trackRef} className="flex-1 overflow-auto relative" onMouseDown={startScrub} style={{ cursor: isScrubbing ? "grabbing" : "text" }}>
         <div
-          ref={trackInnerRef}
           className="relative"
           style={{ minWidth: "100%", width: `${zoom * 100}%` }}
         >
           {/* Time ruler with labels */}
           <div className="flex items-center px-3 py-0.5 border-b border-edge/50 select-none">
-            <div className="w-4 flex-shrink-0" />
-            <div className="w-16 flex-shrink-0" />
-            <div className="flex-1 h-4 relative">
+            <div className="w-36 flex-shrink-0" />
+            <div ref={trackInnerRef} data-time-ruler className="flex-1 h-4 relative">
               {rulerTicks.map((i) => {
                 const pct = (i / rulerTickCount) * 100;
                 const ms = Math.round((i / rulerTickCount) * maxSpan);
-                const label = formatTime(ms, timeFormat);
+                const label = formatTime(ms, timeFormat, fps);
                 return (
                   <div key={i} className="absolute top-0 h-full flex flex-col items-center" style={{ left: `${pct}%`, transform: "translateX(-50%)" }}>
                     <span className="text-[8px] text-gray-600 font-mono">{label}</span>
@@ -1217,7 +1221,7 @@ export function TimelineBar({ onReplay }: Props) {
             </div>
           </div>
 
-          {/* Playhead — prominent with glow */}
+          <div className="absolute inset-y-0 left-[156px] right-3 pointer-events-none z-10">
           <div
             className="absolute top-0 bottom-0 w-0.5 bg-white pointer-events-none z-10"
             style={{ left: `${playheadPct}%`, top: "20px", boxShadow: "0 0 6px rgba(255,255,255,0.5)" }}
@@ -1231,7 +1235,7 @@ export function TimelineBar({ onReplay }: Props) {
             return (
               <div
                 key={m.id}
-                className="group absolute top-0 bottom-0 z-15"
+                className="group absolute top-0 bottom-0 pointer-events-auto z-15"
                 style={{ left: `${pct}%` }}
               >
                 <div className="w-0.5 h-full bg-accent2/60" />
@@ -1239,7 +1243,6 @@ export function TimelineBar({ onReplay }: Props) {
                   className="absolute top-0 -left-6 w-12 text-center cursor-pointer"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setCurrentTime(m.timeMs);
                     setPlayheadMs(m.timeMs);
                   }}
                 >
@@ -1272,13 +1275,13 @@ export function TimelineBar({ onReplay }: Props) {
                 }}
               />
               <div
-                className="absolute top-0 bottom-0 w-1 bg-white/60 cursor-ew-resize z-20 hover:bg-white"
+                className="absolute top-0 bottom-0 w-1 bg-white/60 pointer-events-auto cursor-ew-resize z-20 hover:bg-white"
                 style={{ left: `${(playbackRange.startMs / maxSpan) * 100}%`, marginLeft: "-2px" }}
                 onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); setDraggingRange("in"); }}
                 title={`In: ${Math.round(playbackRange.startMs)}ms`}
               />
               <div
-                className="absolute top-0 bottom-0 w-1 bg-white/60 cursor-ew-resize z-20 hover:bg-white"
+                className="absolute top-0 bottom-0 w-1 bg-white/60 pointer-events-auto cursor-ew-resize z-20 hover:bg-white"
                 style={{ left: `${(playbackRange.endMs / maxSpan) * 100}%`, marginLeft: "-2px" }}
                 onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); setDraggingRange("out"); }}
                 title={`Out: ${Math.round(playbackRange.endMs)}ms`}
@@ -1286,11 +1289,12 @@ export function TimelineBar({ onReplay }: Props) {
             </>
           )}
 
+          </div>
           {/* Clips track — colored bands showing animation segments */}
           {clips.length > 0 && !graphMode && (
             <div className="flex items-center gap-1 px-3 py-0.5 border-b border-edge/30">
               <div className="w-4 flex-shrink-0" />
-              <div className="w-16 flex-shrink-0 text-[8px] text-gray-600 uppercase tracking-wide">Clips</div>
+              <div className="w-[120px] flex-shrink-0 text-[8px] text-gray-600 uppercase tracking-wide">Clips</div>
               <div className="flex-1 h-5 relative">
                 {clips.map((clip) => {
                   const leftPct = maxSpan > 0 ? (clip.startMs / maxSpan) * 100 : 0;
@@ -1357,7 +1361,7 @@ export function TimelineBar({ onReplay }: Props) {
                   onContextMenu={(e) => openContextMenu(e, component.id)}
                 >
                   {/* Drag handle for reordering tracks */}
-                  <span className="text-[10px] text-gray-600 hover:text-gray-400 cursor-grab active:cursor-grabbing flex-shrink-0 select-none" title="Drag to reorder">⠿</span>
+                  <span className="w-2 text-[10px] text-gray-600 hover:text-gray-400 cursor-grab active:cursor-grabbing flex-shrink-0 select-none" title="Drag to reorder">⠿</span>
                   <button
                     onClick={(e) => { e.stopPropagation(); toggleExpand(component.id); }}
                     className={`w-3 flex items-center justify-center text-[10px] text-gray-500 hover:text-accent flex-shrink-0 ${hasKeyframes ? "" : "opacity-30"}`}
@@ -1395,7 +1399,7 @@ export function TimelineBar({ onReplay }: Props) {
                   >
                     {isLocked ? "🔒" : "🔓"}
                   </button>
-                  <div className="w-14 text-[10px] text-gray-400 truncate font-mono flex items-center gap-0.5 flex-shrink-0">
+                  <div className="w-[58px] text-[10px] text-gray-400 truncate font-mono flex items-center gap-0.5 flex-shrink-0">
                     {isLoop && <span className="text-white/70 flex-shrink-0" title="loops">↻</span>}
                     {renamingId === component.id ? (
                       <input
@@ -1469,7 +1473,7 @@ export function TimelineBar({ onReplay }: Props) {
                     className="flex items-center gap-2 px-3 py-0.5 bg-ink/30"
                   >
                     <div className="w-4 flex-shrink-0" />
-                    <div className="w-16 text-[9px] text-gray-600 truncate font-mono flex-shrink-0 pl-2">
+                    <div className="w-28 text-[9px] text-gray-600 truncate font-mono flex-shrink-0 pl-2">
                       {pt.name}
                     </div>
                     <div className="flex-1 h-4 relative">
@@ -1483,7 +1487,6 @@ export function TimelineBar({ onReplay }: Props) {
                           onClick={(e) => {
                             e.stopPropagation();
                             const ms = component.delayMs + kf.offset * component.durationMs;
-                            setCurrentTime(ms);
                             setPlayheadMs(ms);
                           }}
                         />

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useUiStore } from "../store/uiStore.js";
 import { useProjectStore } from "../store/projectStore.js";
-import { useClipboardStore } from "../store/clipboardStore.js";
+import { pasteLayers, useClipboardStore } from "../store/clipboardStore.js";
 import * as api from "../api/endpoints.js";
 import { splitComponentAtTime, rectOf, distributeEvenly } from "../motion/timelineSplit.js";
 
@@ -331,28 +331,7 @@ export function useKeyboard() {
       // Paste
       if ((e.metaKey || e.ctrlKey) && (e.key === "v" || e.key === "V") && projectId) {
         e.preventDefault();
-        const entries = useClipboardStore.getState().entries;
-        if (entries.length === 0) return;
-        entries.forEach(async (entry) => {
-          const clone = await api.createComponent(projectId, { name: `${entry.name} (paste)` });
-          const newStyle = { ...entry.style };
-          const left = typeof newStyle.left === "number" ? newStyle.left : parseFloat(String(newStyle.left ?? "0")) || 0;
-          const top = typeof newStyle.top === "number" ? newStyle.top : parseFloat(String(newStyle.top ?? "0")) || 0;
-          newStyle.left = left + 20;
-          newStyle.top = top + 20;
-          await api.patchComponent(projectId, clone.id, {
-            easing: entry.easing,
-            durationMs: entry.durationMs,
-            delayMs: entry.delayMs,
-            iterationCount: entry.iterationCount,
-            direction: entry.direction,
-            keyframes: entry.keyframes,
-            style: newStyle,
-            trigger: entry.trigger,
-          });
-          useProjectStore.getState().addComponentLocal(clone);
-          selectComponent(clone.id);
-        });
+        void pasteLayers(projectId);
         return;
       }
       if (e.key === "Escape") {

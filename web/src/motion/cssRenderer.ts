@@ -1,3 +1,4 @@
+import { layerTag } from "@openmotion/shared";
 import type { MotionComponent, Easing, KeyValue, TransformProperty } from "@openmotion/shared";
 import { easingToCss, isTransformProperty } from "@openmotion/shared";
 
@@ -105,7 +106,7 @@ function splitStyle(style: Record<string, string | number>): SplitStyle {
   let controls = false;
   for (const [k, v] of Object.entries(style)) {
     if (k === "_content") content = String(v);
-    else if (k === "_tag") tag = String(v);
+    else if (k === "_tag") tag = layerTag(v);
     else if (k === "_src") src = String(v);
     else if (k === "_poster") poster = String(v);
     else if (k === "_loop") loop = Boolean(v);
