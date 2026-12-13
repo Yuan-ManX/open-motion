@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useProjectStore } from "../../store/projectStore.js";
+import { commitCanvasEdit, useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
-import * as api from "../../api/endpoints.js";
-import type { MotionComponent } from "@openmotion/shared";
 
 function parsePx(v: unknown, fallback = 0): number {
   if (typeof v === "number") return v;
@@ -32,13 +30,13 @@ export function MultiSelectGizmo() {
   const selectedIds = useUiStore((s) => s.selectedIds);
   const components = useProjectStore((s) => s.components);
   const projectId = useProjectStore((s) => s.projectId);
-  const loadProject = useProjectStore((s) => s.loadProject);
   const updateComponentLive = useProjectStore((s) => s.updateComponentLive);
   const canvasZoom = useUiStore((s) => s.canvasZoom);
   const snapToGrid = useUiStore((s) => s.snapToGrid);
   const snapSize = useUiStore((s) => s.snapSize);
 
   const [dragStart, setDragStart] = useState<{
+    before: typeof components;
     mouseX: number;
     mouseY: number;
     origBoxes: ComponentBox[];
@@ -64,10 +62,12 @@ export function MultiSelectGizmo() {
 
   const startDrag = useCallback(
     (e: React.MouseEvent) => {
+      if (e.button !== 0 || useProjectStore.getState().historyBusy) return;
       e.stopPropagation();
       e.preventDefault();
       if (boxes.length === 0) return;
       setDragStart({
+        before: components,
         mouseX: e.clientX,
         mouseY: e.clientY,
         origBoxes: boxes.map((b) => ({ ...b })),
@@ -105,21 +105,7 @@ export function MultiSelectGizmo() {
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       if (!ds || !projectId) return;
-      // Persist all moved components to the backend.
-      const currentComps = useProjectStore.getState().components;
-      for (const orig of ds.origBoxes) {
-        const comp = currentComps.find((c) => c.id === orig.id) as MotionComponent | undefined;
-        if (comp) {
-          try {
-            await api.patchComponent(projectId, orig.id, {
-              style: comp.style,
-            } as Partial<MotionComponent>);
-          } catch {
-            /* ignore individual failures */
-          }
-        }
-      }
-      void loadProject(projectId);
+      await commitCanvasEdit(ds.before, ds.origBoxes.map(box => box.id));
     };
 
     window.addEventListener("mousemove", onMouseMove);
@@ -128,7 +114,7 @@ export function MultiSelectGizmo() {
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
     };
-  }, [dragStart, projectId, canvasZoom, snapToGrid, snapSize, updateComponentLive, loadProject]);
+  }, [dragStart, projectId, canvasZoom, snapToGrid, snapSize, updateComponentLive]);
 
   if (boxes.length < 2) return null;
 

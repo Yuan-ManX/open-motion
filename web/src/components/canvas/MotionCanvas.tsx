@@ -1,5 +1,5 @@
-import { useMemo, useState, useEffect, useCallback, useRef } from "react";
-import { useProjectStore } from "../../store/projectStore.js";
+import { useLayoutEffect, useMemo, useState, useEffect, useCallback, useRef } from "react";
+import { commitCanvasEdit, useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
 import { useChatStore } from "../../store/chatStore.js";
 import { renderSpec } from "../../motion/cssRenderer.js";
@@ -90,6 +90,7 @@ export function MotionCanvas() {
   // Track in-progress component drag-to-move so we can update live and commit on release.
   const componentDragRef = useRef<{
     componentId: string;
+    before: typeof components;
     startMouseX: number;
     startMouseY: number;
     startLeft: number;
@@ -99,7 +100,11 @@ export function MotionCanvas() {
   const CANVAS_W = canvasSize.width;
   const CANVAS_H = canvasSize.height;
 
-  const visibleComponents = components.filter((c) => !hiddenIds.has(c.id) && (soloedId === null || c.id === soloedId));
+  const visibleComponents = useMemo(
+    () => components.filter(c => !hiddenIds.has(c.id) && (soloedId === null || c.id === soloedId)),
+    [components, hiddenIds, soloedId],
+  );
+  const stage = useRef<HTMLDivElement>(null);
   const [replayKey, setReplayKey] = useState(0);
   const [showGrid, setShowGrid] = useState(true);
   const [isPanning, setIsPanning] = useState(false);
@@ -115,6 +120,25 @@ export function MotionCanvas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [visibleComponents, replayKey, playbackSpeed],
   );
+
+  // Seek only authored layer animations. Selection and UI transitions keep their own clocks.
+  useLayoutEffect(() => {
+    const animations = stage.current?.getAnimations({ subtree: true }).filter(
+      animation => animation instanceof CSSAnimation && animation.animationName.startsWith("om-anim-"),
+    ) ?? [];
+    const sync = () => {
+      const { timelineActive, playheadMs } = useUiStore.getState();
+      if (!timelineActive) return;
+      for (const animation of animations) {
+        if (animation.playState !== "paused") animation.pause();
+        animation.currentTime = playheadMs / playbackSpeed;
+      }
+    };
+    sync();
+    return useUiStore.subscribe((state, previous) => {
+      if (state.playheadMs !== previous.playheadMs || state.timelineActive !== previous.timelineActive) sync();
+    });
+  }, [css, replayKey, playbackSpeed, projectId]);
 
   // FLIP layout animations: when the component list changes (reorder,
   // insert, remove, resize), animate the position/size transition instead
@@ -345,12 +369,12 @@ export function MotionCanvas() {
 
   // Component drag-to-move: when a component drag is in progress, update its
   // position live via updateComponentLive (no history entries during drag),
-  // then commit the final position on mouseup via patchComponentLocal.
+  // then commit the final position on mouseup as one edit.
   // Smart alignment guides snap the dragged box to sibling edges/centers and
   // artboard midlines for a Figma-like feel.
-  const GRID_STEP = 8;
+  const gridStep = useUiStore((s) => s.snapSize);
   useEffect(() => {
-    if (!componentDragRef.current) return;
+
     const onMouseMove = (e: MouseEvent) => {
       const drag = componentDragRef.current;
       if (!drag) return;
@@ -361,8 +385,8 @@ export function MotionCanvas() {
       let newLeft = drag.startLeft + dx;
       let newTop = drag.startTop + dy;
       if (snapToGrid) {
-        newLeft = Math.round(newLeft / GRID_STEP) * GRID_STEP;
-        newTop = Math.round(newTop / GRID_STEP) * GRID_STEP;
+        newLeft = Math.round(newLeft / gridStep) * gridStep;
+        newTop = Math.round(newTop / gridStep) * gridStep;
       }
       // Smart guides: snap to sibling edges/centers and artboard midlines.
       const comp = useProjectStore.getState().components.find((c) => c.id === drag.componentId);
@@ -391,23 +415,7 @@ export function MotionCanvas() {
       useUiStore.getState().setSmartGuides([]);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
-      if (drag && drag.moved) {
-        const comp = useProjectStore.getState().components.find((c) => c.id === drag.componentId);
-        if (comp) {
-          const s = comp.style as Record<string, string | number>;
-          const finalLeft = typeof s.left === "number" ? s.left : parseFloat(String(s.left ?? "0")) || 0;
-          const finalTop = typeof s.top === "number" ? s.top : parseFloat(String(s.top ?? "0")) || 0;
-          useProjectStore.getState().patchComponentLocal(drag.componentId, {
-            style: { ...comp.style, left: finalLeft, top: finalTop },
-          });
-          // Sync to backend so the change persists
-          if (projectId) {
-            api.patchComponent(projectId, drag.componentId, {
-              style: { ...comp.style, left: finalLeft, top: finalTop },
-            }).catch(() => {});
-          }
-        }
-      }
+      if (drag?.moved) void commitCanvasEdit(drag.before, [drag.componentId]);
     };
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
@@ -415,26 +423,15 @@ export function MotionCanvas() {
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
     };
-  }, [canvasZoom, snapToGrid, projectId, CANVAS_W, CANVAS_H]);
+  }, [canvasZoom, snapToGrid, gridStep, projectId, CANVAS_W, CANVAS_H]);
 
   const onContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
     // Determine if right-clicked on a component
     const target = e.target as HTMLElement;
-    const compEl = target.closest("[data-om-name]") as HTMLElement | null;
-    const componentId = compEl?.getAttribute("data-om-name") ?? null;
-    // Find actual component by matching name
-    let matchedId: string | null = null;
-    if (compEl) {
-      const name = compEl.getAttribute("data-om-name");
-      const comp = components.find((c) => c.name === name);
-      if (comp) {
-        matchedId = comp.id;
-        if (!useUiStore.getState().selectedIds.has(matchedId)) {
-          selectComponent(matchedId);
-        }
-      }
-    }
+    const node = target.closest("[data-om-component-id]");
+    const matchedId = node?.getAttribute("data-om-component-id") ?? null;
+    if (matchedId && !useUiStore.getState().selectedIds.has(matchedId)) selectComponent(matchedId);
     setContextMenu({ x: e.clientX, y: e.clientY, componentId: matchedId });
   }, [components, selectComponent, setContextMenu]);
 
@@ -680,6 +677,7 @@ export function MotionCanvas() {
         )}
         <div
           key={replayKey}
+          ref={stage}
           data-om-canvas
           className={`relative fade-in-up ${flashKey > 0 ? "gen-flash" : ""}`}
           style={{
@@ -758,7 +756,7 @@ export function MotionCanvas() {
                   if (cl && cl.action) executeListenerAction(cl.action as Record<string, unknown>);
                   // Initiate drag-to-move when: left button, not space-panning,
                   // not shift-multiselecting, and component is not locked.
-                  if (e.button === 0 && !spaceHeld && !e.shiftKey && !isLocked) {
+                  if (e.button === 0 && !spaceHeld && !e.shiftKey && !isLocked && !useProjectStore.getState().historyBusy) {
                     const comp = components.find((c) => c.id === node.componentId);
                     if (comp) {
                       const s = comp.style as Record<string, string | number>;
@@ -766,6 +764,7 @@ export function MotionCanvas() {
                       const startTop = typeof s?.top === "number" ? s.top : parseFloat(String(s?.top ?? "0")) || 0;
                       componentDragRef.current = {
                         componentId: node.componentId,
+                        before: components,
                         startMouseX: e.clientX,
                         startMouseY: e.clientY,
                         startLeft,

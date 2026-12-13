@@ -1,7 +1,7 @@
 import { useEffect, useRef, useCallback } from "react";
 import { useUiStore } from "../../store/uiStore.js";
 import { useProjectStore } from "../../store/projectStore.js";
-import { useClipboardStore } from "../../store/clipboardStore.js";
+import { pasteLayers, useClipboardStore } from "../../store/clipboardStore.js";
 import { useChatStore } from "../../store/chatStore.js";
 import * as api from "../../api/endpoints.js";
 import type { MotionComponent } from "@openmotion/shared";
@@ -59,27 +59,7 @@ export function ContextMenu() {
 
   const handlePaste = async () => {
     if (!projectId || clipboardEntries.length === 0) { close(); return; }
-    for (const entry of clipboardEntries) {
-      const clone = await api.createComponent(projectId, { name: `${entry.name} (paste)` });
-      const newStyle = { ...entry.style };
-      // Offset pasted component
-      const left = typeof newStyle.left === "number" ? newStyle.left : parseFloat(String(newStyle.left ?? "0")) || 0;
-      const top = typeof newStyle.top === "number" ? newStyle.top : parseFloat(String(newStyle.top ?? "0")) || 0;
-      newStyle.left = left + 20;
-      newStyle.top = top + 20;
-      await api.patchComponent(projectId, clone.id, {
-        easing: entry.easing,
-        durationMs: entry.durationMs,
-        delayMs: entry.delayMs,
-        iterationCount: entry.iterationCount,
-        direction: entry.direction,
-        keyframes: entry.keyframes,
-        style: newStyle,
-        trigger: entry.trigger,
-      } as Partial<MotionComponent>);
-      addComponentLocal(clone);
-    }
-    await loadProject(projectId);
+    await pasteLayers(projectId);
     close();
   };
 

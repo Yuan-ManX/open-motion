@@ -1,6 +1,8 @@
+import { useEffect, useRef, useState } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
 import * as api from "../../api/endpoints.js";
+import type { MagicSuggestion } from "../../api/endpoints.js";
 
 function parsePx(v: unknown, fallback = 0): number {
   if (typeof v === "number") return v;
@@ -13,7 +15,8 @@ function parsePx(v: unknown, fallback = 0): number {
 
 /**
  * Floating quick-action toolbar that appears above the selected component.
- * Provides one-click access to duplicate, delete, lock, z-order, and solo.
+ * Provides one-click access to AI magic improvements, duplicate, delete,
+ * lock, z-order, and solo.
  */
 export function QuickActionBar() {
   const selectedId = useUiStore((s) => s.selectedComponentId);
@@ -25,6 +28,32 @@ export function QuickActionBar() {
   const soloedId = useUiStore((s) => s.soloedId);
   const setSoloedId = useUiStore((s) => s.setSoloedId);
   const selectComponent = useUiStore((s) => s.selectComponent);
+  const patchComponentLocal = useProjectStore((s) => s.patchComponentLocal);
+
+  const [magicOpen, setMagicOpen] = useState(false);
+  const [magic, setMagic] = useState<MagicSuggestion[] | null>(null);
+  const [magicLoading, setMagicLoading] = useState(false);
+  const [appliedLabel, setAppliedLabel] = useState<string | null>(null);
+  const magicRef = useRef<HTMLDivElement | null>(null);
+
+  // Close the magic popover on outside click / Escape.
+  useEffect(() => {
+    if (!magicOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (magicRef.current && !magicRef.current.contains(e.target as Node)) {
+        setMagicOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMagicOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [magicOpen]);
 
   if (!selectedId || !projectId) return null;
 
@@ -93,6 +122,38 @@ export function QuickActionBar() {
     }
   };
 
+  const openMagic = async () => {
+    if (!projectId || !selectedId) return;
+    setMagicOpen((v) => !v);
+    if (magicOpen) return;
+    setMagic(null);
+    setMagicLoading(true);
+    try {
+      const res = await api.getComponentMagic(projectId, selectedId);
+      setMagic(res.suggestions ?? []);
+    } catch {
+      setMagic([]);
+    } finally {
+      setMagicLoading(false);
+    }
+  };
+
+  const applyMagic = async (suggestion: MagicSuggestion) => {
+    if (!projectId || !selectedId) return;
+    // Optimistic local update so the canvas reflects the change instantly and
+    // the edit lands on the undo stack, then persist to the backend.
+    patchComponentLocal(selectedId, suggestion.patch);
+    setAppliedLabel(suggestion.label);
+    setMagicOpen(false);
+    window.setTimeout(() => setAppliedLabel((cur) => (cur === suggestion.label ? null : cur)), 1400);
+    try {
+      await api.patchComponent(projectId, selectedId, suggestion.patch);
+    } catch {
+      // Reconcile with the server on failure so the optimistic state does not drift.
+      void useProjectStore.getState().loadProject(projectId);
+    }
+  };
+
   const buttonClass =
     "w-6 h-6 flex items-center justify-center text-[10px] text-gray-400 hover:text-gray-100 hover:bg-panel2 rounded transition-colors";
 
@@ -105,7 +166,18 @@ export function QuickActionBar() {
         transform: `translateX(-50%) scale(${1 / canvasZoom})`,
         transformOrigin: "center bottom",
       }}
+      ref={magicRef}
     >
+      <button
+        className={`${buttonClass} ${magicOpen ? "text-black bg-accent hover:bg-accent2" : ""}`}
+        onClick={() => void openMagic()}
+        title="AI improvements"
+        aria-label="Show AI improvement suggestions"
+        aria-expanded={magicOpen}
+      >
+        ✨
+      </button>
+      <div className="w-px h-4 bg-edge mx-0.5" />
       <button
         className={buttonClass}
         onClick={handleDuplicate}
@@ -174,6 +246,52 @@ export function QuickActionBar() {
       >
         ✕
       </button>
+
+      {magicOpen && (
+        <div
+          className="absolute left-1/2 top-full mt-1 w-60 rounded-md border border-edge bg-panel shadow-xl p-1 text-xs"
+          style={{ transform: `translateX(-50%) scale(${canvasZoom})`, transformOrigin: "top center" }}
+        >
+          <div className="px-2 py-1.5 flex items-center justify-between">
+            <span className="font-semibold text-gray-100">AI improvements</span>
+            {magic && magic.length > 0 && (
+              <span className="text-[10px] text-gray-400">{magic.length} suggested</span>
+            )}
+          </div>
+          <div className="border-t border-edge my-0.5" />
+          {magicLoading ? (
+            <div className="px-2 py-2 text-gray-400">Analyzing…</div>
+          ) : magic && magic.length === 0 ? (
+            <div className="px-2 py-2 text-gray-400">
+              No improvements suggested — this component looks polished.
+            </div>
+          ) : (
+            <ul className="max-h-64 overflow-y-auto">
+              {magic?.map((s) => (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    onClick={() => void applyMagic(s)}
+                    className="w-full text-left rounded px-2 py-1.5 hover:bg-panel2 transition-colors"
+                  >
+                    <div className="text-gray-100">{s.label}</div>
+                    <div className="text-[10px] text-gray-400 leading-tight">{s.description}</div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {appliedLabel && !magicOpen && (
+        <div
+          className="absolute left-1/2 -top-7 whitespace-nowrap rounded bg-accent px-2 py-0.5 text-[10px] font-medium text-black shadow"
+          style={{ transform: `translateX(-50%) scale(${canvasZoom})`, transformOrigin: "bottom center" }}
+        >
+          Applied: {appliedLabel}
+        </div>
+      )}
     </div>
   );
 }

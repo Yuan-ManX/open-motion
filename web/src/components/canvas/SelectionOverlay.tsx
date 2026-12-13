@@ -1,8 +1,6 @@
 import { useCallback, useRef, useEffect, useState } from "react";
-import { useProjectStore } from "../../store/projectStore.js";
+import { commitCanvasEdit, useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
-import * as api from "../../api/endpoints.js";
-import type { MotionComponent } from "@openmotion/shared";
 import { computeGuides, parsePx } from "../../motion/smartGuides.js";
 
 type HandleId = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "rotate" | "body";
@@ -31,9 +29,7 @@ export function SelectionOverlay() {
   const selectedId = useUiStore((s) => s.selectedComponentId);
   const components = useProjectStore((s) => s.components);
   const projectId = useProjectStore((s) => s.projectId);
-  const loadProject = useProjectStore((s) => s.loadProject);
   const updateComponentLive = useProjectStore((s) => s.updateComponentLive);
-  const patchComponentLocal = useProjectStore((s) => s.patchComponentLocal);
   const canvasZoom = useUiStore((s) => s.canvasZoom);
   const snapToGrid = useUiStore((s) => s.snapToGrid);
   const snapSize = useUiStore((s) => s.snapSize);
@@ -41,6 +37,7 @@ export function SelectionOverlay() {
   const setSmartGuides = useUiStore((s) => s.setSmartGuides);
 
   const [dragState, setDragState] = useState<{
+    before: typeof components;
     handle: HandleId;
     startX: number;
     startY: number;
@@ -55,9 +52,9 @@ export function SelectionOverlay() {
   dragStateRef.current = dragState;
 
   const component = selectedId ? components.find((c) => c.id === selectedId) : null;
-  if (!component || !selectedId) return null;
 
-  const style = component.style as Record<string, string | number> | undefined;
+
+  const style = component?.style as Record<string, string | number> | undefined;
   const left = parsePx(style?.left);
   const top = parsePx(style?.top);
   const width = parsePx(style?.width, 100);
@@ -66,12 +63,12 @@ export function SelectionOverlay() {
 
   const startDrag = useCallback(
     (e: React.MouseEvent, handle: HandleId) => {
+      if (e.button !== 0 || useProjectStore.getState().historyBusy) return;
       e.stopPropagation();
       e.preventDefault();
       if (!selectedId) return;
-      // Push one history snapshot at drag start
-      patchComponentLocal(selectedId, {});
       setDragState({
+        before: components,
         handle,
         startX: e.clientX,
         startY: e.clientY,
@@ -84,7 +81,7 @@ export function SelectionOverlay() {
       document.body.style.cursor = HANDLE_CURSORS[handle];
       document.body.style.userSelect = "none";
     },
-    [selectedId, left, top, width, height, rotate, patchComponentLocal],
+    [selectedId, left, top, width, height, rotate, components],
   );
 
   useEffect(() => {
@@ -118,7 +115,7 @@ export function SelectionOverlay() {
         }
         const angle = (Math.atan2(e.clientY - screenCy, e.clientX - screenCx) * 180) / Math.PI + 90;
         const snapped = snapToGrid ? Math.round(angle / 15) * 15 : Math.round(angle);
-        patch.rotate = snapped;
+        patch.rotate = `${snapped}deg`;
         updateComponentLive(selectedId, patch);
         return;
       }
@@ -153,6 +150,10 @@ export function SelectionOverlay() {
         if (newHeight < MIN_SIZE) newHeight = MIN_SIZE;
       }
 
+      if (ds.handle === "body") {
+        newLeft += dx;
+        newTop += dy;
+      }
       // Snap to grid
       if (snapToGrid) {
         newLeft = snapVal(newLeft, snapSize, true);
@@ -177,8 +178,10 @@ export function SelectionOverlay() {
 
       patch.left = newLeft;
       patch.top = newTop;
-      patch.width = newWidth;
-      patch.height = newHeight;
+      if (ds.handle !== "body") {
+        patch.width = newWidth;
+        patch.height = newHeight;
+      }
       updateComponentLive(selectedId, patch);
     };
 
@@ -188,19 +191,7 @@ export function SelectionOverlay() {
       setSmartGuides([]);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
-      if (ds && selectedId && projectId) {
-        const comp = useProjectStore.getState().components.find((c) => c.id === selectedId);
-        if (comp) {
-          try {
-            await api.patchComponent(projectId, selectedId, {
-              style: comp.style,
-            } as Partial<MotionComponent>);
-            await loadProject(projectId);
-          } catch {
-            /* ignore */
-          }
-        }
-      }
+      if (ds && selectedId && projectId) await commitCanvasEdit(ds.before, [selectedId]);
     };
 
     window.addEventListener("mousemove", onMouseMove);
@@ -209,7 +200,9 @@ export function SelectionOverlay() {
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
     };
-  }, [dragState, selectedId, projectId, canvasZoom, snapToGrid, snapSize, canvasSize, updateComponentLive, loadProject, setSmartGuides]);
+  }, [dragState, selectedId, projectId, canvasZoom, snapToGrid, snapSize, canvasSize, updateComponentLive, setSmartGuides]);
+
+  if (!component || !selectedId) return null;
 
   const handles: { id: HandleId; x: number; y: number }[] = [
     { id: "nw", x: left, y: top },

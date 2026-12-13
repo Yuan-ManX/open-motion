@@ -1,11 +1,13 @@
+import { useUiStore } from "../../store/uiStore.js";
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useChatStore, type GoalNode } from "../../store/chatStore.js";
 import { useProjectStore } from "../../store/projectStore.js";
-import type { MotionComponent } from "@openmotion/shared";
+import type { ChatPlanPreview, MotionComponent } from "@openmotion/shared";
 import { buildMotionDna, diffDna } from "../../motion/dna.js";
 import * as api from "../../api/endpoints.js";
 import { ModelSelector } from "./ModelSelector.js";
 import { PromptLibrary } from "./PromptLibrary.js";
+import { CHAT_EMPTY_STARTERS } from "./starters.js";
 import { MotionPreview, type MotionPreviewData } from "../motion/MotionPreview.js";
 
 /** Extract motion preview data from a tool result if it contains component data. */
@@ -193,6 +195,8 @@ function buildSuggestions(components: MotionComponent[], hasProject: boolean): s
 export function ChatPanel() {
   const projectId = useProjectStore((s) => s.projectId);
   const components = useProjectStore((s) => s.components);
+  const selectedComponentId = useUiStore((s) => s.selectedComponentId);
+  const selectedLayer = components.find(({ id }) => id === selectedComponentId);
   const loadProject = useProjectStore((s) => s.loadProject);
   const messages = useChatStore((s) => s.messages);
   const isStreaming = useChatStore((s) => s.isStreaming);
@@ -222,8 +226,35 @@ export function ChatPanel() {
   const regenerate = useChatStore((s) => s.regenerate);
   const loadMessages = useChatStore((s) => s.loadMessages);
   const abort = useChatStore((s) => s.abort);
+  const planProgress = useChatStore((s) => s.planProgress);
 
-  const [input, setInput] = useState("");
+  // In structured-plan mode the backend emits authoritative completed/total
+  // counts (plan_progress). Fall back to tool-name step matching for the
+  // free-form ReAct path, which does not emit those events.
+  const planDoneCount = planProgress
+    ? planProgress.completed
+    : completedStepIndices.length;
+  const planTotalCount = planProgress
+    ? planProgress.total
+    : plan?.steps.length ?? 0;
+  const planFailedCount = planProgress?.failed ?? 0;
+  const planPct = planTotalCount > 0 ? (planDoneCount / planTotalCount) * 100 : 0;
+  const isPlanStepDone = (i: number) =>
+    planProgress ? i < planProgress.completed : completedStepIndices.includes(i);
+  const isPlanStepActive = (i: number) =>
+    planProgress ? i === planProgress.completed : activeStepIndex === i;
+
+  const [input, setInput] = useState(() =>
+    window.location.hash === "#demo=bounce" ? "Create a bounce in animation" : "",
+  );
+  const [reviewedTurnProject, setReviewedTurnProject] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [review, setReview] = useState<(ChatPlanPreview & {
+    projectId: string;
+    message: string;
+    selectedComponentId?: string;
+  }) | null>(null);
   const [expandedTools, setExpandedTools] = useState<Set<string>>(new Set());
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [dnaDiff, setDnaDiff] = useState<string | null>(null);
@@ -256,7 +287,7 @@ export function ChatPanel() {
 
   const suggestions = useMemo(() => buildSuggestions(components, !!projectId), [components, projectId]);
 
-  const busy = isStreaming || creating;
+  const busy = isStreaming || creating || reviewing;
 
   /** Compute Motion DNA diff when streaming completes. */
   useEffect(() => {
@@ -333,12 +364,43 @@ export function ChatPanel() {
     lastUserTextRef.current = text.trim();
     dnaBeforeRef.current = components.length > 0 ? buildMotionDna(components[0]) : null;
     setDnaDiff(null);
+    setReviewedTurnProject(null);
     send(pid, text.trim());
   }, [projectId, isStreaming, creating, components, loadProject, send]);
 
+  const reviewDraft = async () => {
+    const message = input.trim();
+    if (!projectId || !message || busy) return;
+    setReview(null);
+    setReviewError("");
+    setReviewing(true);
+    const selectedId = selectedComponentId ?? undefined;
+    try {
+      const next = await api.previewChatPlan(projectId, message, selectedId);
+      if (useProjectStore.getState().projectId === projectId) {
+        setReview({ ...next, projectId, message, selectedComponentId: selectedId });
+      }
+    } catch (error) {
+      if (useProjectStore.getState().projectId === projectId) {
+        setReviewError(error instanceof Error ? error.message : "Could not build a plan.");
+      }
+    } finally {
+      setReviewing(false);
+    }
+  };
+
+  const runReviewedPlan = () => {
+    if (!review || review.projectId !== projectId || busy) return;
+    lastUserTextRef.current = review.message;
+    setReviewedTurnProject(review.projectId);
+    setReview(null);
+    clearInput();
+    send(review.projectId, review.message, review);
+  };
+
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!input.trim()) return;
+    if (!input.trim() || busy || review?.projectId === projectId) return;
     const text = input;
     clearInput();
     void submitText(text);
@@ -355,6 +417,8 @@ export function ChatPanel() {
   /** Update input value and trigger auto-resize. */
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInput(e.target.value);
+    setReview(null);
+    setReviewError("");
     autoResize();
   };
 
@@ -365,9 +429,14 @@ export function ChatPanel() {
 
   const handleRetry = useCallback(() => {
     if (lastUserTextRef.current && projectId && !isStreaming) {
+      if (reviewedTurnProject === projectId) {
+        setInput(lastUserTextRef.current);
+        textareaRef.current?.focus();
+        return;
+      }
       send(projectId, lastUserTextRef.current);
     }
-  }, [projectId, isStreaming, send]);
+  }, [projectId, isStreaming, reviewedTurnProject, send]);
 
   const toggleTool = (callId: string) => {
     setExpandedTools((prev) => {
@@ -404,36 +473,51 @@ export function ChatPanel() {
       {/* Messages */}
       <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
         {messages.length === 0 && !isStreaming && !creating && (
-          <div className="text-center text-gray-500 text-sm py-10 px-4">
-            {projectId ? (
-              components.length > 0 ? (
-                <>
-                  <div className="w-10 h-10 mx-auto mb-3 rounded-full border border-edge flex items-center justify-center text-gray-600">
-                    ◈
+          <div className="py-8 px-1">
+            <div className="text-center mb-5">
+              <div className="w-10 h-10 mx-auto mb-3 rounded-full border border-edge flex items-center justify-center text-gray-600">
+                {projectId ? (components.length > 0 ? "◈" : "+") : "◇"}
+              </div>
+              <p className="text-gray-300 text-sm font-medium">
+                {projectId
+                  ? components.length > 0
+                    ? "Tell the agent what to change"
+                    : "Describe a motion or pick a starter"
+                  : "Describe a motion to begin"}
+              </p>
+              <p className="text-xs text-gray-600 mt-1">
+                {projectId
+                  ? components.length > 0
+                    ? `${components[0].name} · ${components[0].durationMs}ms · ${components[0].easing?.type === "preset" ? components[0].easing.name : components[0].easing?.type ?? "—"} easing`
+                    : "The agent will create your first layer"
+                  : "The agent will set everything up for you"}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {CHAT_EMPTY_STARTERS.map((s) => (
+                <button
+                  key={s.label}
+                  type="button"
+                  onClick={() => handleSuggestion(s.prompt)}
+                  disabled={busy}
+                  title={s.prompt}
+                  className={`text-left p-3 rounded-lg border transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:scale-[1.02] active:scale-[0.98] ${
+                    s.showcase
+                      ? "border-accent/40 bg-panel2 hover:border-accent hover:bg-panel2/80"
+                      : "border-edge bg-panel2/40 hover:border-accent/60 hover:bg-panel2"
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <span className={`text-sm leading-none ${s.showcase ? "text-accent" : "text-gray-400"}`}>{s.icon}</span>
+                    <span className={`text-[11px] font-semibold ${s.showcase ? "text-white" : "text-gray-300"}`}>{s.label}</span>
+                    {s.showcase && (
+                      <span className="ml-auto text-[8px] uppercase tracking-wider text-accent/80 border border-accent/30 rounded px-1 py-px">plan</span>
+                    )}
                   </div>
-                  <p className="text-gray-400">Tell the agent what to change.</p>
-                  <div className="mt-3 text-xs text-gray-600 space-y-0.5">
-                    <p>Current: {components[0].name} · {components[0].durationMs}ms</p>
-                    <p>Easing: {components[0].easing?.type === "preset" ? components[0].easing.name : components[0].easing?.type}</p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="w-10 h-10 mx-auto mb-3 rounded-full border border-edge flex items-center justify-center text-gray-600">
-                    +
-                  </div>
-                  <p className="text-gray-400">Describe a motion or pick a suggestion below.</p>
-                </>
-              )
-            ) : (
-              <>
-                <div className="w-10 h-10 mx-auto mb-3 rounded-full border border-edge flex items-center justify-center text-gray-600">
-                  ◇
-                </div>
-                <p className="text-gray-400">Describe a motion to begin.</p>
-                <p className="text-xs text-gray-600 mt-1">The agent will set everything up for you.</p>
-              </>
-            )}
+                  <div className="text-[10px] text-gray-600 leading-snug">{s.hint}</div>
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -458,6 +542,24 @@ export function ChatPanel() {
               }`}
             >
               {m.content}
+              {m.planReceipt && (
+                <details className="mt-2 rounded-md border border-edge px-2.5 py-2 text-xs">
+                  <summary className="cursor-pointer text-gray-300">
+                    Plan {m.planReceipt.status} · {m.planReceipt.steps.filter((step) => step.status === "completed").length}/{m.planReceipt.steps.length} steps
+                  </summary>
+                  <ol className="mt-2 list-decimal space-y-2 pl-4">
+                    {m.planReceipt.steps.map((step, index) => (
+                      <li key={index}>
+                        <span className="font-medium">{step.description}</span>
+                        <span className="ml-2 text-gray-400">{step.status}</span>
+                        {step.results.map((result, resultIndex) => (
+                          <p key={resultIndex} className="mt-0.5 break-words text-gray-400">{result}</p>
+                        ))}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              )}
               {m.role === "assistant" && m.content && (
                 <div className="flex items-center gap-1 mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button
@@ -468,7 +570,7 @@ export function ChatPanel() {
                   >
                     {copiedId === m.id ? "✓ Copied" : "Copy"}
                   </button>
-                  {isLastAssistant && !isStreaming && projectId && (
+                  {isLastAssistant && !isStreaming && projectId && reviewedTurnProject !== projectId && !m.planReceipt?.reviewed && (
                     <button
                       onClick={() => {
                         dnaBeforeRef.current = components.length > 0 ? buildMotionDna(components[0]) : null;
@@ -521,7 +623,8 @@ export function ChatPanel() {
               <span className="w-1 h-1 rounded-full bg-white animate-pulse" />
               <span>Plan</span>
               <span className="text-[10px] text-gray-600 ml-auto">
-                {completedStepIndices.length}/{plan.steps.length}
+                {planDoneCount}/{planTotalCount}
+                {planFailedCount > 0 ? ` · ${planFailedCount} failed` : ""}
               </span>
             </div>
             <p className="text-gray-400 mb-2">{plan.summary}</p>
@@ -529,13 +632,13 @@ export function ChatPanel() {
             <div className="h-0.5 bg-edge rounded-full mb-2 overflow-hidden">
               <div
                 className="h-full bg-white rounded-full transition-all duration-300"
-                style={{ width: `${plan.steps.length > 0 ? (completedStepIndices.length / plan.steps.length) * 100 : 0}%` }}
+                style={{ width: `${planPct}%` }}
               />
             </div>
             <ol className="space-y-1">
               {plan.steps.map((step, i) => {
-                const isDone = completedStepIndices.includes(i);
-                const isActive = activeStepIndex === i;
+                const isDone = isPlanStepDone(i);
+                const isActive = isPlanStepActive(i);
                 const icon = isDone ? "✓" : isActive ? "◉" : "○";
                 const color = isDone ? "text-white" : isActive ? "text-white" : "text-gray-600";
                 const textColor = isDone ? "text-gray-600 line-through" : isActive ? "text-gray-100" : "text-gray-500";
@@ -947,22 +1050,48 @@ export function ChatPanel() {
             onClose={() => setShowPromptLibrary(false)}
           />
         )}
-        {/* Suggestion chips above the input */}
-        <div className="flex gap-1 mb-2 flex-wrap">
-          {suggestions.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => handleSuggestion(s)}
-              disabled={busy}
-              className="text-[11px] px-2 py-1 rounded-full bg-panel2 border border-edge text-gray-400 hover:text-accent hover:border-accent hover:scale-[1.03] active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-            >
-              {s}
-            </button>
-          ))}
-        </div>
+        {/* Suggestion chips above the input — shown once a conversation exists,
+            since the empty-state gallery covers first-run onboarding. */}
+        {messages.length > 0 && (
+          <div className="flex gap-1 mb-2 flex-wrap">
+            {suggestions.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => handleSuggestion(s)}
+                disabled={busy}
+                className="text-[11px] px-2 py-1 rounded-full bg-panel2 border border-edge text-gray-400 hover:text-accent hover:border-accent hover:scale-[1.03] active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+        {reviewError && <p role="alert" className="px-2 pb-2 text-xs text-amber-300">{reviewError}</p>}
+        {review && review.projectId === projectId && (
+          <section aria-label="Agent plan review" className="mb-2 rounded-lg border border-edge bg-panel2 p-3 text-xs">
+            <p className="mb-2 font-medium text-white">Review plan</p>
+            {review.selectedComponentId && (
+              <p className="mb-2 truncate text-gray-400">
+                Selection at review: {components.find((layer) => layer.id === review.selectedComponentId)?.name ?? "Layer removed"}
+              </p>
+            )}
+            <ol className="mb-3 list-decimal space-y-1 pl-4 text-gray-300">
+              {review.steps.map((step, index) => <li key={index}>{step.description}</li>)}
+            </ol>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setReview(null)} className="px-2 py-1 text-gray-400">Dismiss</button>
+              <button type="button" disabled={busy} onClick={runReviewedPlan} className="rounded bg-accent px-2 py-1 text-black">Run plan</button>
+            </div>
+          </section>
+        )}
         {/* Unified input box — textarea + model selector + send button */}
         <div className="bg-panel2 border border-edge rounded-xl focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20 transition-all">
+          {selectedLayer && (
+            <div className="truncate px-3 pt-2 text-[11px] text-gray-400" title={selectedLayer.name}>
+              {selectedLayer.name} · Refer to it as “the selected layer”
+            </div>
+          )}
           <textarea
             ref={textareaRef}
             value={input}
@@ -995,6 +1124,16 @@ export function ChatPanel() {
                 </svg>
               </button>
               <ModelSelector />
+              {projectId && (
+                <button
+                  type="button"
+                  onClick={() => void reviewDraft()}
+                  disabled={busy || !input.trim()}
+                  className="rounded border border-edge px-2 py-1 text-xs text-gray-300 disabled:opacity-40"
+                >
+                  {reviewing ? "Planning…" : "Review"}
+                </button>
+              )}
             </div>
             {isStreaming ? (
               <button
@@ -1007,7 +1146,7 @@ export function ChatPanel() {
             ) : (
               <button
                 type="submit"
-                disabled={!input.trim() || creating}
+                disabled={!input.trim() || busy || review?.projectId === projectId}
                 className="px-4 py-1.5 rounded-lg bg-accent hover:bg-accent2 disabled:opacity-40 disabled:cursor-not-allowed text-black text-xs font-medium transition-colors"
               >
                 {creating ? "…" : "Send"}

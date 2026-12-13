@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
+import * as api from "../../api/endpoints.js";
 
 interface QuickStart {
   prompt: string;
@@ -22,14 +24,35 @@ const EXAMPLE_PROMPTS: QuickStart[] = [
   { prompt: "apply a cinematic style", label: "Style preset", icon: "◐", hint: "Coordinated aesthetic across project" },
   { prompt: "stagger all components by 150ms", label: "Choreography", icon: "≡", hint: "Sequential cascade entrance" },
   { prompt: "add a glitch shader effect", label: "Shader effect", icon: "▓", hint: "WebGL visual effect" },
+  { prompt: "create a hero title, animate it in, apply a bounce easing and set the duration to 700ms", label: "Hero scene plan", icon: "✦", hint: "Multi-step plan: create, animate, tune" },
+  { prompt: "first add a title layer, then add a subtitle layer, then apply a wave cascade across them", label: "Layer cascade plan", icon: "≡", hint: "Multi-step plan: two layers, choreograph" },
 ];
 
 export function CanvasEmptyState() {
   const projectId = useProjectStore((s) => s.projectId);
+  const loadProject = useProjectStore((s) => s.loadProject);
   const send = useChatStore((s) => s.send);
+  const [busy, setBusy] = useState(false);
 
-  const handleQuickStart = (prompt: string) => {
-    if (projectId) send(projectId, prompt);
+  // Mirror the chat panel's first-run behavior: when no project exists yet,
+  // create one before sending. Otherwise the click silently no-ops because
+  // projectId is null on a fresh load.
+  const handleQuickStart = async (prompt: string) => {
+    if (busy) return;
+    let pid = projectId;
+    if (!pid) {
+      setBusy(true);
+      try {
+        const p = await api.createProject({ name: "Untitled motion" });
+        pid = p.id;
+        await loadProject(p.id);
+      } catch {
+        setBusy(false);
+        return;
+      }
+      setBusy(false);
+    }
+    if (pid) send(pid, prompt);
   };
 
   return (
@@ -105,6 +128,7 @@ export function CanvasEmptyState() {
           <button
             key={qs.label}
             onClick={() => handleQuickStart(qs.prompt)}
+            disabled={busy}
             style={{
               display: "flex",
               flexDirection: "column",
@@ -166,6 +190,7 @@ export function CanvasEmptyState() {
           <button
             key={ex.label}
             onClick={() => handleQuickStart(ex.prompt)}
+            disabled={busy}
             style={{
               display: "flex",
               alignItems: "center",
