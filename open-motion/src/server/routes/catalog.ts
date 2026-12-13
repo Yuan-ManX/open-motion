@@ -41,8 +41,45 @@ import {
   listCursorChoreography,
   getCursorChoreography,
   matchCursorChoreography,
+  serializeCursorChoreography,
+  listCursorChoreographyViews,
   type CursorPattern,
 } from "../../motion/cursorChoreography.js";
+import {
+  listSceneTransitions,
+  getSceneTransition,
+  matchSceneTransition,
+} from "../../motion/sceneTransitions.js";
+import {
+  A11Y_PROFILES,
+  listA11yProfiles,
+  getA11yProfile,
+  a11yPatchForComponent as computeA11yPatch,
+} from "../../motion/a11yProfiles.js";
+import {
+  CURSOR_CHOREOGRAPHIES,
+  listCursorChoreographies as listCursorChoreographies_v2,
+  getCursorChoreography as getCursorChoreography_v2,
+  searchCursorChoreographies as searchCursorChoreographies_v2,
+} from "../../motion/cursorChoreography.js";
+import {
+  MOTION_COLOR_PALETTES,
+  listColorPalettes,
+  getColorPalette,
+  searchColorPalettes,
+  motionDefaultsForRole,
+} from "../../motion/motionColorPalettes.js";
+import {
+  WORKFLOW_PRESETS,
+  searchWorkflows,
+  renderStepPrompt,
+} from "../../motion/workflowPresets.js";
+import {
+  EXPORT_PLATFORM_PRESETS,
+  searchExportPresets,
+  groupPresetsByPlatform,
+  resolveFileName,
+} from "../../motion/exportPlatformPresets.js";
 import { TEMPLATES } from "../../motion/templates/index.js";
 import { PRESETS, PRESET_NAMES } from "../../agent/tools/presets.js";
 import { EXPORT_PRESETS } from "../../motion/exportPresets.js";
@@ -347,8 +384,39 @@ catalogRouter.get("/catalog/search", (req, res) => {
 
   // Search cursor choreography presets
   for (const c of listCursorChoreography()) {
-    const score = scoreMatch(query, [c.name, c.description, c.pattern, ...c.tags]);
+    const score = scoreMatch(query, [c.name, c.description, c.category, ...c.tags]);
     if (score > 0) results.push({ type: "cursor-choreography", id: c.id, name: c.name, description: c.description, score });
+  }
+
+  // Search scene transitions (6 new cinematic patterns)
+  for (const s of listSceneTransitions()) {
+    const score = scoreMatch(query, [s.name, s.description, s.category, ...s.tags]);
+    if (score > 0) results.push({ type: "scene-transition", id: s.id, name: s.name, description: s.description, score });
+  }
+  // Search motion a11y profiles (8 new calibrated)
+  for (const a of A11Y_PROFILES) {
+    const score = scoreMatch(query, [a.name, a.description, ...a.tags, a.id]);
+    if (score > 0) results.push({ type: "motion-a11y-profile", id: a.id, name: a.name, description: a.description, score });
+  }
+  // Search motion cursor choreographies (6 new gesture profiles)
+  for (const c of CURSOR_CHOREOGRAPHIES) {
+    const score = scoreMatch(query, [c.name, c.description, c.category, ...c.tags]);
+    if (score > 0) results.push({ type: "motion-cursor-choreography", id: c.id, name: c.name, description: c.description, score });
+  }
+  // Search motion color palettes (7 new motion-aware)
+  for (const p of MOTION_COLOR_PALETTES) {
+    const score = scoreMatch(query, [p.name, p.description, p.mood, ...p.tags]);
+    if (score > 0) results.push({ type: "motion-color-palette", id: p.id, name: p.name, description: p.description, score });
+  }
+  // Search workflow presets (6 production)
+  for (const w of WORKFLOW_PRESETS) {
+    const score = scoreMatch(query, [w.name, w.tagline, w.description, w.category, ...w.tags]);
+    if (score > 0) results.push({ type: "workflow-preset", id: w.id, name: w.name, description: w.tagline, score });
+  }
+  // Search export platform presets (18 cross-platform)
+  for (const e of EXPORT_PLATFORM_PRESETS) {
+    const score = scoreMatch(query, [e.name, e.platform, e.format, ...e.tags]);
+    if (score > 0) results.push({ type: "export-platform-preset", id: e.id, name: e.name, description: `${e.platform} · ${e.format}`, score });
   }
 
   // Sort by relevance score (descending) and limit
@@ -378,6 +446,12 @@ catalogRouter.get("/catalog/search", (req, res) => {
       platformPresets: results.filter((r) => r.type === "platform-preset").length,
       accessibilityProfiles: results.filter((r) => r.type === "a11y-profile").length,
       cursorChoreography: results.filter((r) => r.type === "cursor-choreography").length,
+      sceneTransitions: results.filter((r) => r.type === "scene-transition").length,
+      motionA11yProfiles: results.filter((r) => r.type === "motion-a11y-profile").length,
+      motionCursorChoreographies: results.filter((r) => r.type === "motion-cursor-choreography").length,
+      motionColorPalettes: results.filter((r) => r.type === "motion-color-palette").length,
+      workflowPresets: results.filter((r) => r.type === "workflow-preset").length,
+      exportPlatformPresets: results.filter((r) => r.type === "export-platform-preset").length,
     },
   });
 });
@@ -406,6 +480,13 @@ catalogRouter.get("/catalog/summary", (_req, res) => {
   const platformPresets = listPlatformPresets();
   const a11yProfiles = listAccessibilityProfiles();
   const cursorChoreo = listCursorChoreography();
+  // NEW content libraries
+  const sceneTransitions = listSceneTransitions();
+  const motionA11yProfiles = listA11yProfiles();
+  const motionCursorChoreographies = listCursorChoreographies_v2();
+  const motionColorPalettes = listColorPalettes();
+  const workflowPresets = WORKFLOW_PRESETS;
+  const exportPlatformPresets = EXPORT_PLATFORM_PRESETS;
 
   const total =
     recipes.length +
@@ -427,7 +508,13 @@ catalogRouter.get("/catalog/summary", (_req, res) => {
     colorPalettes.length +
     platformPresets.length +
     a11yProfiles.length +
-    cursorChoreo.length;
+    cursorChoreo.length +
+    sceneTransitions.length +
+    motionA11yProfiles.length +
+    motionCursorChoreographies.length +
+    motionColorPalettes.length +
+    workflowPresets.length +
+    exportPlatformPresets.length;
 
   res.json({
     total,
@@ -452,6 +539,12 @@ catalogRouter.get("/catalog/summary", (_req, res) => {
       platformPresets: platformPresets.length,
       accessibilityProfiles: a11yProfiles.length,
       cursorChoreography: cursorChoreo.length,
+      sceneTransitions: sceneTransitions.length,
+      motionA11yProfiles: motionA11yProfiles.length,
+      motionCursorChoreographies: motionCursorChoreographies.length,
+      motionColorPalettes: motionColorPalettes.length,
+      workflowPresets: workflowPresets.length,
+      exportPlatformPresets: exportPlatformPresets.length,
     },
   });
 });
@@ -997,7 +1090,7 @@ catalogRouter.get("/cursor-choreography", (req, res) => {
   const pattern = typeof req.query.pattern === "string"
     ? (req.query.pattern as CursorPattern)
     : undefined;
-  const presets = listCursorChoreography(pattern);
+  const presets = listCursorChoreographyViews(pattern);
   res.json({ presets, count: presets.length });
 });
 
@@ -1013,7 +1106,7 @@ catalogRouter.get("/cursor-choreography/match", (req, res) => {
     return;
   }
   const preset = matchCursorChoreography(q);
-  res.json({ query: q, match: preset ?? null });
+  res.json({ query: q, match: preset ? serializeCursorChoreography(preset) : null });
 });
 
 /** GET /api/cursor-choreography/:id — fetch a single cursor choreography preset by id. */
@@ -1023,5 +1116,273 @@ catalogRouter.get("/cursor-choreography/:id", (req, res) => {
     res.status(404).json({ error: "cursor choreography preset not found" });
     return;
   }
+  res.json(serializeCursorChoreography(preset));
+});
+
+// ===========================================================================
+// Scene transitions (6 cinematic patterns)
+// ===========================================================================
+
+/**
+ * GET /api/scene-transitions — list all cinematic scene transitions. Optional
+ * ?category= filter (cinematic/navigation/reveal/composite/navigational).
+ */
+catalogRouter.get("/scene-transitions", (req, res) => {
+  const category = typeof req.query.category === "string" ? req.query.category : undefined;
+  const transitions = listSceneTransitions(category as never);
+  res.json({ transitions, count: transitions.length });
+});
+
+/** GET /api/scene-transitions/match — match a transition by free-text keywords. */
+catalogRouter.get("/scene-transitions/match", (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q : "";
+  if (!q) {
+    res.status(400).json({ error: "q query parameter is required" });
+    return;
+  }
+  const match = matchSceneTransition(q);
+  res.json({ query: q, match: match ?? null });
+});
+
+/** GET /api/scene-transitions/:id — fetch a single scene transition by id. */
+catalogRouter.get("/scene-transitions/:id", (req, res) => {
+  const t = getSceneTransition(req.params.id);
+  if (!t) {
+    res.status(404).json({ error: "scene transition not found" });
+    return;
+  }
+  res.json(t);
+});
+
+// ===========================================================================
+// Motion accessibility profiles (8 calibrated profiles — NEW catalog entries)
+// ===========================================================================
+
+/**
+ * GET /api/motion-a11y-profiles — list the calibrated motion accessibility
+ * profiles. Optional ?q= keyword filter (e.g. "vestibular", "elder").
+ */
+catalogRouter.get("/motion-a11y-profiles", (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q.toLowerCase().trim() : "";
+  const all = listA11yProfiles();
+  const results = q
+    ? all.filter((p) =>
+        p.id.toLowerCase().includes(q) ||
+        p.name.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.tags.some((t) => t.toLowerCase().includes(q)),
+      )
+    : all;
+  res.json({ profiles: results, count: results.length });
+});
+
+/** GET /api/motion-a11y-profiles/:id — fetch a single profile by id. */
+catalogRouter.get("/motion-a11y-profiles/:id", (req, res) => {
+  const profile = getA11yProfile(req.params.id as Parameters<typeof getA11yProfile>[0]);
+  if (!profile) {
+    res.status(404).json({ error: "a11y profile not found" });
+    return;
+  }
+  res.json(profile);
+});
+
+/**
+ * POST /api/motion-a11y-profiles/:id/patch — compute what changes are needed
+ * for a given component to conform to this a11y profile. Returns the patch
+ * plus a list of human-readable reasons so the user can review before apply.
+ * Body: { component: ComponentShape }
+ */
+catalogRouter.post("/motion-a11y-profiles/:id/patch", (req, res) => {
+  const profile = getA11yProfile(req.params.id as Parameters<typeof getA11yProfile>[0]);
+  if (!profile) {
+    res.status(404).json({ error: "a11y profile not found" });
+    return;
+  }
+  const component = req.body?.component;
+  if (!component || !component.id) {
+    res.status(400).json({ error: "component shape with id is required" });
+    return;
+  }
+  const patch = computeA11yPatch(component, profile);
+  res.json({ profileId: profile.id, patch });
+});
+
+// ===========================================================================
+// Motion cursor choreographies (6 gesture response profiles)
+// ===========================================================================
+
+/**
+ * GET /api/motion-cursor-choreographies — list the calibrated cursor
+ * interaction choreographies. Optional ?q= keyword search.
+ */
+catalogRouter.get("/motion-cursor-choreographies", (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q : "";
+  const results = q ? searchCursorChoreographies_v2(q) : listCursorChoreographies_v2();
+  const choreographies = results.map(serializeCursorChoreography);
+  res.json({ choreographies, count: choreographies.length });
+});
+
+/** GET /api/motion-cursor-choreographies/:id — fetch a single choreography. */
+catalogRouter.get("/motion-cursor-choreographies/:id", (req, res) => {
+  const c = getCursorChoreography_v2(req.params.id);
+  if (!c) {
+    res.status(404).json({ error: "cursor choreography not found" });
+    return;
+  }
+  res.json(serializeCursorChoreography(c));
+});
+
+// ===========================================================================
+// Motion-aware color palettes (7 semantic palettes with motion energy)
+// ===========================================================================
+
+/**
+ * GET /api/motion-color-palettes — list the motion-aware color palettes.
+ * Optional ?q= keyword filter (e.g. "sunrise", "pastel", "editorial").
+ */
+catalogRouter.get("/motion-color-palettes", (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q : "";
+  const role = typeof req.query.role === "string" ? req.query.role : undefined;
+  const results = q ? searchColorPalettes(q) : listColorPalettes();
+  // Optional role filter: only return palettes that contain a color with the requested role
+  const filtered = role
+    ? results.filter((p) => p.colors.some((c) => c.role === role))
+    : results;
+  res.json({ palettes: filtered, count: filtered.length });
+});
+
+/** GET /api/motion-color-palettes/:id — fetch a single palette by id. */
+catalogRouter.get("/motion-color-palettes/:id", (req, res) => {
+  const palette = getColorPalette(req.params.id);
+  if (!palette) {
+    res.status(404).json({ error: "palette not found" });
+    return;
+  }
+  res.json(palette);
+});
+
+/**
+ * POST /api/motion-color-palettes/:id/motion-defaults — resolve the default
+ * duration + easing pair for a given palette + role (primary/accent/etc.).
+ * Body: { role: string }
+ */
+catalogRouter.post("/motion-color-palettes/:id/motion-defaults", (req, res) => {
+  const palette = getColorPalette(req.params.id);
+  if (!palette) {
+    res.status(404).json({ error: "palette not found" });
+    return;
+  }
+  const role = (req.body?.role as MotionPaletteColor_["role"]) ?? "primary";
+  const defaults = motionDefaultsForRole(palette, role);
+  res.json({ paletteId: palette.id, role, defaults });
+});
+
+// ===========================================================================
+// Workflow presets (6 production workflows)
+// ===========================================================================
+
+/**
+ * GET /api/workflow-presets — list curated end-to-end workflow presets with
+ * optional ?q= keyword search and ?category= category filter.
+ */
+catalogRouter.get("/workflow-presets", (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q : "";
+  const category = typeof req.query.category === "string" ? req.query.category : undefined;
+  const results = searchWorkflows(q, (category ? { category: category as never } : {}) as never);
+  res.json({ presets: results, count: results.length });
+});
+
+/** GET /api/workflow-presets/:id — fetch a single workflow preset by id. */
+catalogRouter.get("/workflow-presets/:id", (req, res) => {
+  const preset = WORKFLOW_PRESETS.find((p) => p.id === req.params.id);
+  if (!preset) {
+    res.status(404).json({ error: "workflow preset not found" });
+    return;
+  }
   res.json(preset);
 });
+
+/**
+ * POST /api/workflow-presets/:id/render-step — resolve template variables in
+ * a workflow step's prompt. Body: { stepIndex: number, vars?: Record<string,string> }
+ * Useful when the frontend wants to show the exact prompt that will be sent
+ * for each step given user-provided variables like project name.
+ */
+catalogRouter.post("/workflow-presets/:id/render-step", (req, res) => {
+  const preset = WORKFLOW_PRESETS.find((p) => p.id === req.params.id);
+  if (!preset) {
+    res.status(404).json({ error: "workflow preset not found" });
+    return;
+  }
+  const stepIndex = Number(req.body?.stepIndex ?? 0);
+  if (stepIndex < 0 || stepIndex >= preset.steps.length) {
+    res.status(400).json({ error: `stepIndex out of range (0..${preset.steps.length - 1})` });
+    return;
+  }
+  const step = preset.steps[stepIndex];
+  const vars = req.body?.vars && typeof req.body.vars === "object" ? (req.body.vars as Record<string, string>) : {};
+  res.json({
+    stepIndex,
+    label: step.label,
+    renderedPrompt: renderStepPrompt(step, vars),
+    rawPrompt: step.prompt,
+  });
+});
+
+// ===========================================================================
+// Export platform presets (18 presets across Web/iOS/Android/Social/Design)
+// ===========================================================================
+
+/**
+ * GET /api/export-platform-presets — list export platform presets. Optional
+ * ?q= keyword search, ?platform= platform filter, ?format= format filter.
+ */
+catalogRouter.get("/export-platform-presets", (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q : "";
+  const platform = typeof req.query.platform === "string" ? req.query.platform : undefined;
+  const format = typeof req.query.format === "string" ? req.query.format : undefined;
+  const opts: Record<string, string> = {};
+  if (platform) opts.platform = platform;
+  if (format) opts.format = format;
+  const results = searchExportPresets(q, opts as never);
+  const grouped = groupPresetsByPlatform(results);
+  res.json({ presets: results, grouped, count: results.length });
+});
+
+/** GET /api/export-platform-presets/:id — fetch a single export platform preset. */
+catalogRouter.get("/export-platform-presets/:id", (req, res) => {
+  const preset = EXPORT_PLATFORM_PRESETS.find((p) => p.id === req.params.id);
+  if (!preset) {
+    res.status(404).json({ error: "export platform preset not found" });
+    return;
+  }
+  res.json(preset);
+});
+
+/**
+ * POST /api/export-platform-presets/:id/resolve-filename — resolve the
+ * filename for a preset given context. Body: { project, date?, width?, height? }
+ */
+catalogRouter.post("/export-platform-presets/:id/resolve-filename", (req, res) => {
+  const preset = EXPORT_PLATFORM_PRESETS.find((p) => p.id === req.params.id);
+  if (!preset) {
+    res.status(404).json({ error: "export platform preset not found" });
+    return;
+  }
+  const { project, date, width, height } = req.body ?? {};
+  if (typeof project !== "string") {
+    res.status(400).json({ error: "project name is required" });
+    return;
+  }
+  const fileName = resolveFileName(preset, { project, date, width, height });
+  res.json({ presetId: preset.id, fileName });
+});
+
+// Helper type import for motion-color-palettes defaults
+type MotionPaletteColor_ = {
+  hex: string;
+  role: "primary" | "accent" | "secondary" | "success" | "danger" | "background" | "surface" | "text";
+  motionEnergy: "snappy" | "flowing" | "energetic" | "serene" | "energized";
+  contrastRatio?: number;
+  pulseSafe: boolean;
+};

@@ -247,6 +247,8 @@ import {
 } from "../../agent/motionRecipes.js";
 import { patchComponent } from "../../db/repositories/components.js";
 
+import { config as runtimeConfig } from "../../config.js";
+
 export const agentRouter = Router();
 
 /**
@@ -531,7 +533,7 @@ const CaptureRecipeSchema = z.object({
   toolCalls: z.array(
     z.object({
       tool: z.string(),
-      args: z.record(z.unknown()),
+      args: z.record(z.string(), z.unknown()),
     }),
   ),
   avoidWhen: z.array(z.string()).default([]),
@@ -923,7 +925,7 @@ agentRouter.get(
 
 const ExecuteToolSchema = z.object({
   tool: z.string().min(1),
-  args: z.record(z.unknown()).default({}),
+  args: z.record(z.string(), z.unknown()).default({}),
 });
 
 agentRouter.post(
@@ -1196,7 +1198,7 @@ const ConnectStdioSchema = z.object({
   transport: z.literal("stdio"),
   command: z.string().min(1),
   args: z.array(z.string()).optional(),
-  env: z.record(z.string()).optional(),
+  env: z.record(z.string(), z.string()).optional(),
   cwd: z.string().optional(),
 });
 
@@ -1214,6 +1216,13 @@ const ConnectExternalSchema = z.discriminatedUnion("transport", [
 
 agentRouter.post(
   "/mcp/servers/:serverId",
+  (_req, res, next) => {
+    if (!runtimeConfig.OPENMOTION_API_KEY || runtimeConfig.ENABLE_EXTERNAL_MCP !== "true") {
+      res.status(403).json({ error: "external_mcp_disabled" });
+      return;
+    }
+    next();
+  },
   validate(ConnectExternalSchema),
   runAsync(async (req: Request, res: Response) => {
     const config = validated<ExternalServerConfig>(req);
@@ -1259,7 +1268,7 @@ agentRouter.get(
 
 const CallExternalSchema = z.object({
   tool: z.string().min(1),
-  args: z.record(z.unknown()).default({}),
+  args: z.record(z.string(), z.unknown()).default({}),
   timeoutMs: z.number().min(100).max(120_000).optional(),
 });
 
@@ -1282,7 +1291,7 @@ agentRouter.post(
 
 const CallNamespacedSchema = z.object({
   name: z.string().min(1),
-  args: z.record(z.unknown()).default({}),
+  args: z.record(z.string(), z.unknown()).default({}),
   timeoutMs: z.number().min(100).max(120_000).optional(),
 });
 
@@ -1571,7 +1580,7 @@ const RecordLineageSchema = z.object({
   componentName: z.string().min(1),
   operation: z.enum(["original", "variation", "style-transfer", "story-beat", "template", "duplicate", "import"]),
   parentIds: z.array(z.string()).default([]),
-  params: z.record(z.unknown()).default({}),
+  params: z.record(z.string(), z.unknown()).default({}),
   label: z.string().optional(),
 });
 
@@ -2744,7 +2753,7 @@ async function runSelfTestScenario(
     await runChat(projectId, scenario.prompt, collect);
   } catch (err) {
     sawError = true;
-    errors.push(err instanceof Error ? err.message : String(err));
+    errors.push("Agent request failed");
   } finally {
     try {
       deleteProjectOrThrow(projectId);
@@ -3110,7 +3119,7 @@ agentRouter.post(
       collaborateStream(data.request, send);
       if (!isClosed && !res.writableEnded) res.end();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = "Agent request failed";
       if (!isClosed && !res.writableEnded) {
         send({ type: "error", message: msg });
         res.end();
