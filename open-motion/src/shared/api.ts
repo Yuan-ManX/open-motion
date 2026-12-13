@@ -42,7 +42,27 @@ export type ProjectResponse = z.infer<typeof ProjectResponseSchema>;
 export const ChatRequestSchema = z.object({
   message: z.string().min(1),
   model: z.string().optional(),
+  selectedComponentId: z.string().min(1).max(128).optional(),
+  reviewedPlan: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
+
+export interface ChatPlanPreview {
+  revision: string;
+  summary: string;
+  steps: { description: string; tools: string[] }[];
+}
+
+export const PlanReceiptSchema = z.object({
+  reviewed: z.boolean(),
+  status: z.enum(["completed", "failed", "cancelled"]),
+  specChanged: z.boolean(),
+  steps: z.array(z.object({
+    description: z.string(),
+    status: z.enum(["completed", "failed", "cancelled", "skipped"]),
+    results: z.array(z.string()),
+  })),
+});
+export type PlanReceipt = z.infer<typeof PlanReceiptSchema>;
 
 /** Typed SSE event frames for the chat stream. */
 export const ChatEventSchema = z.discriminatedUnion("type", [
@@ -71,6 +91,10 @@ export const ChatEventSchema = z.discriminatedUnion("type", [
     // emitters that have not been updated; the orchestrator sets this
     // explicitly so the chat UI can flag failed tools visually.
     ok: z.boolean().default(true),
+    // Whether the tool modified the project spec. The frontend uses this as
+    // a fallback signal to refresh the spec when editorCommands may not
+    // include refresh_canvas.
+    specChanged: z.boolean().default(false),
   }),
   z.object({
     type: z.literal("spec_update"),
@@ -90,7 +114,7 @@ export const ChatEventSchema = z.discriminatedUnion("type", [
       reason: z.string(),
       tool: z.string(),
       prompt: z.string(),
-      kind: z.enum(["refine", "extend", "diversify", "interact", "sequence", "polish"]).default("refine"),
+      kind: z.enum(["refine", "extend", "diversify", "interact", "sequence", "polish", "collaborate", "export", "inspect"]).default("refine"),
     })).default([]),
   }),
   z.object({
@@ -128,6 +152,7 @@ export const ChatEventSchema = z.discriminatedUnion("type", [
     // Derived from tool success ratio, success-reflection verdict, and
     // remaining iteration budget. Optional for backwards compatibility.
     confidence: z.number().min(0).max(1).optional(),
+    planReceipt: PlanReceiptSchema.optional(),
   }),
   z.object({ type: z.literal("error"), message: z.string(), recoverable: z.boolean().default(true) }),
   z.object({
@@ -148,6 +173,7 @@ export const ChatEventSchema = z.discriminatedUnion("type", [
     actionType: z.string(),
     description: z.string(),
     completed: z.number(),
+    failed: z.number().optional(),
     total: z.number(),
   }),
   z.object({
@@ -184,12 +210,26 @@ export const ChatEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("editor_command"),
     command: z.string(),
-    args: z.record(z.unknown()).default({}),
+    args: z.record(z.string(), z.unknown()).default({}),
   }),
   z.object({
     type: z.literal("parallel_tool_batch"),
     count: z.number(),
     tools: z.array(z.string()),
+  }),
+  z.object({
+    type: z.literal("quality_report"),
+    overall: z.number(),
+    grade: z.string(),
+    pass: z.boolean(),
+    autofixCount: z.number(),
+    dimensions: z.array(z.object({
+      key: z.string(),
+      score: z.number(),
+      passed: z.boolean(),
+      findingCount: z.number(),
+    })),
+    suggestedNext: z.array(z.string()),
   }),
 ]);
 export type ChatEvent = z.infer<typeof ChatEventSchema>;
@@ -202,6 +242,7 @@ export const MessageSchema = z.object({
   toolName: z.string().nullable().default(null),
   toolCalls: z.array(z.any()).optional(),
   toolCallId: z.string().nullable().optional(),
+  planReceipt: PlanReceiptSchema.optional(),
   createdAt: z.string(),
 });
 export type Message = z.infer<typeof MessageSchema>;

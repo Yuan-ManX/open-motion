@@ -10,7 +10,7 @@ export const CssStyleSchema = z
 
 export const KeyframeSchema = z.object({
   offset: z.number().min(0).max(1),
-  properties: z.record(TransformPropertySchema, KeyValueSchema).default({}),
+  properties: z.partialRecord(TransformPropertySchema, KeyValueSchema).default({}),
   easing: EasingSchema.optional(),
 });
 export type Keyframe = z.infer<typeof KeyframeSchema>;
@@ -94,3 +94,11 @@ export const MotionSpecSchema = z.object({
 export type MotionSpec = z.infer<typeof MotionSpecSchema>;
 
 export const DEFAULT_EASING: Easing = easingPreset("ease-out");
+
+const layerTags = new Set(["div", "span", "p", "h1", "h2", "h3", "strong", "em", "button", "img", "audio", "video", "section", "article", "pre", "code"]);
+
+/** Keep imported layer metadata within the supported rendering surface. */
+export function layerTag(value: unknown): string {
+  const tag = String(value).toLowerCase();
+  return layerTags.has(tag) ? tag : "div";
+}

@@ -7,7 +7,12 @@ function log(level: Level, msg: string, meta?: unknown) {
   const ts = new Date().toISOString();
   const line = meta ? `${ts} [${level}] ${msg} ${safe(meta)}` : `${ts} [${level}] ${msg}`;
   const out = level === "error" || level === "warn" ? process.stderr : process.stdout;
-  out.write(line + "\n");
+  const sanitized = line
+    .replace(/(https?:\/\/)[^\s"']+/gi, "$1[redacted]")
+    .replace(/(?:[a-z]:[\\/]|\/(?:Users|home|private|var|tmp)\/)[^"\n]*/gi, "[path]")
+    .replace(/(bearer\s+|(?:api[_-]?key|token|secret|password)"?\s*[:=]\s*"?)[^"\s,}]+/gi, "$1[redacted]")
+    .replace(/[\r\n]/g, " ");
+  out.write(sanitized + "\n");
 }
 const safe = (m: unknown) => {
   try {

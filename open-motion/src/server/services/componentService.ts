@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { getDb } from "../../db/index.js";
 import type { MotionComponent, IterationCount } from "@openmotion/shared";
 import { createId, now } from "../../utils/id.js";
 import { HttpError } from "../middleware/error.js";
@@ -24,6 +26,8 @@ export interface CreateComponentInput {
   iterationCount?: IterationCount;
   direction?: MotionComponent["direction"];
   fillMode?: MotionComponent["fillMode"];
+  trigger?: MotionComponent["trigger"];
+  playState?: MotionComponent["playState"];
   easing?: MotionComponent["easing"];
   keyframes?: MotionComponent["keyframes"];
   style?: MotionComponent["style"];
@@ -58,8 +62,8 @@ export function createProjectComponent(
     iterationCount: tpl?.iterationCount ?? input.iterationCount ?? 1,
     direction: tpl?.direction ?? input.direction ?? "normal",
     fillMode: tpl?.fillMode ?? input.fillMode ?? "forwards",
-    playState: "running",
-    trigger: "onLoad",
+    playState: input.playState ?? "running",
+    trigger: input.trigger ?? "onLoad",
     easing: tpl?.easing ?? input.easing ?? { type: "preset", name: "ease-out" },
     keyframes: tpl?.keyframes ?? input.keyframes ?? [],
     style: tpl?.style ?? input.style ?? {},
@@ -70,6 +74,20 @@ export function createProjectComponent(
   };
   createComponent(component);
   return component;
+}
+
+export function createProjectLayers(projectId: string, layers: CreateComponentInput[]) {
+  const db = getDb();
+  db.exec("SAVEPOINT paste_layers");
+  try {
+    const created = layers.map(layer => createProjectComponent(projectId, layer));
+    db.exec("RELEASE paste_layers");
+    return created;
+  } catch (error) {
+    db.exec("ROLLBACK TO paste_layers");
+    db.exec("RELEASE paste_layers");
+    throw error;
+  }
 }
 
 export function getProjectComponent(projectId: string, componentId: string): MotionComponent {
@@ -105,16 +123,27 @@ export function batchDeleteProjectComponents(projectId: string, componentIds: st
 /** Apply a patch to multiple components in one operation. */
 export function batchUpdateComponents(
   projectId: string,
-  updates: { componentId: string; patch: ComponentPatch }[],
+  updates: { componentId: string; patch: ComponentPatch; expectedStyle?: MotionComponent["style"] }[],
 ): MotionComponent[] {
   ensureProjectExists(projectId);
-  const results: MotionComponent[] = [];
-  for (const { componentId, patch } of updates) {
-    const updated = patchComponent(projectId, componentId, patch);
-    if (!updated) throw new HttpError(404, `component ${componentId} not found`);
-    results.push(updated);
+  const db = getDb();
+  db.exec("SAVEPOINT batch_edit");
+  try {
+    const results = updates.map(({ componentId, patch, expectedStyle }) => {
+      const current = getComponent(projectId, componentId);
+      if (!current) throw new HttpError(404, `component ${componentId} not found`);
+      if (expectedStyle && !isDeepStrictEqual(expectedStyle, current.style)) {
+        throw new HttpError(409, "Layer changed during editing. Reload the project to continue.");
+      }
+      return patchComponent(projectId, componentId, patch)!;
+    });
+    db.exec("RELEASE batch_edit");
+    return results;
+  } catch (error) {
+    db.exec("ROLLBACK TO batch_edit");
+    db.exec("RELEASE batch_edit");
+    throw error;
   }
-  return results;
 }
 
 /** Clone a component with a fresh id and incremented order index. */
