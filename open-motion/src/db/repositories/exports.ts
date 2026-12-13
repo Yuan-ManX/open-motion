@@ -20,8 +20,8 @@ function rowToStatus(r: ExportRow): ExportJobStatus {
     projectId: r.project_id,
     format: r.format,
     status: r.status as ExportJobStatus["status"],
-    filePath: r.file_path,
-    error: r.error,
+    filePath: r.file_path?.split(/[\\/]/).pop() || null,
+    error: r.error ? "Export failed" : null,
     createdAt: r.created_at,
     completedAt: r.completed_at,
   };

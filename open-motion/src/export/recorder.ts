@@ -4,7 +4,7 @@ import { getBrowserPath } from "../utils/env.js";
 import { logger } from "../utils/logger.js";
 
 export interface RecordOptions {
-  previewUrl: string;
+  html: string;
   width: number;
   height: number;
   fps: number;
@@ -13,7 +13,7 @@ export interface RecordOptions {
 }
 
 /**
- * Drive a headless browser to the preview URL, restart CSS animations from t=0,
+ * Load a self-contained preview, restart CSS animations from t=0,
  * and capture a PNG stream via CDP Page.startScreencast for the full duration.
  * Returns the sorted list of captured frame file paths.
  */
@@ -27,7 +27,7 @@ export async function recordFrames(opts: RecordOptions): Promise<string[]> {
   const browser = await puppeteer.launch({
     executablePath: exe,
     headless: true,
-    args: ["--no-sandbox", "--disable-gpu", "--hide-scrollbars"],
+    args: ["--disable-gpu", "--hide-scrollbars"],
   });
 
   const frames: string[] = [];
@@ -35,12 +35,14 @@ export async function recordFrames(opts: RecordOptions): Promise<string[]> {
 
   try {
     const page = await browser.newPage();
+    await page.setJavaScriptEnabled(false);
     await page.setViewport({
       width: opts.width,
       height: opts.height,
       deviceScaleFactor: 1,
     });
-    await page.goto(opts.previewUrl, { waitUntil: "networkidle0", timeout: 15000 });
+    await page.setOfflineMode(true);
+    await page.setContent(opts.html, { waitUntil: "load", timeout: 15000 });
 
     // Restart every animation from the beginning so the capture starts clean.
     await page.evaluate(() => {

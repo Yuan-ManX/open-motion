@@ -8,7 +8,7 @@ import {
   updateExportJob,
 } from "../db/repositories/exports.js";
 import { exportsDir, renderedDir } from "../db/index.js";
-import { publicBaseUrl } from "../config.js";
+import { generateStandaloneHtml } from "../motion/generator/html.js";
 import { now } from "../utils/id.js";
 import { logger } from "../utils/logger.js";
 import { hasPuppeteer, hasFfmpeg, getFfmpegPath } from "../utils/env.js";
@@ -51,7 +51,7 @@ function extractAudioSources(spec: MotionSpec): AudioSource[] {
     const style = c.style as Record<string, string | number>;
     const tag = String(style._tag ?? "div");
     const src = style._src ? String(style._src) : null;
-    if (!src) continue;
+    if (!src || !/^data:(audio|video)\/[\w.+-]+;base64,/i.test(src)) continue;
     if (tag === "audio" || tag === "video") {
       sources.push({
         url: src,
@@ -74,11 +74,11 @@ function ffmpegArgs(
   audioSources: AudioSource[],
 ): string[] {
   const input = join(framesDir, "frame_%06d.png");
-  const args: string[] = ["-y", "-framerate", String(fps), "-i", input];
+  const args: string[] = ["-n", "-framerate", String(fps), "-i", input];
 
   // Add audio inputs
   for (const src of audioSources) {
-    args.push("-i", src.url);
+    args.push("-protocol_whitelist", "data", "-i", src.url);
   }
 
   if (audioSources.length > 0 && format !== "gif") {
@@ -190,7 +190,7 @@ export async function exportProjectVideo(
     logger.error("video job crashed", { jobId: job.id, error: String(err) });
     updateExportJob(job.id, {
       status: "failed",
-      error: String(err),
+      error: "Video export failed",
       completedAt: now(),
     });
   });
@@ -240,9 +240,8 @@ async function _runVideoJob(
   }
 
   try {
-    const previewUrl = `${publicBaseUrl()}/api/projects/${projectId}/preview`;
     await recordFrames({
-      previewUrl,
+      html: generateStandaloneHtml(spec),
       width: opts.width,
       height: opts.height,
       fps: opts.fps,
@@ -266,7 +265,7 @@ async function _runVideoJob(
   } catch (err) {
     updateExportJob(jobId, {
       status: "failed",
-      error: err instanceof Error ? err.message : String(err),
+      error: "Video rendering failed",
       completedAt: now(),
     });
   } finally {

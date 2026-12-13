@@ -8,7 +8,6 @@ import { publicBaseUrl } from "../config.js";
 export interface ExportHtmlResult {
   html: string;
   url: string;
-  filePath: string;
   filename: string;
 }
 
@@ -20,7 +19,7 @@ export function exportProjectHtml(projectId: string): ExportHtmlResult | null {
   const ts = Date.now();
   const filename = `${projectId}-${ts}.html`;
   const filePath = join(exportsDir, filename);
-  writeFileSync(filePath, html, "utf8");
+  writeFileSync(filePath, html, { flag: "wx", mode: 0o600 });
   const url = `${publicBaseUrl()}/api/exports/${filename}`;
-  return { html, url, filePath, filename };
+  return { html, url, filename };
 }

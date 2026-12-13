@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS messages (
   role TEXT NOT NULL,
   content TEXT NOT NULL DEFAULT '',
   tool_calls_json TEXT,
+  plan_receipt_json TEXT,
   tool_call_id TEXT,
   tool_name TEXT,
   tokens_in INTEGER DEFAULT 0,

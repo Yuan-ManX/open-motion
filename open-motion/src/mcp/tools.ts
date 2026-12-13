@@ -25,7 +25,7 @@ function toMcpShape(schema: z.ZodTypeAny): Record<string, ZodTypeAny> {
   // Unwrap optional/nullable wrappers to reach the underlying object.
   let inner: z.ZodTypeAny = schema;
   while (inner instanceof z.ZodOptional || inner instanceof z.ZodNullable) {
-    inner = inner._def.innerType;
+    inner = inner.unwrap() as ZodTypeAny;
   }
   if (!(inner instanceof z.ZodObject)) {
     return {};

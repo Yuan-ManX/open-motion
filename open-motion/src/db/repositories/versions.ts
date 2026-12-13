@@ -1,7 +1,8 @@
+import { isDeepStrictEqual } from "node:util";
 import { getDb } from "../index.js";
-import type { MotionSpec, MotionComponent } from "@openmotion/shared";
+import { MotionSpecSchema, type MotionSpec } from "@openmotion/shared";
 import { getProjectSpec, updateProject } from "./projects.js";
-import { createComponent } from "./components.js";
+import { createComponent, deleteComponent, patchComponent } from "./components.js";
 import { createId, now } from "../../utils/id.js";
 
 export interface VersionRow {
@@ -56,11 +57,11 @@ export function listVersions(projectId: string): VersionSummary[] {
 }
 
 /** Load the full spec from a version snapshot. */
-export function getVersion(versionId: string): MotionSpec | null {
+export function getVersion(versionId: string, projectId: string): MotionSpec | null {
   const db = getDb();
   const row = db.prepare(
-    `SELECT spec_json FROM project_versions WHERE id = ?`,
-  ).get(versionId) as { spec_json: string } | undefined;
+    `SELECT spec_json FROM project_versions WHERE id = ? AND project_id = ?`,
+  ).get(versionId, projectId) as { spec_json: string } | undefined;
   if (!row) return null;
   try {
     return JSON.parse(row.spec_json) as MotionSpec;
@@ -70,9 +71,9 @@ export function getVersion(versionId: string): MotionSpec | null {
 }
 
 /** Delete a version snapshot. */
-export function deleteVersion(versionId: string): boolean {
+export function deleteVersion(versionId: string, projectId: string): boolean {
   const db = getDb();
-  const result = db.prepare(`DELETE FROM project_versions WHERE id = ?`).run(versionId);
+  const result = db.prepare(`DELETE FROM project_versions WHERE id = ? AND project_id = ?`).run(versionId, projectId);
   return result.changes > 0;
 }
 
@@ -100,42 +101,47 @@ export function pruneVersions(projectId: string, keepLimit: number): number {
   return toRemove;
 }
 
-/**
- * Restore a project to a previously captured version snapshot.
- * Deletes all current components and re-creates them from the snapshot.
- * Returns the restored spec or null if the version was not found.
- */
-export function restoreVersion(versionId: string): MotionSpec | null {
-  const spec = getVersion(versionId);
-  if (!spec) return null;
+// Local edits may have different write timestamps from their database rows.
+function contents(spec: MotionSpec) {
+  const { updatedAt, ...project } = spec.project;
+  const components = spec.components.map(({ updatedAt, ...layer }) => layer);
+  return { project, components };
+}
+
+export function restoreSnapshot(projectId: string, target: MotionSpec, expected?: MotionSpec): MotionSpec | null {
   const db = getDb();
-  const projectId = spec.project.id;
-
-  // Wipe existing components and replace with the snapshot's components.
-  db.prepare(`DELETE FROM motion_components WHERE project_id = ?`).run(projectId);
-
-  // Restore project-level metadata (scenes, tokens, timing, name).
-  updateProject(projectId, {
-    name: spec.project.name,
-    description: spec.project.description,
-    scenes: spec.project.scenes,
-    tokens: spec.project.tokens,
-    globalTiming: spec.project.globalTiming,
-  });
-
-  // Re-create each component from the snapshot with fresh timestamps.
-  const ts = now();
-  for (const comp of spec.components) {
-    const restored: MotionComponent = {
-      ...comp,
-      createdAt: ts,
-      updatedAt: ts,
-    };
-    createComponent(restored);
+  db.exec("SAVEPOINT restore_snapshot");
+  try {
+    const current = getProjectSpec(projectId);
+    if (!current || target.project.id !== projectId ||
+        target.components.some(layer => layer.projectId !== projectId) ||
+        new Set(target.components.map(layer => layer.id)).size !== target.components.length ||
+        (expected && !isDeepStrictEqual(contents(MotionSpecSchema.parse(current)), contents(expected)))) {
+      db.exec("RELEASE restore_snapshot");
+      return null;
+    }
+    const existing = new Map(current.components.map(layer => [layer.id, layer]));
+    for (const layer of target.components) {
+      const original = existing.get(layer.id);
+      if (!original) createComponent(layer);
+      else if (!isDeepStrictEqual(layer, original)) patchComponent(projectId, layer.id, layer);
+      existing.delete(layer.id);
+    }
+    for (const id of existing.keys()) deleteComponent(projectId, id);
+    const { name, description, scenes, tokens, globalTiming, status } = target.project;
+    updateProject(projectId, { name, description, scenes, tokens, globalTiming, status });
+    if (!expected) pruneVersions(projectId, 30);
+    const result = getProjectSpec(projectId);
+    db.exec("RELEASE restore_snapshot");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK TO restore_snapshot");
+    db.exec("RELEASE restore_snapshot");
+    throw error;
   }
+}
 
-  // Prune to keep a reasonable version history budget.
-  pruneVersions(projectId, 30);
-
-  return getProjectSpec(projectId);
+export function restoreVersion(versionId: string, projectId: string): MotionSpec | null {
+  const spec = getVersion(versionId, projectId);
+  return spec ? restoreSnapshot(projectId, spec) : null;
 }

@@ -1,7 +1,7 @@
-import type { Message } from "@openmotion/shared";
+import { PlanReceiptSchema, type Message } from "@openmotion/shared";
 import type { LlmToolCall } from "../../agent/provider/types.js";
 import { createId, now } from "../../utils/id.js";
-import { getDb } from "../index.js";
+import { getDb, parseJson } from "../index.js";
 
 interface MessageRow {
   id: string;
@@ -9,6 +9,7 @@ interface MessageRow {
   role: string;
   content: string;
   tool_calls_json: string | null;
+  plan_receipt_json: string | null;
   tool_call_id: string | null;
   tool_name: string | null;
   tokens_in: number;
@@ -25,6 +26,7 @@ function rowToMessage(r: MessageRow): Message {
       toolCalls = undefined;
     }
   }
+  const receipt = PlanReceiptSchema.safeParse(parseJson(r.plan_receipt_json, null));
   return {
     id: r.id,
     projectId: r.project_id,
@@ -32,6 +34,7 @@ function rowToMessage(r: MessageRow): Message {
     content: r.content,
     toolName: r.tool_name,
     toolCalls,
+    ...(receipt.success ? { planReceipt: receipt.data } : {}),
     toolCallId: r.tool_call_id,
     createdAt: r.created_at,
   };
@@ -50,6 +53,7 @@ export interface AddMessageOpts {
   content: string;
   toolName?: string | null;
   toolCallsJson?: string | null;
+  planReceipt?: Message["planReceipt"];
   toolCallId?: string | null;
   tokensIn?: number;
   tokensOut?: number;
@@ -60,21 +64,22 @@ export function addMessage(projectId: string, opts: AddMessageOpts): Message {
   const id = createId("m_");
   const ts = now();
   db.prepare(
-    `INSERT INTO messages (id, project_id, role, content, tool_calls_json, tool_call_id, tool_name, tokens_in, tokens_out, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO messages (id, project_id, role, content, tool_calls_json, plan_receipt_json, tool_call_id, tool_name, tokens_in, tokens_out, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
     id,
     projectId,
     opts.role,
     opts.content,
     opts.toolCallsJson ?? null,
+    opts.planReceipt ? JSON.stringify(opts.planReceipt) : null,
     opts.toolCallId ?? null,
     opts.toolName ?? null,
     opts.tokensIn ?? 0,
     opts.tokensOut ?? 0,
     ts,
   );
-  return { id, projectId, role: opts.role, content: opts.content, toolName: opts.toolName ?? null, createdAt: ts };
+  return { id, projectId, role: opts.role, content: opts.content, toolName: opts.toolName ?? null, planReceipt: opts.planReceipt, createdAt: ts };
 }
 
 export function clearMessages(projectId: string): void {
