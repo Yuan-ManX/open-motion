@@ -1052,8 +1052,45 @@ export function listShaderEffects(category?: string): ShaderEffect[] {
   return SHADER_EFFECTS.filter((s) => s.category === category);
 }
 
-/** Get the CSS style to apply for a shader effect. */
-export function getShaderCss(id: string): Record<string, string> | null {
+/** Resolve portable layer styles from the preset's declared parameters. */
+export function getShaderCss(id: string, values: Record<string, number> = {}): Record<string, string> | null {
   const effect = SHADER_MAP.get(id);
-  return effect ? effect.cssStyle : null;
+  if (!effect) return null;
+  for (const [key, value] of Object.entries(values)) {
+    const spec = effect.parameters[key];
+    if (!spec || !Number.isFinite(value) || value < spec.min || value > spec.max) {
+      throw new RangeError(`Invalid ${key} for ${effect.name}`);
+    }
+  }
+  const style = { ...effect.cssStyle };
+  // Layer animation timing belongs to the composition timeline.
+  delete style.animation;
+  const ratio = (key: string) => (values[key] ?? effect.parameters[key].default) / effect.parameters[key].default;
+  if (id === "shader-mesh-gradient") {
+    style.backgroundSize = `${100 + ratio("distortion") * 100}% ${100 + ratio("swirl") * 100}%`;
+    return style;
+  }
+  const key = Object.keys(effect.parameters)[0];
+  if (!key) return style;
+  const strength = ratio(key);
+  if (id === "shader-ripple" || id === "shader-swirl" || id === "shader-warp") {
+    style.filter = `hue-rotate(${strength * 12}deg) contrast(${1 + strength * 0.08})`;
+    if (id === "shader-warp") style.transform = `perspective(500px) rotateY(${5 * strength}deg)`;
+  } else if (id === "shader-perlin") {
+    style.background = `repeating-radial-gradient(ellipse at 35% 45%, #374151, #94a3b8 ${8 * strength}px, #374151 ${20 * strength}px)`;
+  } else if (id === "shader-god-rays") {
+    style.background = `linear-gradient(180deg, rgba(255,240,200,${Math.min(1, 0.3 * strength)}), transparent 60%)`;
+  } else if (style.filter) {
+    style.filter = style.filter.replace(/(brightness|contrast|saturate|blur|invert|hue-rotate)\(([\d.]+)(px|deg)?\)/g,
+      (_, fn, raw, unit = "") => {
+        const neutral = ["brightness", "contrast", "saturate"].includes(fn) ? 1 : 0;
+        return `${fn}(${Math.max(0, neutral + (Number(raw) - neutral) * strength)}${unit})`;
+      });
+    if (id === "shader-chromatic") style.filter = style.filter.replace(/(-?2)px/g, (_, n) => `${Number(n) * strength}px`);
+    if (id === "shader-glitch" && strength === 0) style.clipPath = "none";
+  }
+  for (const property of ["backgroundSize", "boxShadow", "backdropFilter"]) {
+    if (style[property]) style[property] = style[property].replace(/([\d.]+)px/g, (_, n) => `${Number(n) * strength}px`);
+  }
+  return style;
 }

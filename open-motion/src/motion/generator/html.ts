@@ -1,3 +1,4 @@
+import { layerTag } from "@openmotion/shared";
 import type { MotionSpec } from "@openmotion/shared";
 import { generateSpecCss } from "./css.js";
 
@@ -26,7 +27,7 @@ function splitStyle(style: Record<string, string | number>): {
   let controls = false;
   for (const [k, v] of Object.entries(style)) {
     if (k === "_content") content = String(v);
-    else if (k === "_tag") tag = String(v);
+    else if (k === "_tag") tag = layerTag(v);
     else if (k === "_src") src = String(v);
     else if (k === "_poster") poster = String(v);
     else if (k === "_loop") loop = Boolean(v);
@@ -48,13 +49,14 @@ export function generateStandaloneHtml(spec: MotionSpec): string {
   // Rebuild components with CSS-only styles for the stylesheet generator.
   const cssComponents = componentsWithMeta.map((c) => ({
     ...c,
+    selector: null,
     style: c._meta.cssStyle,
   }));
-  const css = generateSpecCss(cssComponents);
+  const css = generateSpecCss(cssComponents).replaceAll("<", "\\3c ");
 
   const bodyNodes = componentsWithMeta
     .map((c) => {
-      const cls = c.selector ? "" : ` class="om-c-${c.id}"`;
+      const cls = ` class="om-c-${escapeHtml(c.id)}"`;
       const meta = c._meta;
       const isMedia = meta.tag === "img" || meta.tag === "video" || meta.tag === "audio";
       const mediaAttrs: string[] = [];
@@ -131,5 +133,5 @@ function escapeHtml(s: string): string {
 }
 
 function escapeAttr(s: string): string {
-  return s.replace(/"/g, "&quot;").replace(/&/g, "&amp;");
+  return escapeHtml(s);
 }
