@@ -2,7 +2,7 @@
   <img src="./assets/readme/openmotion-mark.gif" width="76" height="76" alt="OpenMotion">
   <h1>OpenMotion</h1>
   <p><strong>Describe it. Direct every frame.</strong></p>
-  <p>An open-source, AI-native motion editor. Describe a scene, then fine-tune its layers and keyframes in your browser.</p>
+  <p>An open-source, AI-native motion editor. Describe a scene, then take control of every layer and keyframe.</p>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-20252d?style=flat-square" alt="MIT license"></a>
   <a href="https://github.com/Yuan-ManX/open-motion/stargazers"><img src="https://img.shields.io/github/stars/Yuan-ManX/open-motion?style=flat-square&amp;color=ff893b" alt="GitHub stars"></a>
   <p><strong><a href="https://github.com/Yuan-ManX/open-motion">Star OpenMotion</a></strong> · <a href="https://yuan-manx.github.io/open-motion/">Explore the website</a> · <a href="https://github.com/Yuan-ManX/open-motion/issues">Share a motion idea</a> · <a href="./README_CN.md">简体中文</a></p>
@@ -10,45 +10,50 @@
 
 ![The OpenMotion editor with an Agent plan, a selected title, a layer stack and a multitrack timeline](./assets/readme/studio.webp)
 
-## Inside the editor
+<p align="center"><a href="https://yuan-manx.github.io/open-motion/#studio">Play the six-second demo</a> · <a href="#motion-lab">Explore Motion Lab</a> · <a href="#quick-start">Run the editor</a></p>
+
+## From a prompt to an editable timeline
 
 > Bring the title in with a 700 ms bounce. Let the subtitle follow a beat later.
 
-The **Motion Agent** turns a direction like this into editable layers. Follow the plan in chat, then drag the subtitle track to change its entrance. To soften the bounce without changing the duration, adjust the easing curve.
+The **Motion Agent** breaks the request into layers and animation steps. Follow the plan in chat, then take over on the canvas. Move the title, drag the subtitle track a little later, or soften the bounce in the curve editor while keeping the 700 ms duration.
 
-- **Templates** · Open *Kaleidoscope Bloom* and stagger the six petals to make them unfold in sequence.
+### Same keyframes, three rhythms
+
+![Pulse animation with adjacent bars starting 0, 50 and 100 milliseconds apart](./assets/readme/pulse.webp)
+
+Every bar in **Pulse** follows the same two-second loop. Only the delay between neighboring layers changes. The bars breathe together on the left, form a broad wave in the middle, and carry a slower crest across the right. This recording comes from an OpenMotion HTML export.
+
+- **Templates** · Try *Kaleidoscope Bloom* from the editor screenshot. Open all six petals together, then stagger their entrances to make the flower unfurl.
 - **Motion DNA** · Compare timing, easing and transforms across layers, then transfer a movement to another component.
-- **Smart Timeline** · Review timing suggestions and use the health panel to spot competing entrances.
+- **Smart Timeline** · Review duration and easing suggestions. Use the health panel to spot elements competing for attention.
 
-### Shader Studio
+### Light a single layer
 
-![Solstice in Shader Studio with Neon Glow applied to the eclipse](./assets/readme/shader.webp)
+![Solstice in the editor with Shader Studio controlling the glow around the eclipse](./assets/readme/shader.webp)
 
-In *Solstice*, the glow belongs to the eclipse layer. Turn up **Neon Glow** to brighten the rim without changing the orbital rings or lettering. **Layer output** previews the CSS effect used on the canvas and in exported HTML.
+Select the eclipse in **Solstice** and turn up **Neon Glow**. The rim brightens while the rings and lettering stay untouched. The **Shader Studio** layer preview, canvas and HTML export share the same CSS effect.
 
-### Export and reuse
+## Motion Lab
 
-| Destination | Formats |
+[![Three animated studies showing Chromatic orbit, Glass helix and Solar flare](./assets/readme/motion-lab.webp)](https://yuan-manx.github.io/open-motion/#lab)
+
+<p align="center">Chromatic orbit　·　Glass helix　·　Solar flare</p>
+
+[Explore all nine studies](https://yuan-manx.github.io/open-motion/#lab) and adjust speed and intensity independently. Slow *Glass helix* to 0.5× to follow the individual curves as they cross.
+
+[![ECHO title sequence with separate tracks for the title, rings and grain](./assets/readme/tour.webp)](https://yuan-manx.github.io/open-motion/#studio)
+
+**[Step through ECHO](https://yuan-manx.github.io/open-motion/#studio)** · Pause the six-second sequence, hide the rings and advance one frame at a time. With the background quiet, when does the title first catch your eye?
+
+## Where will your motion go?
+
+| What you’re making | How to deliver it |
 | --- | --- |
-| Web and apps | HTML, CSS, React, Framer |
-| Animation data | JSON, Lottie |
-| Video and loops | MP4, WebM, GIF |
-| Other projects | Reusable motion skills |
-
-## Interactive demos
-
-Click either preview to try it in your browser.
-
-<table>
-  <tr>
-    <td width="50%" valign="top"><a href="https://yuan-manx.github.io/open-motion/#studio"><img src="./assets/readme/tour.webp" alt="ECHO"></a></td>
-    <td width="50%" valign="top"><a href="https://yuan-manx.github.io/open-motion/#lab"><img src="./assets/readme/lab.webp" alt="Motion Lab"></a></td>
-  </tr>
-  <tr>
-    <td><strong>ECHO</strong> · Scrub a six-second title sequence and toggle each layer.</td>
-    <td><strong>Motion Lab</strong> · Explore nine studies and vary their speed and intensity.</td>
-  </tr>
-</table>
+| A product landing page | Preview standalone HTML or export CSS, React or Framer |
+| An animation for an app | Export JSON or Lottie and check playback in the target player |
+| A title sequence, demo or loop | Render MP4, WebM or GIF |
+| A series with a shared rhythm | Package the treatment as a reusable motion skill |
 
 ## Quick start
 
