@@ -3576,20 +3576,6 @@ export const motionExecutors: Partial<Record<ToolName, Executor>> = {
     const component = getComponent(projectId, componentId);
     if (!component) return fail(`component ${componentId} not found`);
 
-    const effect = getShaderEffect(effectId);
-    if (!effect) {
-      const available = listShaderEffects().map((e) => e.id).join(", ");
-      return fail(`shader effect ${effectId} not found. Available: ${available}`);
-    }
-
-    const parameters = { ...(args.parameters as Record<string, number> | undefined) };
-    if (intensity !== undefined) parameters.intensity = intensity;
-    let cssStyle;
-    try {
-      cssStyle = getShaderCss(effectId, parameters);
-    } catch (error) {
-      return fail(error instanceof Error ? error.message : "Invalid shader parameters");
-    }
     const newStyle = { ...component.style };
     const previous = getShaderEffect(String(newStyle._shaderId ?? ""));
     for (const key of Object.keys(previous?.cssStyle ?? {})) {
@@ -3603,12 +3589,39 @@ export const motionExecutors: Partial<Record<ToolName, Executor>> = {
       delete newStyle[base];
     }
     for (const key of Object.keys(previous?.parameters ?? {})) delete newStyle[`_shaderParam_${key}`];
+    if (effectId === "none") {
+      if (!previous) return ok("No shader is applied.", false, { component });
+      delete newStyle._shaderId;
+      const updated = patchComponent(projectId, componentId, { style: newStyle });
+      return ok(`Removed ${previous.name} from "${component.name}".`, true, { component: updated });
+    }
+    const effect = effectId === "current" ? previous : getShaderEffect(effectId);
+    if (effectId === "current" && !effect) return fail("Apply a shader before adjusting its parameters.");
+    if (!effect) {
+      const available = listShaderEffects().map((e) => e.id).join(", ");
+      return fail(`shader effect ${effectId} not found. Available: ${available}`);
+    }
+
+    const parameters = { ...(args.parameters as Record<string, number> | undefined) };
+    if (intensity !== undefined) parameters.intensity = intensity;
+    if (previous?.id === effect.id) {
+      for (const key of Object.keys(effect.parameters)) {
+        const saved = component.style[`_shaderParam_${key}`];
+        if (typeof saved === "number") parameters[key] ??= saved;
+      }
+    }
+    let cssStyle;
+    try {
+      cssStyle = getShaderCss(effect.id, parameters);
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : "Invalid shader parameters");
+    }
     for (const [key, value] of Object.entries(cssStyle ?? {})) {
       if (key in newStyle) newStyle[`_shaderBase_${key}`] = newStyle[key];
       newStyle[`_shaderApplied_${key}`] = value;
       newStyle[key] = value;
     }
-    newStyle._shaderId = effectId;
+    newStyle._shaderId = effect.id;
     for (const [key, spec] of Object.entries(effect.parameters)) {
       newStyle[`_shaderParam_${key}`] = parameters[key] ?? spec.default;
     }

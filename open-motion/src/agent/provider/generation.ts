@@ -158,7 +158,7 @@ async function generateImage(req: GenerationRequest): Promise<GenerationResult> 
         response_format: "url",
       }),
     });
-    if (!res.ok) throw new Error(`DALL-E error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`DALL-E error ${res.status}`);
     const data = await res.json() as { data: Array<{ url?: string; revised_prompt?: string }> };
     return {
       modality: "text-to-image",
@@ -187,7 +187,7 @@ async function generateImage(req: GenerationRequest): Promise<GenerationResult> 
       },
       body: formData,
     });
-    if (!res.ok) throw new Error(`Stability error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Stability error ${res.status}`);
     const blob = await res.blob();
     const buffer = Buffer.from(await blob.arrayBuffer());
     const dataUri = `data:image/png;base64,${buffer.toString("base64")}`;
@@ -217,7 +217,7 @@ async function generateImage(req: GenerationRequest): Promise<GenerationResult> 
         prompt_upsampling: true,
       }),
     });
-    if (!res.ok) throw new Error(`Flux error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Flux error ${res.status}`);
     const data = await res.json() as { id?: string; result?: { sample?: string }; image_url?: string };
     // BFL returns a task id; fetch the result
     const taskId = data.id;
@@ -264,7 +264,7 @@ async function generateImage(req: GenerationRequest): Promise<GenerationResult> 
         negative_prompt: req.negativePrompt,
       }),
     });
-    if (!res.ok) throw new Error(`Ideogram error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Ideogram error ${res.status}`);
     const data = await res.json() as { data?: Array<{ url?: string }> };
     return {
       modality: "text-to-image",
@@ -295,7 +295,7 @@ async function generateImage(req: GenerationRequest): Promise<GenerationResult> 
         },
       }),
     });
-    if (!res.ok) throw new Error(`Replicate error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Replicate error ${res.status}`);
     const data = await res.json() as { output?: string | string[]; id?: string };
     const output = Array.isArray(data.output) ? data.output[0] : data.output;
     return {
@@ -324,7 +324,7 @@ async function generateImage(req: GenerationRequest): Promise<GenerationResult> 
         num_images: req.n ?? 1,
       }),
     });
-    if (!res.ok) throw new Error(`Leonardo error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Leonardo error ${res.status}`);
     const data = await res.json() as { generations_by_pk?: { generated_images?: Array<{ url?: string }> } };
     const assetUrl = data.generations_by_pk?.generated_images?.[0]?.url ?? "";
     return {
@@ -351,7 +351,7 @@ async function generateImage(req: GenerationRequest): Promise<GenerationResult> 
         style: "realistic_image",
       }),
     });
-    if (!res.ok) throw new Error(`Recraft error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Recraft error ${res.status}`);
     const data = await res.json() as { data?: Array<{ url?: string }> };
     return {
       modality: "text-to-image",
@@ -384,7 +384,7 @@ async function generateSpeech(req: GenerationRequest): Promise<GenerationResult>
         response_format: "mp3",
       }),
     });
-    if (!res.ok) throw new Error(`TTS error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`TTS error ${res.status}`);
     const blob = await res.blob();
     const buffer = Buffer.from(await blob.arrayBuffer());
     const dataUri = `data:audio/mp3;base64,${buffer.toString("base64")}`;
@@ -413,7 +413,7 @@ async function generateSpeech(req: GenerationRequest): Promise<GenerationResult>
         voice_settings: { stability: 0.5, similarity_boost: 0.75 },
       }),
     });
-    if (!res.ok) throw new Error(`ElevenLabs error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`ElevenLabs error ${res.status}`);
     const blob = await res.blob();
     const buffer = Buffer.from(await blob.arrayBuffer());
     const dataUri = `data:audio/mp3;base64,${buffer.toString("base64")}`;
@@ -443,7 +443,7 @@ async function generateSpeech(req: GenerationRequest): Promise<GenerationResult>
         output_format: "mp3",
       }),
     });
-    if (!res.ok) throw new Error(`PlayHT error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`PlayHT error ${res.status}`);
     const pBlob = await res.blob();
     const pBuffer = Buffer.from(await pBlob.arrayBuffer());
     const pDataUri = `data:audio/mp3;base64,${pBuffer.toString("base64")}`;
@@ -472,7 +472,7 @@ async function generateSpeech(req: GenerationRequest): Promise<GenerationResult>
         output_format: { container: "mp3", bit_rate: 128000 },
       }),
     });
-    if (!res.ok) throw new Error(`Cartesia error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Cartesia error ${res.status}`);
     const cBlob = await res.blob();
     const cBuffer = Buffer.from(await cBlob.arrayBuffer());
     const cDataUri = `data:audio/mp3;base64,${cBuffer.toString("base64")}`;
@@ -502,7 +502,7 @@ async function transcribeAudio(req: GenerationRequest): Promise<GenerationResult
       headers: { Authorization: `Bearer ${config.OPENAI_API_KEY}` },
       body: formData,
     });
-    if (!res.ok) throw new Error(`Whisper error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Whisper error ${res.status}`);
     const data = await res.json() as { text: string };
     return {
       modality: "speech-to-text",
@@ -526,7 +526,7 @@ async function transcribeAudio(req: GenerationRequest): Promise<GenerationResult
         speech_model: "best",
       }),
     });
-    if (!res.ok) throw new Error(`AssemblyAI error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`AssemblyAI error ${res.status}`);
     const data = await res.json() as { id: string };
     // Poll for completion
     const transcriptId = data.id;
@@ -580,7 +580,7 @@ async function generateVideo(req: GenerationRequest): Promise<GenerationResult> 
       },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`Runway error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Runway error ${res.status}`);
     const data = await res.json() as { task_id: string; output?: string[] };
     // Runway returns a task ID — poll for completion in production
     return {
@@ -607,7 +607,7 @@ async function generateVideo(req: GenerationRequest): Promise<GenerationResult> 
       },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`Luma error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Luma error ${res.status}`);
     const data = await res.json() as { id: string; assets?: { video?: string } };
     return {
       modality,
@@ -633,7 +633,7 @@ async function generateVideo(req: GenerationRequest): Promise<GenerationResult> 
       },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`Pika error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Pika error ${res.status}`);
     const data = await res.json() as { videos?: Array<{ url: string }> };
     return {
       modality,
@@ -662,7 +662,7 @@ async function generateVideo(req: GenerationRequest): Promise<GenerationResult> 
       },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`Kling error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Kling error ${res.status}`);
     const kData = await res.json() as { data?: { video?: { url?: string }; task_id?: string } };
     const assetUrl = kData.data?.video?.url ?? "";
     return {
@@ -688,7 +688,7 @@ async function generateVideo(req: GenerationRequest): Promise<GenerationResult> 
         prompt: req.prompt,
       }),
     });
-    if (!res.ok) throw new Error(`Hailuo error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Hailuo error ${res.status}`);
     const hData = await res.json() as { file_id?: string; video?: { url?: string } };
     const assetUrl = hData.video?.url ?? "";
     return {
@@ -720,7 +720,7 @@ async function generateVideo(req: GenerationRequest): Promise<GenerationResult> 
       },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`Sora error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Sora error ${res.status}`);
     const data = await res.json() as { id?: string; url?: string; output?: { url?: string }[] };
     const assetUrl = data.url ?? data.output?.[0]?.url ?? "";
     return {
@@ -752,7 +752,7 @@ async function generateVideo(req: GenerationRequest): Promise<GenerationResult> 
       },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`Veo error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Veo error ${res.status}`);
     const data = await res.json() as { name?: string; operations?: { name?: string }[] };
     // Veo returns a long-running operation name — the operation URL is returned for polling
     const operationName = data.name ?? data.operations?.[0]?.name ?? "";
@@ -794,7 +794,7 @@ async function generateMusic(req: GenerationRequest): Promise<GenerationResult> 
       instrumental: false,
     }),
   });
-  if (!res.ok) throw new Error(`Suno error ${res.status}: ${await res.text()}`);
+  if (!res.ok) throw new Error(`Suno error ${res.status}`);
   const data = await res.json() as { id?: string; audio_url?: string; output?: Array<{ audio_url?: string }> };
 
   // Suno returns a task id — attempt to fetch result directly first
@@ -866,7 +866,7 @@ async function generate3D(req: GenerationRequest): Promise<GenerationResult> {
       },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`Meshy error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Meshy error ${res.status}`);
     const data = await res.json() as { result?: string; model_urls?: { glb?: string; obj?: string } };
     return {
       modality: "text-to-3d",
@@ -893,7 +893,7 @@ async function generate3D(req: GenerationRequest): Promise<GenerationResult> {
       },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`Tripo error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Tripo error ${res.status}`);
     const data = await res.json() as { data?: { task_id?: string; result?: { model_url?: string } } };
     return {
       modality: "text-to-3d",
@@ -924,7 +924,7 @@ async function generateEmbedding(req: GenerationRequest): Promise<GenerationResu
         options: { wait_for_model: true },
       }),
     });
-    if (!res.ok) throw new Error(`BAAI embedding error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`BAAI embedding error ${res.status}`);
     const data = await res.json() as number[] | number[][];
     const embedding = Array.isArray(data[0]) ? (data[0] as number[]) : (data as number[]);
     return {
@@ -949,7 +949,7 @@ async function generateEmbedding(req: GenerationRequest): Promise<GenerationResu
         input: req.prompt,
       }),
     });
-    if (!res.ok) throw new Error(`OpenAI embedding error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`OpenAI embedding error ${res.status}`);
     const data = await res.json() as { data?: Array<{ embedding?: number[] }> };
     const embedding = data.data?.[0]?.embedding ?? [];
     return {
@@ -975,7 +975,7 @@ async function generateEmbedding(req: GenerationRequest): Promise<GenerationResu
         input_type: "search_document",
       }),
     });
-    if (!res.ok) throw new Error(`Cohere embedding error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Cohere embedding error ${res.status}`);
     const data = await res.json() as { embeddings?: Array<number[]> };
     const embedding = data.embeddings?.[0] ?? [];
     return {
@@ -1000,7 +1000,7 @@ async function generateEmbedding(req: GenerationRequest): Promise<GenerationResu
         input: [req.prompt],
       }),
     });
-    if (!res.ok) throw new Error(`Voyage embedding error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Voyage embedding error ${res.status}`);
     const data = await res.json() as { data?: Array<{ embedding?: number[] }> };
     const embedding = data.data?.[0]?.embedding ?? [];
     return {
@@ -1025,7 +1025,7 @@ async function generateEmbedding(req: GenerationRequest): Promise<GenerationResu
         options: { wait_for_model: true },
       }),
     });
-    if (!res.ok) throw new Error(`BAAI embedding error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`BAAI embedding error ${res.status}`);
     const data = await res.json() as number[] | number[][];
     const embedding = Array.isArray(data[0]) ? (data[0] as number[]) : (data as number[]);
     return {
@@ -1059,7 +1059,7 @@ async function generateAnimation(req: GenerationRequest): Promise<GenerationResu
         motion_scale: 1.0,
       }),
     });
-    if (!res.ok) throw new Error(`FAL animation error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`FAL animation error ${res.status}`);
     const data = await res.json() as { video?: { url?: string } };
     return {
       modality: "text-to-animation",
@@ -1083,7 +1083,7 @@ async function generateAnimation(req: GenerationRequest): Promise<GenerationResu
         input: { prompt: req.prompt, num_frames: 16 },
       }),
     });
-    if (!res.ok) throw new Error(`Replicate animation error ${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new Error(`Replicate animation error ${res.status}`);
     const data = await res.json() as { urls?: { get?: string }; output?: string };
     return {
       modality: "text-to-animation",

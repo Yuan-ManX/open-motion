@@ -60,8 +60,8 @@ export class OllamaProvider implements LlmProvider {
     });
 
     if (!res.ok) {
-      const errText = await res.text().catch(() => res.statusText);
-      throw new Error(`Ollama API error ${res.status}: ${errText}`);
+      await res.body?.cancel();
+      throw new Error(`Ollama API error ${res.status}`);
     }
 
     if (stream && res.body) {

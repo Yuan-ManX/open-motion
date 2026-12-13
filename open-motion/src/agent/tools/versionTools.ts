@@ -44,7 +44,7 @@ export const versionExecutors: Partial<Record<ToolName, Executor>> = {
 
   restore_version: (args, ctx) => {
     const versionId = String(args.versionId);
-    const spec = restoreVersion(versionId);
+    const spec = restoreVersion(versionId, ctx.projectId);
     if (!spec) {
       return { ok: false, summary: `version ${versionId} not found`, specChanged: false };
     }
@@ -58,7 +58,7 @@ export const versionExecutors: Partial<Record<ToolName, Executor>> = {
 
   delete_version: (args, ctx) => {
     const versionId = String(args.versionId);
-    const ok = deleteVersion(versionId);
+    const ok = deleteVersion(versionId, ctx.projectId);
     if (!ok) {
       return { ok: false, summary: `version ${versionId} not found`, specChanged: false };
     }

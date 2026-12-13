@@ -9,6 +9,7 @@ import { rebuildFtsIndexes } from "../server/services/searchService.js";
 const COLUMN_MIGRATIONS: { table: string; column: string; ddl: string }[] = [
   { table: "motion_components", column: "trigger", ddl: "TEXT NOT NULL DEFAULT 'onLoad'" },
   { table: "motion_components", column: "parent_id", ddl: "TEXT" },
+  { table: "messages", column: "plan_receipt_json", ddl: "TEXT" },
 ];
 
 /** Add a column if it isn't present yet (SQLite lacks ADD COLUMN IF NOT EXISTS). */

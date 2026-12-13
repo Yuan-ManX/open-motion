@@ -81,11 +81,12 @@ export function patchComponent(
   const db = getDb();
   db.prepare(
     `UPDATE motion_components SET
-      name=?, selector=?, duration_ms=?, delay_ms=?, iteration_count=?, direction=?, fill_mode=?, play_state=?, trigger=?, easing_json=?, keyframes_json=?, style_json=?, order_index=?, scene_id=?, parent_id=?, updated_at=?
+      name=?, selector=?, template_id=?, duration_ms=?, delay_ms=?, iteration_count=?, direction=?, fill_mode=?, play_state=?, trigger=?, easing_json=?, keyframes_json=?, style_json=?, order_index=?, scene_id=?, parent_id=?, updated_at=?
      WHERE id=? AND project_id=?`,
   ).run(
     next.name,
     next.selector,
+    next.templateId,
     next.durationMs,
     next.delayMs,
     next.iterationCount === "infinite" ? "infinite" : String(next.iterationCount),

@@ -57,9 +57,10 @@ export class GeminiProvider implements LlmProvider {
     }
 
     const method = stream ? "streamGenerateContent" : "generateContent";
-    const url = `${this.baseUrl}/models/${this.model}:${method}?key=${this.apiKey ?? ""}${stream ? "&alt=sse" : ""}`;
+    const url = `${this.baseUrl}/models/${this.model}:${method}${stream ? "?alt=sse" : ""}`;
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
+      "x-goog-api-key": this.apiKey ?? "",
     };
 
     const res = await fetch(url, {
@@ -70,8 +71,8 @@ export class GeminiProvider implements LlmProvider {
     });
 
     if (!res.ok) {
-      const errText = await res.text().catch(() => res.statusText);
-      throw new Error(`Gemini API error ${res.status}: ${errText}`);
+      await res.body?.cancel();
+      throw new Error(`Gemini API error ${res.status}`);
     }
 
     if (stream && res.body) {

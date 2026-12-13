@@ -1,5 +1,5 @@
 import type { ToolName } from "@openmotion/shared";
-import { getProject, updateProject } from "../../db/repositories/projects.js";
+import { getProject, getProjectSpec, updateProject } from "../../db/repositories/projects.js";
 import type { ToolContext, ToolResult } from "./registry.js";
 
 type EditorCommand = { command: string; args: Record<string, unknown> };
@@ -35,6 +35,12 @@ function emitMany(commands: EditorCommand[], summary: string): ToolResult {
  * editor UI. Tools that also persist state (e.g. editor_set_artboard) update
  * the spec and emit a command so the canvas reflects the change immediately.
  */
+function previewDuration(projectId: string) {
+  const layers = getProjectSpec(projectId)?.components ?? [];
+  return Math.max(0, ...layers.map(layer =>
+    layer.delayMs + layer.durationMs * (layer.iterationCount === "infinite" ? 1 : layer.iterationCount)));
+}
+
 export const editorExecutors: Partial<Record<ToolName, Executor>> = {
   editor_zoom_canvas: (args) => {
     const zoom = Number(args.zoom);
@@ -61,9 +67,14 @@ export const editorExecutors: Partial<Record<ToolName, Executor>> = {
     );
   },
 
-  editor_set_playhead: (args) => {
+  editor_set_playhead: (args, ctx) => {
     const timeMs = Number(args.timeMs);
-    return emit("setPlayheadMs", { timeMs }, `Playhead moved to ${timeMs}ms`);
+    const duration = previewDuration(ctx.projectId);
+    if (timeMs > duration) return { ok: false, specChanged: false, summary: `Timeline ends at ${duration}ms` };
+    return emitMany([
+      { command: "setPlaying", args: { playing: false } },
+      { command: "setPlayheadMs", args: { timeMs } },
+    ], `Playhead moved to ${timeMs}ms`);
   },
 
   editor_set_playback_speed: (args) => {
@@ -336,10 +347,17 @@ export const editorExecutors: Partial<Record<ToolName, Executor>> = {
     return emit("setTrackOrder", { trackIds }, `Track order set to ${trackIds.length} tracks`);
   },
 
-  editor_set_loop_region: (args) => {
+  editor_set_loop_region: (args, ctx) => {
     const startMs = Number(args.startMs);
     const endMs = Number(args.endMs);
-    return emit("setPlaybackRange", { range: { startMs, endMs } }, `Loop region set to ${startMs}ms–${endMs}ms`);
+    const duration = previewDuration(ctx.projectId);
+    if (endMs <= startMs || endMs > duration) {
+      return { ok: false, specChanged: false, summary: `Choose an increasing range within 0–${duration}ms` };
+    }
+    return emitMany([
+      { command: "setPlaybackRange", args: { range: { startMs, endMs } } },
+      { command: "setPlayheadMs", args: { timeMs: startMs } },
+    ], `Loop region set to ${startMs}ms–${endMs}ms`);
   },
 
   editor_clear_loop_region: () => {

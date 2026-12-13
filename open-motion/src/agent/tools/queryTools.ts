@@ -527,6 +527,18 @@ export const queryExecutors: Partial<Record<ToolName, Executor>> = {
     if (components.length === 0) {
       return { ok: false, summary: `template ${templateId} not found`, specChanged: false };
     }
+    if (typeof args.componentId === "string") {
+      if (components.length !== 1) {
+        return { ok: false, summary: "A single-layer template is required for a layer-scoped edit.", specChanged: false };
+      }
+      const { durationMs, delayMs, easing, keyframes, iterationCount, direction, fillMode, trigger } = components[0];
+      const updated = patchComponent(ctx.projectId, args.componentId, {
+        durationMs, delayMs, easing, keyframes, iterationCount, direction, fillMode, trigger,
+      });
+      return updated
+        ? { ok: true, summary: `applied template motion to "${updated.name}"`, specChanged: true }
+        : { ok: false, summary: "Target layer was not found in this project.", specChanged: false };
+    }
     for (const c of listComponents(ctx.projectId)) {
       deleteComponent(ctx.projectId, c.id);
     }

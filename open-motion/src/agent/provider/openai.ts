@@ -178,7 +178,7 @@ export class OpenAIProvider implements LlmProvider {
     }
 
     if (!res.ok) {
-      const errText = await res.text().catch(() => res.statusText);
+      await res.body?.cancel();
       const retryAfter = res.headers.get("retry-after");
       const retryAfterSec = retryAfter ? Number(retryAfter) : undefined;
 
@@ -192,9 +192,9 @@ export class OpenAIProvider implements LlmProvider {
           ? `Rate limited — retry after ${retryAfterSec}s.`
           : "Rate limited — too many requests. Please slow down.";
       } else if (res.status >= 500) {
-        message = `${this.name} server error (${res.status}): ${errText}`;
+        message = `${this.name} server error (${res.status})`;
       } else {
-        message = `${this.name} API error ${res.status}: ${errText}`;
+        message = `${this.name} API error ${res.status}`;
       }
       throw new OpenAIProviderError(message, res.status, retryAfterSec);
     }
@@ -240,8 +240,8 @@ export class OpenAIProvider implements LlmProvider {
     }
 
     if (!res.ok || !res.body) {
-      const errText = await res.text().catch(() => res.statusText);
-      throw new OpenAIProviderError(`${this.name} API error ${res.status}: ${errText}`, res.status);
+      await res.body?.cancel();
+      throw new OpenAIProviderError(`${this.name} API error ${res.status}`, res.status);
     }
 
     const reader = res.body.getReader();

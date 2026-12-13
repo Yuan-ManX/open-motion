@@ -1,7 +1,17 @@
+import { loadEnvFile } from "node:process";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
+// The source and compiled entry points sit at different depths.
+const rootEnv = new URL(import.meta.url.includes("/dist/src/") ? "../../../.env" : "../../.env", import.meta.url);
+try {
+  loadEnvFile(fileURLToPath(rootEnv));
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+}
+
 const EnvSchema = z.object({
-  PORT: z.coerce.number().default(7000),
+  PORT: z.coerce.number().int().positive().default(7000),
   // OpenAI-compatible
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_BASE_URL: z.string().url().optional(),
@@ -74,10 +84,11 @@ const EnvSchema = z.object({
   PUBLIC_BASE_URL: z.string().url().optional(),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   OPENMOTION_API_KEY: z.string().optional(),
+  ENABLE_EXTERNAL_MCP: z.enum(["true", "false"]).optional(),
   CORS_ORIGIN: z.string().optional(),
-  RATE_LIMIT_WINDOW_MS: z.coerce.number().default(60000),
-  RATE_LIMIT_MAX: z.coerce.number().default(300),
-  CHAT_RATE_LIMIT_MAX: z.coerce.number().default(10),
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
+  CHAT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   DB_PATH: z.string().optional(),
 });
 
@@ -86,74 +97,8 @@ export type Env = z.infer<typeof EnvSchema>;
 function loadEnv(): Env {
   const parsed = EnvSchema.safeParse(process.env);
   if (!parsed.success) {
-    // Don't crash on unknown env keys; only validate the ones we read.
-    const env: Env = {
-      PORT: Number(process.env.PORT) || 7000,
-      OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-      OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
-      MODEL: process.env.MODEL,
-      ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
-      ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
-      ANTHROPIC_MODEL: process.env.ANTHROPIC_MODEL,
-      GEMINI_API_KEY: process.env.GEMINI_API_KEY,
-      GEMINI_BASE_URL: process.env.GEMINI_BASE_URL,
-      GEMINI_MODEL: process.env.GEMINI_MODEL,
-      OLLAMA_BASE_URL: process.env.OLLAMA_BASE_URL,
-      OLLAMA_MODEL: process.env.OLLAMA_MODEL,
-      LLM_API_KEY: process.env.LLM_API_KEY,
-      LLM_BASE_URL: process.env.LLM_BASE_URL,
-      LLM_MODEL: process.env.LLM_MODEL,
-      LLM_PROVIDER: (process.env.LLM_PROVIDER as Env["LLM_PROVIDER"]) || "auto",
-      ENABLE_MULTIMODAL: process.env.ENABLE_MULTIMODAL !== "false",
-      STABILITY_API_KEY: process.env.STABILITY_API_KEY,
-      ELEVENLABS_API_KEY: process.env.ELEVENLABS_API_KEY,
-      RUNWAY_API_KEY: process.env.RUNWAY_API_KEY,
-      LUMA_API_KEY: process.env.LUMA_API_KEY,
-      PIKA_API_KEY: process.env.PIKA_API_KEY,
-      MESHY_API_KEY: process.env.MESHY_API_KEY,
-      TRIPO_API_KEY: process.env.TRIPO_API_KEY,
-      XAI_API_KEY: process.env.XAI_API_KEY,
-      MISTRAL_API_KEY: process.env.MISTRAL_API_KEY,
-      COHERE_API_KEY: process.env.COHERE_API_KEY,
-      GROQ_API_KEY: process.env.GROQ_API_KEY,
-      TOGETHER_API_KEY: process.env.TOGETHER_API_KEY,
-      FIREWORKS_API_KEY: process.env.FIREWORKS_API_KEY,
-      PERPLEXITY_API_KEY: process.env.PERPLEXITY_API_KEY,
-      OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
-      ZHIPU_API_KEY: process.env.ZHIPU_API_KEY,
-      QWEN_API_KEY: process.env.QWEN_API_KEY,
-      YI_API_KEY: process.env.YI_API_KEY,
-      DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
-      FLUX_API_KEY: process.env.FLUX_API_KEY,
-      IDEOGRAM_API_KEY: process.env.IDEOGRAM_API_KEY,
-      SUNO_API_KEY: process.env.SUNO_API_KEY,
-      ASSEMBLYAI_API_KEY: process.env.ASSEMBLYAI_API_KEY,
-      REPLICATE_API_KEY: process.env.REPLICATE_API_KEY,
-      LEONARDO_API_KEY: process.env.LEONARDO_API_KEY,
-      RECRAFT_API_KEY: process.env.RECRAFT_API_KEY,
-      KLING_API_KEY: process.env.KLING_API_KEY,
-      HAILUO_API_KEY: process.env.HAILUO_API_KEY,
-      PLAYHT_API_KEY: process.env.PLAYHT_API_KEY,
-      VOYAGE_API_KEY: process.env.VOYAGE_API_KEY,
-      CARTESIA_API_KEY: process.env.CARTESIA_API_KEY,
-      FAL_API_KEY: process.env.FAL_API_KEY,
-      DEEPINFRA_API_KEY: process.env.DEEPINFRA_API_KEY,
-      MINIMAX_API_KEY: process.env.MINIMAX_API_KEY,
-      MODELSCOPE_API_KEY: process.env.MODELSCOPE_API_KEY,
-      BAAI_API_KEY: process.env.BAAI_API_KEY,
-      AI21_API_KEY: process.env.AI21_API_KEY,
-      CLOUDFLARE_API_KEY: process.env.CLOUDFLARE_API_KEY,
-      CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
-      PUBLIC_BASE_URL: process.env.PUBLIC_BASE_URL,
-      LOG_LEVEL: (process.env.LOG_LEVEL as Env["LOG_LEVEL"]) || "info",
-      OPENMOTION_API_KEY: process.env.OPENMOTION_API_KEY,
-      CORS_ORIGIN: process.env.CORS_ORIGIN,
-      RATE_LIMIT_WINDOW_MS: Number(process.env.RATE_LIMIT_WINDOW_MS) || 60000,
-      RATE_LIMIT_MAX: Number(process.env.RATE_LIMIT_MAX) || 300,
-      CHAT_RATE_LIMIT_MAX: Number(process.env.CHAT_RATE_LIMIT_MAX) || 10,
-      DB_PATH: process.env.DB_PATH,
-    };
-    return env;
+    const fields = parsed.error.issues.map(issue => issue.path.join("."));
+    throw new Error("Invalid configuration fields: " + fields.join(", "));
   }
   return parsed.data;
 }
