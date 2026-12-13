@@ -18,7 +18,7 @@ const UpdateProjectSchema = z.object({
   name: z.string().optional(),
   totalDurationMs: z.number().optional(),
   scenes: z.array(SceneSchema).optional(),
-  tokens: z.record(z.union([z.string(), z.number()])).optional(),
+  tokens: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
 });
 
 export const projectsRouter = Router();

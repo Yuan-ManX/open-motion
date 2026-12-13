@@ -21,7 +21,7 @@ providersRouter.get("/providers", (_req, res) => {
       type: c.type,
       providerName: c.providerName ?? c.type,
       model: c.model,
-      baseUrl: c.baseUrl,
+      baseUrl: "",
       hasKey: Boolean(c.apiKey),
     })),
   });
@@ -86,7 +86,7 @@ providersRouter.get("/providers/discover", async (_req, res) => {
     });
   } catch (err) {
     logger.warn("Model discovery failed", { err: String(err) });
-    res.status(500).json({ error: "Discovery failed", message: String(err) });
+    res.status(500).json({ error: "Discovery failed" });
   }
 });
 
@@ -107,7 +107,7 @@ providersRouter.post("/providers/discover/refresh", async (_req, res) => {
     });
   } catch (err) {
     logger.warn("Model discovery refresh failed", { err: String(err) });
-    res.status(500).json({ error: "Refresh failed", message: String(err) });
+    res.status(500).json({ error: "Refresh failed" });
   }
 });
 
@@ -282,7 +282,7 @@ providersRouter.post(
       });
     } catch (err) {
       const latencyMs = Date.now() - start;
-      const message = err instanceof Error ? err.message : String(err);
+      const message = "Provider request failed. Check the configured model, endpoint and credentials.";
       logger.warn(`Provider test failed for "${providerName}"`, { err: message });
       res.json({
         ok: false,

@@ -1,4 +1,5 @@
-import type { ChatEvent } from "@openmotion/shared";
+import { composeStructuredPlan, planRevision, resolveSelectedLayer } from "../../agent/planExecutor.js";
+import type { ChatEvent, ChatPlanPreview, PlanReceipt } from "@openmotion/shared";
 import { HttpError } from "../middleware/error.js";
 import { ensureProjectExists } from "./projectService.js";
 import { getProjectSpec } from "../../db/repositories/projects.js";
@@ -32,6 +33,7 @@ export interface ChatResult {
   tokensOut: number;
   spec: ReturnType<typeof getProjectSpec>;
   summary?: CollectedSummary;
+  planReceipt?: PlanReceipt;
 }
 
 /** Resolve the provider, honouring a user-selected model when provided. */
@@ -43,18 +45,32 @@ async function resolveProvider(model?: string) {
   return getProvider();
 }
 
+export function previewChatPlan(projectId: string, message: string, selectedComponentId?: string): ChatPlanPreview {
+  ensureProjectExists(projectId);
+  const spec = getProjectSpec(projectId);
+  if (!spec) throw new HttpError(404, "Project not found");
+  const selection = resolveSelectedLayer(message, spec, selectedComponentId);
+  if (selection.requested && !selection.id) throw new HttpError(400, "Select a layer in this project and retry.");
+  const plan = composeStructuredPlan(message, spec, selection.id);
+  if (!plan.totalToolCalls) throw new HttpError(422, "This request needs an Agent conversation before it can become an executable plan.");
+  return {
+    revision: planRevision(message, spec, plan),
+    summary: plan.summary,
+    steps: plan.actions.map(({ description, toolCalls }) => ({ description, tools: toolCalls.map(({ tool }) => tool) })),
+  };
+}
+
 export async function chat(
   projectId: string,
   message: string,
   onEvent?: (event: ChatEvent) => void,
   model?: string,
   signal?: AbortSignal,
+  selectedComponentId?: string,
+  reviewedPlan?: string,
 ): Promise<ChatResult> {
-  ensureProjectExists(projectId);
-  const provider = await resolveProvider(model);
-
   const collected = {
-    provider: provider.name,
+    provider: "",
     text: "",
     toolCalls: [] as { tool: string; args: unknown; callId: string }[],
     toolResults: [] as { callId: string; tool: string; summary: string }[],
@@ -63,73 +79,41 @@ export async function chat(
   };
   let finalMessage = "";
   let errored: string | null = null;
+  let planReceipt: PlanReceipt | undefined;
   let sessionSummary: CollectedSummary | undefined;
 
-  await orchestrate({
-    projectId,
-    userMessage: message,
-    provider,
-    model,
-    signal,
-    onEvent: (event) => {
-      if (onEvent) onEvent(event);
-      switch (event.type) {
-        case "token":
-          collected.text += event.delta;
-          break;
-        case "tool_call":
-          collected.toolCalls.push({ tool: event.tool, args: event.args, callId: event.callId });
-          break;
-        case "tool_result":
-          collected.toolResults.push({ callId: event.callId, tool: event.tool, summary: event.summary });
-          break;
-        case "session_summary":
-          sessionSummary = event.summary;
-          break;
-        case "done":
-          finalMessage = event.message;
-          collected.tokensIn = event.tokensIn;
-          collected.tokensOut = event.tokensOut;
-          break;
-        case "error":
-          errored = event.message;
-          break;
-        default:
-          break;
-      }
-    },
-  });
+  await chatStream(projectId, message, (providerName) => {
+    collected.provider = providerName;
+  }, (event) => {
+    if (onEvent) onEvent(event);
+    switch (event.type) {
+      case "token":
+        collected.text += event.delta;
+        break;
+      case "tool_call":
+        collected.toolCalls.push({ tool: event.tool, args: event.args, callId: event.callId });
+        break;
+      case "tool_result":
+        collected.toolResults.push({ callId: event.callId, tool: event.tool, summary: event.summary });
+        break;
+      case "session_summary":
+        sessionSummary = event.summary;
+        break;
+      case "done":
+        finalMessage = event.message;
+        planReceipt = event.planReceipt;
+        collected.tokensIn = event.tokensIn;
+        collected.tokensOut = event.tokensOut;
+        break;
+      case "error":
+        errored = event.message;
+        break;
+      default:
+        break;
+    }
+  }, model, signal, selectedComponentId, reviewedPlan);
 
   if (errored) throw new HttpError(500, errored);
-
-  // Run the quality pipeline when the spec was mutated and emit a
-  // quality_report event so the frontend can surface the grade immediately.
-  const finalSpec = getProjectSpec(projectId);
-  const specChanged = collected.toolResults.some((r) =>
-    r.summary.includes("created") || r.summary.includes("applied") || r.summary.includes("set") || r.summary.includes("updated"),
-  );
-  if (finalSpec && finalSpec.components.length > 0 && specChanged) {
-    try {
-      const report = runQualityPipeline(finalSpec.components);
-      const qualityEvent: ChatEvent = {
-        type: "quality_report",
-        overall: report.overall,
-        grade: report.grade,
-        pass: report.pass,
-        autofixCount: report.autofixCount,
-        dimensions: report.dimensions.map((d) => ({
-          key: d.key,
-          score: d.score,
-          passed: d.passed,
-          findingCount: d.findings.length,
-        })),
-        suggestedNext: report.suggestedNext,
-      };
-      if (onEvent) onEvent(qualityEvent);
-    } catch {
-      // Quality pipeline failure should never break the chat flow.
-    }
-  }
 
   return {
     provider: collected.provider,
@@ -138,10 +122,13 @@ export async function chat(
     toolResults: collected.toolResults,
     tokensIn: collected.tokensIn,
     tokensOut: collected.tokensOut,
-    spec: finalSpec,
+    spec: getProjectSpec(projectId),
+    ...(planReceipt ? { planReceipt } : {}),
     ...(sessionSummary ? { summary: sessionSummary } : {}),
   };
 }
+
+const activeChatProjects = new Set<string>();
 
 export async function chatStream(
   projectId: string,
@@ -150,44 +137,59 @@ export async function chatStream(
   onEvent: (event: ChatEvent) => void,
   model?: string,
   signal?: AbortSignal,
+  selectedComponentId?: string,
+  reviewedPlan?: string,
 ): Promise<void> {
   ensureProjectExists(projectId);
-  const provider = await resolveProvider(model);
-  onMeta(provider.name);
+  if (activeChatProjects.has(projectId)) throw new HttpError(409, "An Agent turn is already running for this project.");
+  activeChatProjects.add(projectId);
+  try {
+    const provider = await resolveProvider(model);
+    onMeta(provider.name);
 
-  let hadSpecChange = false;
-  const wrappedEvent: (event: ChatEvent) => void = (event) => {
-    if (event.type === "tool_result" && event.specChanged) hadSpecChange = true;
-    onEvent(event);
-  };
+    let hadSpecChange = false;
+    let terminalEvent: Extract<ChatEvent, { type: "done" | "error" }> | undefined;
+    const wrappedEvent: (event: ChatEvent) => void = (event) => {
+      if (event.type === "done" || event.type === "error") {
+        terminalEvent = event;
+        return;
+      }
+      if (event.type === "tool_result" && event.specChanged) hadSpecChange = true;
+      onEvent(event);
+    };
 
-  await orchestrate({ projectId, userMessage: message, provider, model, signal, onEvent: wrappedEvent });
+    await orchestrate({ projectId, userMessage: message, provider, model, signal, selectedComponentId, reviewedPlan, onEvent: wrappedEvent });
 
-  // After orchestration completes, if the spec was mutated, run the quality
-  // pipeline and emit a report so the frontend can render the grade.
-  if (hadSpecChange && !signal?.aborted) {
-    const spec = getProjectSpec(projectId);
-    if (spec && spec.components.length > 0) {
-      try {
-        const report = runQualityPipeline(spec.components);
-        onEvent({
-          type: "quality_report",
-          overall: report.overall,
-          grade: report.grade,
-          pass: report.pass,
-          autofixCount: report.autofixCount,
-          dimensions: report.dimensions.map((d) => ({
-            key: d.key,
-            score: d.score,
-            passed: d.passed,
-            findingCount: d.findings.length,
-          })),
-          suggestedNext: report.suggestedNext,
-        });
-      } catch {
-        // Quality pipeline failure should never break the chat stream.
+    // After orchestration completes, if the spec was mutated, run the quality
+    // pipeline and emit a report so the frontend can render the grade.
+    if (signal?.aborted) return;
+    if (hadSpecChange && terminalEvent?.type === "done") {
+      const spec = getProjectSpec(projectId);
+      if (spec && spec.components.length > 0) {
+        try {
+          const report = runQualityPipeline(spec.components);
+          onEvent({
+            type: "quality_report",
+            overall: report.overall,
+            grade: report.grade,
+            pass: report.pass,
+            autofixCount: report.autofixCount,
+            dimensions: report.dimensions.map((d) => ({
+              key: d.key,
+              score: d.score,
+              passed: d.passed,
+              findingCount: d.findings.length,
+            })),
+            suggestedNext: report.suggestedNext,
+          });
+        } catch {
+          // Quality pipeline failure should never break the chat stream.
+        }
       }
     }
+    onEvent(terminalEvent ?? { type: "error", message: "Agent ended without a result", recoverable: true });
+  } finally {
+    activeChatProjects.delete(projectId);
   }
 }
 

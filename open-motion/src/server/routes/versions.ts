@@ -1,7 +1,8 @@
 import { Router } from "express";
+import { MotionSpecSchema } from "@openmotion/shared";
 import { z } from "zod";
 import { runAsync } from "../../utils/async.js";
-import { saveVersion, listVersions, getVersion, deleteVersion, restoreVersion } from "../../db/repositories/versions.js";
+import { saveVersion, listVersions, getVersion, deleteVersion, restoreVersion, restoreSnapshot } from "../../db/repositories/versions.js";
 import { getProjectSpec } from "../../db/repositories/projects.js";
 
 export const versionsRouter = Router();
@@ -42,7 +43,7 @@ versionsRouter.get(
 versionsRouter.get(
   "/projects/:id/versions/:versionId",
   runAsync(async (req, res) => {
-    const spec = getVersion(req.params.versionId);
+    const spec = getVersion(req.params.versionId, req.params.id);
     if (!spec) {
       res.status(404).json({ error: "version not found" });
       return;
@@ -54,7 +55,7 @@ versionsRouter.get(
 versionsRouter.post(
   "/projects/:id/versions/:versionId/restore",
   runAsync(async (req, res) => {
-    const restored = restoreVersion(req.params.versionId);
+    const restored = restoreVersion(req.params.versionId, req.params.id);
     if (!restored) {
       res.status(404).json({ error: "version not found" });
       return;
@@ -66,11 +67,30 @@ versionsRouter.post(
 versionsRouter.delete(
   "/projects/:id/versions/:versionId",
   runAsync(async (req, res) => {
-    const ok = deleteVersion(req.params.versionId);
+    const ok = deleteVersion(req.params.versionId, req.params.id);
     if (!ok) {
       res.status(404).json({ error: "version not found" });
       return;
     }
     res.status(204).end();
+  }),
+);
+
+const HistoryInput = z.object({ expected: MotionSpecSchema, target: MotionSpecSchema });
+
+versionsRouter.put(
+  "/projects/:id/history",
+  runAsync(async (req, res) => {
+    const input = HistoryInput.safeParse(req.body);
+    if (!input.success) {
+      res.status(400).json({ error: "Invalid history snapshot" });
+      return;
+    }
+    const result = restoreSnapshot(req.params.id, input.data.target, input.data.expected);
+    if (!result) {
+      res.status(409).json({ error: "Project changed. Reload before editing history." });
+      return;
+    }
+    res.json(result);
   }),
 );
