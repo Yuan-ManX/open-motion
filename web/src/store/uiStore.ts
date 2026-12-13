@@ -48,6 +48,8 @@ interface UiState {
   contextMenu: { x: number; y: number; componentId: string | null } | null;
   autoKeyframe: boolean;
   playheadMs: number;
+  timelineActive: boolean;
+  loopPlayback: boolean;
   showMotionPaths: boolean;
   showPerformanceMonitor: boolean;
   timelineCommand: { action: string; nonce: number } | null;
@@ -153,6 +155,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   contextMenu: null,
   autoKeyframe: false,
   playheadMs: 0,
+  timelineActive: false,
+  loopPlayback: false,
   showMotionPaths: false,
   showPerformanceMonitor: false,
   timelineCommand: null,
@@ -176,7 +180,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   setSettingsOpen: (open) => set({ settingsOpen: open }),
   setHealth: (h) => set({ health: h }),
-  triggerReplay: () => set((s) => ({ replayTrigger: s.replayTrigger + 1 })),
+  triggerReplay: () => set((s) => ({ replayTrigger: s.replayTrigger + 1, playheadMs: s.playbackRange?.startMs ?? 0, timelineActive: true, isPlaying: true })),
   toggleHidden: (id) => {
     const next = new Set(get().hiddenIds);
     if (next.has(id)) next.delete(id);
@@ -228,7 +232,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   setMarqueeRect: (rect) => set({ marqueeRect: rect }),
   setContextMenu: (menu) => set({ contextMenu: menu }),
   setAutoKeyframe: (enabled) => set({ autoKeyframe: enabled }),
-  setPlayheadMs: (ms) => set({ playheadMs: ms }),
+  setPlayheadMs: (ms) => set({ playheadMs: ms, timelineActive: true }),
   setShowMotionPaths: (show) => set({ showMotionPaths: show }),
   setShowPerformanceMonitor: (show) => set({ showPerformanceMonitor: show }),
   setTimelineCommand: (action) => set((s) => ({ timelineCommand: { action, nonce: (s.timelineCommand?.nonce ?? 0) + 1 } })),

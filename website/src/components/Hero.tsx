@@ -1,239 +1,113 @@
-import { useEffect, useState, useRef } from "react";
-import { ArrowRight, Github, Zap } from "lucide-react";
-import { MagneticButton } from "./shared/MagneticButton";
-import { InkBrush } from "./shared/InkBrush";
-import { InkWaves } from "./shared/InkWaves";
-import { StaggerReveal } from "./shared/Reveal";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, Pause, Play } from "lucide-react";
+import { studio, repository, useCopy } from "@/lib/studio";
 
-const TITLE_TEXT = "OpenMotion";
-
-function useTypewriter(text: string, speed = 80, startDelay = 300) {
-  const [displayed, setDisplayed] = useState("");
-  const [done, setDone] = useState(false);
+function KineticBloom() {
+  const text = useCopy();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const phase = useRef(0);
+  const pointer = useRef({ x: 0, y: 0 });
+  const motion = useRef({ x: 0, y: 0, folds: 5 });
+  const [playing, setPlaying] = useState(() => !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [folds, setFolds] = useState(5);
 
   useEffect(() => {
-    let i = 0;
-    const startTimer = setTimeout(() => {
-      const timer = setInterval(() => {
-        if (i < text.length) {
-          setDisplayed(text.slice(0, i + 1));
-          i++;
-        } else {
-          setDone(true);
-          clearInterval(timer);
+    const element = canvas.current!;
+    const context = element.getContext("2d");
+    if (!context) return;
+    const ctx = context;
+    let frame = 0;
+    let last = 0;
+    function draw(now: number) {
+      if (last && playing) phase.current += Math.min(50, now - last) / 2300;
+      last = now;
+      const pose = motion.current;
+      const ease = playing ? .075 : 1;
+      pose.x += (pointer.current.x - pose.x) * ease;
+      pose.y += (pointer.current.y - pose.y) * ease;
+      pose.folds += (folds - pose.folds) * ease;
+      const t = phase.current + pose.x * .9;
+      ctx.setTransform(2, 0, 0, 2, 600, 600);
+      ctx.clearRect(-300, -300, 600, 600);
+      ctx.translate(pose.x * 17, pose.y * 17);
+      ctx.rotate(pose.x * .28 + pose.y * .16);
+      ctx.globalCompositeOperation = "lighter";
+      const ink = ctx.createLinearGradient(-210, -190, 180, 220);
+      ink.addColorStop(0, "#ffddb1");
+      ink.addColorStop(.36, "#ff7040");
+      ink.addColorStop(.68, "#ed3122");
+      ink.addColorStop(1, "#99204c");
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = .85;
+      // Sweep a family of closed curves around the same moving center.
+      for (let i = 0; i < 104; i++) {
+        const u = i / 103;
+        ctx.globalAlpha = .28 + .35 * Math.pow(Math.cos(u * Math.PI * 3), 8);
+        ctx.beginPath();
+        for (let j = 0; j <= 360; j++) {
+          const a = j * Math.PI / 180;
+          const low = Math.floor(pose.folds);
+          const blend = pose.folds - low;
+          const angle = low * a + 2.9 * u + t;
+          const ripple = Math.sin(angle) * (1 - blend) + Math.sin(angle + a) * blend;
+          const radius = 116 + 70 * u + (56 + pose.y * 13) * ripple + 29 * Math.cos(3 * a - t + u * 4);
+          const theta = a + .6 * u + .24 * Math.sin(2 * a + t + u * 5);
+          ctx.lineTo(radius * Math.cos(theta), radius * Math.sin(theta));
         }
-      }, speed);
-      return () => clearInterval(timer);
-    }, startDelay);
-    return () => clearTimeout(startTimer);
-  }, [text, speed, startDelay]);
-
-  return { displayed, done };
-}
-
-function useMousePosition() {
-  const [pos, setPos] = useState({ x: 0.5, y: 0.5 });
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-
-    const onMove = (e: MouseEvent) => {
-      const rect = el.getBoundingClientRect();
-      const x = (e.clientX - rect.left) / rect.width;
-      const y = (e.clientY - rect.top) / rect.height;
-      setPos({ x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) });
+        ctx.closePath();
+        ctx.stroke();
+      }
+      if (playing) frame = requestAnimationFrame(draw);
+    }
+    draw(0);
+    const observer = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(frame);
+      if (entry.isIntersecting && playing) frame = requestAnimationFrame(draw);
+    });
+    observer.observe(element);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
     };
+  }, [playing, folds]);
 
-    el.addEventListener("mousemove", onMove);
-    return () => el.removeEventListener("mousemove", onMove);
-  }, []);
-
-  return { ref, pos };
-}
-
-function useScrollParallax() {
-  const [scrollY, setScrollY] = useState(0);
-  useEffect(() => {
-    const onScroll = () => setScrollY(window.scrollY);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-  return scrollY;
-}
-
-function FloatingInk({ pos, scrollY }: { pos: { x: number; y: number }; scrollY: number }) {
-  return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none">
-      {/* 墨环 - ink rings with parallax */}
-      <div
-        className="absolute top-[15%] right-[10%] w-64 h-64 rounded-full border border-paper/[0.08]"
-        style={{
-          transform: `translate(${(pos.x - 0.5) * -30}px, ${(pos.y - 0.5) * -20 + scrollY * 0.15}px)`,
-          transition: "transform 0.4s ease-out",
-        }}
-      >
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-cinnabar/40 shadow-lg shadow-cinnabar/50" />
-      </div>
-
-      <div
-        className="absolute bottom-[20%] left-[5%] w-48 h-48 rounded-full border border-paper/[0.06]"
-        style={{
-          transform: `translate(${(pos.x - 0.5) * -50}px, ${(pos.y - 0.5) * -35 + scrollY * 0.25}px)`,
-          transition: "transform 0.3s ease-out",
-        }}
-      >
-        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 w-2 h-2 rounded-full bg-paper/30" />
-      </div>
-
-      <div
-        className="absolute top-[60%] right-[30%] w-32 h-32 rounded-full border border-paper/[0.05]"
-        style={{
-          transform: `translate(${(pos.x - 0.5) * -70}px, ${(pos.y - 0.5) * -50 + scrollY * 0.4}px)`,
-          transition: "transform 0.2s ease-out",
-        }}
-      >
-        <div className="absolute top-1/2 right-0 translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-cinnabar/30" />
-      </div>
-
-      {/* 墨点 - ink dots with parallax */}
-      <div
-        className="absolute top-[25%] left-[20%] w-2 h-2 rounded-full bg-paper/60 shadow-lg shadow-paper/40"
-        style={{
-          transform: `translate(${(pos.x - 0.5) * -40}px, ${(pos.y - 0.5) * -30 + scrollY * 0.35}px)`,
-          transition: "transform 0.25s ease-out",
-        }}
-      />
-      <div
-        className="absolute bottom-[30%] right-[20%] w-1.5 h-1.5 rounded-full bg-cinnabar/50 shadow-lg shadow-cinnabar/40"
-        style={{
-          transform: `translate(${(pos.x - 0.5) * -60}px, ${(pos.y - 0.5) * -45 + scrollY * 0.2}px)`,
-          transition: "transform 0.15s ease-out",
-        }}
-      />
-
-      {/* 漂浮墨晕 - floating ink wash */}
-      <div
-        className="absolute top-[40%] left-[60%] w-96 h-96 rounded-full opacity-[0.025] blur-3xl"
-        style={{
-          background: "radial-gradient(circle, #f2efe6, transparent 70%)",
-          transform: `translate(${(pos.x - 0.5) * 40}px, ${(pos.y - 0.5) * 30 + scrollY * 0.1}px)`,
-          transition: "transform 0.6s ease-out",
-        }}
-      />
+  return <div className="relative">
+    <canvas ref={canvas} width={1200} height={1200} className="w-full touch-pan-y" aria-hidden="true"
+      onPointerMove={event => {
+        if (!playing) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        pointer.current = {
+          x: 2 * (event.clientX - rect.left) / rect.width - 1,
+          y: 2 * (event.clientY - rect.top) / rect.height - 1,
+        };
+      }}
+      onPointerLeave={() => { pointer.current = { x: 0, y: 0 }; }} />
+    <div className="flex items-center justify-center gap-4 font-mono text-xs text-paper">
+      <button className="p-3 rounded-full border border-edge2" aria-label={playing ? text.pause : text.play} onClick={() => setPlaying(!playing)}>
+        {playing ? <Pause size={15}/> : <Play size={15}/>}
+      </button>
+      <label className="flex items-center gap-3">{text.folds}
+        <input type="range" min="2" max="9" value={folds} onChange={event => setFolds(Number(event.target.value))} className="accent-[#ff7956] w-28"/>
+        {folds}
+      </label>
     </div>
-  );
+  </div>;
 }
 
 export function Hero() {
-  const { displayed, done } = useTypewriter(TITLE_TEXT);
-  const { ref, pos } = useMousePosition();
-  const scrollY = useScrollParallax();
+  const text = useCopy();
+  return <section className="max-w-6xl mx-auto px-6 pt-8 pb-16 md:pt-6 md:pb-24 grid md:grid-cols-2 items-center gap-5">
+    <div className="relative z-10">
 
-  const stats = [
-    { num: "22", label: "Tools" },
-    { num: "11", label: "Templates" },
-    { num: "7", label: "Formats" },
-    { num: "∞", label: "Skills" },
-  ];
-
-  return (
-    <section ref={ref} className="relative min-h-screen flex items-center justify-center section-padding overflow-hidden pt-20">
-      {/* 水墨波形粒子背景 */}
-      <div className="absolute inset-0 z-0">
-        <InkWaves />
+      <h1 className="font-display font-semibold tracking-[-.065em] text-[clamp(2rem,10.7vw,4rem)] leading-[1.1] md:text-[min(6.4vw,5rem)] mt-6">
+        {text.title[0]}<br/>{text.title[1]}<br/><em className="font-serif font-normal text-[#ff8059]">{text.title[2]}</em>
+      </h1>
+      <p className="text-lg leading-relaxed max-w-md text-[#bab8b4] mt-7">{text.intro}</p>
+      <div className="flex flex-wrap items-center gap-6 mt-8 text-sm font-semibold">
+        <a href={studio || repository} className="inline-flex gap-3 items-center rounded-full px-6 py-3.5 bg-paper text-ink hover:bg-[#ffab87]">{studio ? text.open : "GitHub"}<ArrowRight size={17}/></a>
+        <a href="#studio" className="hover:text-[#ff956c]">{text.explore} ↓</a>
       </div>
-      <FloatingInk pos={pos} scrollY={scrollY} />
-
-      <div className="relative z-10 max-w-4xl mx-auto w-full text-center" style={{ transform: `translateY(${scrollY * -0.05}px)` }}>
-        {/* 主标题 */}
-        <h1 className="font-display text-5xl md:text-7xl lg:text-[5.5rem] font-bold tracking-tight mb-3 leading-[0.95]">
-          <span className="gradient-text-animated text-glow">
-            {displayed}
-          </span>
-          <span
-            className={`inline-block w-1.5 h-[0.75em] ml-1.5 bg-cinnabar2 ${done ? "animate-blink" : ""}`}
-            style={{ verticalAlign: "text-bottom" }}
-          />
-        </h1>
-
-        {/* 副标题 - ink-spread 墨晕扩散 */}
-        <div className="overflow-hidden">
-          <p
-            className="font-display text-xl md:text-2xl lg:text-3xl text-paper/90 mb-4"
-            style={{
-              opacity: done ? 1 : 0,
-              transform: done ? "scale(1)" : "scale(0.9)",
-              filter: done ? "blur(0px)" : "blur(8px)",
-              transition: "all 1s cubic-bezier(0.22, 1, 0.36, 1) 0.3s",
-            }}
-          >
-            The AI-Native <span className="text-paper">Motion Design Platform</span>
-          </p>
-        </div>
-
-        {/* 描述 */}
-        <p
-          className="font-mono text-sm text-mist max-w-xl mx-auto mb-8 leading-relaxed"
-          style={{
-            opacity: done ? 1 : 0,
-            transform: done ? "translateY(0)" : "translateY(20px)",
-            transition: "all 0.8s ease-out 0.5s",
-          }}
-        >
-          The Open-Source Figma Motion Alternative, Redefining AI-Native Motion Design. Animations that live in real web pages and videos — conversational, composable, and reusable by any AI agent.
-        </p>
-
-        {/* CTA */}
-        <div
-          className="flex flex-col sm:flex-row items-center justify-center gap-3"
-          style={{
-            opacity: done ? 1 : 0,
-            transform: done ? "translateY(0)" : "translateY(20px)",
-            transition: "all 0.8s ease-out 0.7s",
-          }}
-        >
-          <MagneticButton href="#top" variant="primary" strength={0.25}>
-            <Zap className="w-4 h-4" />
-            Launch Editor
-            <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-          </MagneticButton>
-          <MagneticButton href="https://github.com/Yuan-ManX/open-motion" variant="secondary" strength={0.2}>
-            <Github className="w-4 h-4" />
-            View Source
-          </MagneticButton>
-        </div>
-
-        {/* 笔触分割 */}
-        <div
-          className="mt-12 mb-8"
-          style={{
-            opacity: done ? 1 : 0,
-            transition: "all 0.8s ease-out 0.8s",
-          }}
-        >
-          <InkBrush className="max-w-xs mx-auto" />
-        </div>
-
-        {/* 数据 - 交错出现 */}
-        <StaggerReveal
-          className="flex items-stretch justify-center"
-          stagger={120}
-          variant="ink-spread"
-          duration={0.9}
-        >
-          {stats.map((s, i) => (
-            <div key={s.label} className="flex items-stretch">
-              {i > 0 && <div className="w-px bg-edge mx-5 md:mx-7 self-stretch" />}
-              <div className="text-center min-w-[64px] flex flex-col justify-center">
-                <div className="font-display text-3xl md:text-4xl font-bold gradient-text tabular-nums leading-none">{s.num}</div>
-                <div className="font-mono text-[10px] text-stone uppercase tracking-widest mt-2">{s.label}</div>
-              </div>
-            </div>
-          ))}
-        </StaggerReveal>
-      </div>
-    </section>
-  );
+    </div>
+    <KineticBloom/>
+  </section>;
 }

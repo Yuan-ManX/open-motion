@@ -7,10 +7,15 @@ export default defineConfig({
     exclude: ["@openmotion/shared"],
   },
   server: {
+    host: "localhost",
+    fs: {
+      strict: true,
+      deny: ["**/.env*", "**/.git/**", "**/.trae/**", "**/.tmp/**", "**/.npmrc", "**/*.{pem,key,p12,pfx,log,har,sql}", "**/*.db*", "**/*.sqlite*", "**/open-motion/data/**"],
+    },
     port: 4000,
     proxy: {
       "/api": {
-        target: "http://localhost:7000",
+        target: "http://127.0.0.1:7000",
         changeOrigin: true,
       },
     },
