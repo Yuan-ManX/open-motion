@@ -34,203 +34,45 @@ export function CanvasEmptyState() {
   const send = useChatStore((s) => s.send);
   const [busy, setBusy] = useState(false);
 
-  // Mirror the chat panel's first-run behavior: when no project exists yet,
-  // create one before sending. Otherwise the click silently no-ops because
-  // projectId is null on a fresh load.
+  const [examples, setExamples] = useState(false);
+  const [error, setError] = useState(false);
+  const streaming = useChatStore(s => s.isStreaming);
   const handleQuickStart = async (prompt: string) => {
-    if (busy) return;
-    let pid = projectId;
-    if (!pid) {
-      setBusy(true);
-      try {
-        const p = await api.createProject({ name: "Untitled motion" });
-        pid = p.id;
-        await loadProject(p.id);
-      } catch {
-        setBusy(false);
-        return;
-      }
+    if (busy || streaming) return;
+    setBusy(true);
+    setError(false);
+    try {
+      const id = projectId ?? (await api.createProject({ name: "Untitled motion" })).id;
+      if (!projectId) await loadProject(id);
+      await send(id, prompt);
+    } catch {
+      setError(true);
+    } finally {
       setBusy(false);
     }
-    if (pid) send(pid, prompt);
   };
 
-  return (
-    <div
-      data-empty-state
-      style={{
-        position: "absolute",
-        inset: 0,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "40px 24px",
-        overflowY: "auto",
-      }}
-    >
-      {/* Hero */}
-      <div style={{ textAlign: "center", marginBottom: 40 }}>
-        <div
-          style={{
-            width: 64,
-            height: 64,
-            margin: "0 auto 20px",
-            borderRadius: 16,
-            border: "1px solid var(--border)",
-            background: "var(--panel2)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 28,
-            color: "var(--text)",
-          }}
-        >
-          ◇
-        </div>
-        <h2
-          style={{
-            fontSize: 20,
-            fontWeight: 600,
-            color: "var(--text)",
-            margin: "0 0 8px",
-            letterSpacing: "-0.01em",
-          }}
-        >
-          Start creating motion
-        </h2>
-        <p
-          style={{
-            fontSize: 13,
-            color: "var(--accent2)",
-            maxWidth: 380,
-            lineHeight: 1.5,
-            margin: 0,
-          }}
-        >
-          Pick a quick start below, or describe what you want in the Agent chat on the left.
-          Everything you create here can be refined through conversation.
-        </p>
+  return <div data-empty-state className="motion-start" onMouseDown={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
+    <section>
+      <svg viewBox="-160 -64 320 128" aria-hidden="true" className="orbit-mark">
+        <defs><linearGradient id="orbit-spectrum" x1="0" y1="0" x2="1" y2="1">
+          <stop stopColor="#ff795b"/><stop offset=".48" stopColor="#ffdfa9"/><stop offset="1" stopColor="#ff573a"/>
+        </linearGradient></defs>
+        {Array.from({length:56}, (_, i) => <ellipse key={i} style={{animationDelay: `-${i * .065}s`}} rx="38" ry="17" stroke="url(#orbit-spectrum)" fill="none"
+          transform={`translate(${(i-27.5)*4} ${Math.sin(i/8.75)*20}) rotate(${i*4-20})`}/>)}
+      </svg>
+      <h2>Start creating motion</h2>
+      <div className="motion-presets">
+        {(examples ? EXAMPLE_PROMPTS : QUICK_STARTS).map((item,i) =>
+          <button key={item.label} title={item.hint} disabled={busy || streaming} onClick={() => handleQuickStart(item.prompt)}>
+            <span aria-hidden="true" className={examples ? "" : "sample-"+i}>{item.icon}</span>
+            {item.label}
+          </button>)}
       </div>
-
-      {/* Quick start grid */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(3, 1fr)",
-          gap: 12,
-          maxWidth: 520,
-          width: "100%",
-          marginBottom: 32,
-        }}
-      >
-        {QUICK_STARTS.map((qs) => (
-          <button
-            key={qs.label}
-            onClick={() => handleQuickStart(qs.prompt)}
-            disabled={busy}
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "flex-start",
-              gap: 6,
-              padding: "14px 16px",
-              background: "var(--panel)",
-              border: "1px solid var(--border)",
-              borderRadius: 10,
-              cursor: "pointer",
-              transition: "all 0.15s ease",
-              textAlign: "left",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.borderColor = "var(--text)";
-              e.currentTarget.style.background = "var(--panel2)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.borderColor = "var(--border)";
-              e.currentTarget.style.background = "var(--panel)";
-            }}
-          >
-            <span style={{ fontSize: 18, color: "var(--text)", lineHeight: 1 }}>{qs.icon}</span>
-            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text)" }}>{qs.label}</span>
-            <span style={{ fontSize: 10, color: "var(--accent2)", lineHeight: 1.3 }}>{qs.hint}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* Divider */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-          width: "100%",
-          maxWidth: 520,
-          marginBottom: 24,
-        }}
-      >
-        <div style={{ flex: 1, height: 1, background: "var(--border)" }} />
-        <span style={{ fontSize: 10, color: "var(--accent2)", fontFamily: "var(--mono)", letterSpacing: "0.05em" }}>
-          OR TRY THESE
-        </span>
-        <div style={{ flex: 1, height: 1, background: "var(--border)" }} />
-      </div>
-
-      {/* Example prompts */}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-          maxWidth: 520,
-          width: "100%",
-        }}
-      >
-        {EXAMPLE_PROMPTS.map((ex) => (
-          <button
-            key={ex.label}
-            onClick={() => handleQuickStart(ex.prompt)}
-            disabled={busy}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              padding: "10px 14px",
-              background: "transparent",
-              border: "1px solid var(--border)",
-              borderRadius: 8,
-              cursor: "pointer",
-              transition: "all 0.15s ease",
-              textAlign: "left",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.borderColor = "var(--text)";
-              e.currentTarget.style.background = "var(--panel2)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.borderColor = "var(--border)";
-              e.currentTarget.style.background = "transparent";
-            }}
-          >
-            <span style={{ fontSize: 14, color: "var(--accent2)", flexShrink: 0 }}>{ex.icon}</span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text)" }}>{ex.label}</div>
-              <div
-                style={{
-                  fontSize: 10,
-                  color: "var(--accent2)",
-                  fontFamily: "var(--mono)",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                "{ex.prompt}"
-              </div>
-            </div>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+      {error && <p role="alert">Could not start. Try again.</p>}
+      <button className="starter-toggle" aria-pressed={examples} onClick={() => setExamples(!examples)}>
+        {examples ? "← Quick starts" : "More examples →"}
+      </button>
+    </section>
+  </div>;
 }

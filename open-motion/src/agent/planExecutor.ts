@@ -581,6 +581,10 @@ export function shouldUsePlanMode(userMessage: string, spec: MotionSpec): boolea
 
   if (previewCommand(userMessage)) return true;
 
+  // Selection shortcuts are deterministic even when no model is configured.
+  if (/^set the selected layer duration to [1-9]\d*ms$/i.test(text.trim()) ||
+      /^apply (?:bounce|elastic|linear|smooth|ease-in-out) easing to the selected layer$/i.test(text.trim())) return true;
+
   // Explicit plan language
   if (/\b(plan|step\s+by\s+step|first\s+.*\s+then|pipeline|workflow)\b/i.test(text)) return true;
 

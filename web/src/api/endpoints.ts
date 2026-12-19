@@ -60,7 +60,7 @@ export const getProjectStats = (id: string) =>
 
 export const listComponents = (projectId: string) =>
   apiGet<MotionComponent[]>(`/projects/${projectId}/components`);
-export const createComponent = (projectId: string, opts: { name?: string; templateId?: string }) =>
+export const createComponent = (projectId: string, opts: { name?: string; templateId?: string; style?: MotionComponent["style"] }) =>
   apiPost<MotionComponent>(`/projects/${projectId}/components`, opts);
 export const applyComponentShader = (projectId: string, componentId: string, effectId: string, parameters: Record<string, number>) =>
   apiPut<MotionComponent>(`/projects/${projectId}/components/${componentId}/shader`, { effectId, parameters });

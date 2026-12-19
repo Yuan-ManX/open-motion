@@ -1,3 +1,4 @@
+import { parsePx } from "../../motion/smartGuides.js";
 import { useCallback } from "react";
 import { useUiStore } from "../../store/uiStore.js";
 import { commitCanvasEdit, useProjectStore } from "../../store/projectStore.js";
@@ -19,22 +20,15 @@ interface Box {
   height: number;
 }
 
-function parsePx(v: unknown, fallback = 0): number {
-  if (typeof v === "number") return v;
-  if (typeof v === "string") {
-    const n = parseFloat(v);
-    return isNaN(n) ? fallback : n;
-  }
-  return fallback;
-}
 
 function getBox(style: Record<string, string | number> | undefined): Box {
+  const canvasSize = useUiStore.getState().canvasSize;
   const s = style ?? {};
   return {
-    left: parsePx(s.left),
-    top: parsePx(s.top),
-    width: parsePx(s.width, 100),
-    height: parsePx(s.height, 100),
+    left: parsePx(s.left, 0, canvasSize.width),
+    top: parsePx(s.top, 0, canvasSize.height),
+    width: parsePx(s.width, 100, canvasSize.width),
+    height: parsePx(s.height, 100, canvasSize.height),
   };
 }
 
