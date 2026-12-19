@@ -5,12 +5,12 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: "#000000",
-        panel: "#0a0a0a",
-        panel2: "#161616",
-        edge: "#262626",
-        accent: "#ffffff",
-        accent2: "#a3a3a3",
+        ink: "#0c0d11",
+        panel: "#141519",
+        panel2: "#202127",
+        edge: "#303139",
+        accent: "#ff956f",
+        accent2: "#ffb092",
       },
       fontFamily: {
         sans: ["ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],

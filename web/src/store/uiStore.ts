@@ -134,7 +134,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   hiddenIds: new Set<string>(),
   canvasSize: { width: 640, height: 360 },
   playbackSpeed: 1,
-  chatWidth: 380,
+  chatWidth: 328,
   rightPanelTab: "layers",
   rightPanelCategory: "design",
   onionSkin: { enabled: false, frames: 3, opacity: 0.25 },
@@ -164,7 +164,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   collapsedGroups: new Set<string>(),
   sidebarCollapsed: true,
   sidebarWidth: 260,
-  rightPanelCollapsed: false,
+  rightPanelCollapsed: window.innerWidth < 1024,
   templatesBrowseMode: "templates",
   isPlaying: false,
   trackOrder: [],
@@ -190,7 +190,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   setCanvasSize: (size) => set({ canvasSize: size }),
   setPlaybackSpeed: (speed) => set({ playbackSpeed: speed }),
   setChatWidth: (w) => set({ chatWidth: Math.max(280, Math.min(560, w)) }),
-  setRightPanelTab: (tab) => set({ rightPanelTab: tab }),
+  setRightPanelTab: (tab) => set({ rightPanelTab: tab, rightPanelCollapsed: false }),
   setRightPanelCategory: (category) => set({ rightPanelCategory: category }),
   setOnionSkin: (patch) => set((s) => ({ onionSkin: { ...s.onionSkin, ...patch } })),
   setPreviewOpen: (open) => set({ previewOpen: open }),
@@ -220,7 +220,7 @@ export const useUiStore = create<UiState>((set, get) => ({
     const next = new Set(get().selectedIds);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    set({ selectedIds: next, selectedComponentId: id });
+    set({ selectedIds: next, selectedComponentId: [...next].at(-1) ?? null });
   },
   clearSelection: () => set({ selectedComponentId: null, selectedIds: new Set() }),
   setSelectedIds: (ids) => set({ selectedIds: new Set(ids), selectedComponentId: ids.length > 0 ? ids[ids.length - 1] : null }),

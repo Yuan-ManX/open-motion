@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Message } from "@openmotion/shared";
 import type { ChatEvent } from "@openmotion/shared";
+import { apiPost } from "../api/client.js";
 import { streamChat } from "../api/sse.js";
 import { listMessages, clearMessages, createComponent, patchComponent } from "../api/endpoints.js";
 import { useProjectStore } from "./projectStore.js";
@@ -73,7 +74,28 @@ export interface SessionSummary {
 let activeStreamId = 0;
 let historyRequestId = 0;
 
+export const QUEUE_LIMIT = 6;
+interface PendingTurn {
+  id: number;
+  projectId: string;
+  text: string;
+  mode: "steer" | "follow";
+  selectedComponentId?: string;
+  layerName?: string;
+}
+let nextQueueId = 0;
+const idleTurn = { turnId: null, runningProject: null, interrupting: false };
+
 interface ChatState {
+  turnId: string | null;
+  runningProject: string | null;
+  interrupting: boolean;
+  pending: PendingTurn[];
+  paused: boolean;
+  enqueue: (text: string, mode: PendingTurn["mode"]) => boolean;
+  removePending: (id: number) => void;
+  runNext: () => void;
+  interrupt: (pause: boolean) => Promise<void>;
   messages: Message[];
   isStreaming: boolean;
   streamingTokens: string;
@@ -154,7 +176,7 @@ interface ChatState {
   specChangedDuringStream: boolean;
 
   loadMessages: (projectId: string) => Promise<void>;
-  send: (projectId: string, text: string, review?: { revision: string; selectedComponentId?: string }) => void;
+  send: (projectId: string, text: string, review?: { revision?: string; selectedComponentId?: string }) => void;
   regenerate: (projectId: string) => void;
   abort: () => void;
   clear: (projectId: string) => Promise<void>;
@@ -189,8 +211,59 @@ export const useChatStore = create<ChatState>((set, get) => ({
   provider: null,
   specChangedDuringStream: false,
 
+  ...idleTurn,
+  pending: [],
+  paused: false,
+
+  enqueue: (text, mode) => {
+    const { runningProject, pending, interrupting, turnId } = get();
+    const project = useProjectStore.getState();
+    if (!text.trim() || !runningProject || project.projectId !== runningProject || get().paused ||
+        pending.length >= QUEUE_LIMIT || interrupting || !turnId) return false;
+    const layer = project.components.find(c => c.id === useUiStore.getState().selectedComponentId);
+    const item = { id: ++nextQueueId, projectId: runningProject, text: text.trim(),
+      selectedComponentId: layer?.id, layerName: layer?.name, mode };
+    set({ pending: mode === "steer" ? [item, ...pending] : [...pending, item], paused: false });
+    if (mode === "steer") void get().interrupt(false);
+    return true;
+  },
+
+  removePending: (id) => {
+    const { pending, interrupting } = get();
+    const remaining = pending.filter(item => item.id !== id);
+    const removedSteer = interrupting && pending[0]?.id === id && pending[0].mode === "steer";
+    set({ pending: remaining, paused: remaining.length > 0 && (get().paused || removedSteer),
+      error: get().error?.startsWith("Queued layer removed") ? null : get().error });
+  },
+
+  interrupt: async (pause) => {
+    const { runningProject, turnId, interrupting } = get();
+    if (!runningProject || interrupting) return;
+    if (!turnId) return;
+    set({ interrupting: true, paused: pause });
+    try {
+      await apiPost(`/projects/${runningProject}/chat/turns/${turnId}/interrupt`);
+    } catch {
+      if (get().turnId !== turnId) return;
+      set({ interrupting: false, paused: true, error: "Could not stop the active turn. Check its result before resuming." });
+    }
+  },
+
+  runNext: () => {
+    const { pending, isStreaming } = get();
+    const [next, ...rest] = pending;
+    const project = useProjectStore.getState();
+    if (isStreaming || !next || next.projectId !== project.projectId) return;
+    if (project.loading || (next.selectedComponentId && !project.components.some(c => c.id === next.selectedComponentId))) {
+      set({ paused: true, error: project.loading ? "Wait for the project to load." : "Queued layer removed. Remove the request or restore the layer." });
+      return;
+    }
+    set({ pending: rest, paused: false });
+    get().send(next.projectId, next.text, { selectedComponentId: next.selectedComponentId });
+  },
+
   loadMessages: async (projectId) => {
-    if (get().isStreaming) get().abort();
+    if (get().runningProject === projectId) return;
     const requestId = ++historyRequestId;
     const streamId = activeStreamId;
     set({ messages: [], error: null, qualityReport: null, sessionSummary: null });
@@ -204,7 +277,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   send: (projectId, text, review) => {
-    if (get().isStreaming) return;
+    if (get().isStreaming || useProjectStore.getState().projectId !== projectId) return;
     const myStreamId = ++activeStreamId;
     const userMsg: Message = {
       id: `local-${Date.now()}`,
@@ -216,6 +289,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     };
     set({
       messages: [...get().messages, userMsg],
+      ...idleTurn,
+      paused: get().paused && get().pending.length > 0,
+      runningProject: projectId,
       isStreaming: true,
       streamingTokens: "",
       toolActivity: [],
@@ -243,6 +319,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     });
     useGenerationStore.getState().startGeneration(text);
 
+    // Coalesce only uninterrupted snapshots from this turn. A user edit
+    // changes either reference and starts a separate history entry.
+    let lastSnapshot: Pick<ReturnType<typeof useProjectStore.getState>, "components" | "project"> | undefined;
     const controller = streamChat(
       projectId,
       text,
@@ -431,10 +510,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
             break;
           }
           case "spec_update": {
+            set({ specChangedDuringStream: false });
             // Track which components existed before the update so we can
             // auto-select newly created ones for immediate editing.
-            const prevIds = new Set(useProjectStore.getState().components.map((c) => c.id));
-            useProjectStore.getState().applySpecUpdate(event.components, event.project);
+            const current = useProjectStore.getState();
+            const prevIds = new Set(current.components.map(c => c.id));
+            const continuing = lastSnapshot?.components === current.components && lastSnapshot.project === current.project;
+            if (continuing) {
+              useProjectStore.setState({ components: event.components, project: event.project ?? current.project });
+            } else {
+              current.applySpecUpdate(event.components, event.project);
+            }
+            lastSnapshot = useProjectStore.getState();
             if (event.project?.tokens) {
               const t = event.project.tokens;
               const w = Number(t.artboardWidth) || 0;
@@ -447,11 +534,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
             if (newComp) {
               useUiStore.getState().selectComponent((newComp as { id: string }).id);
             }
-            // Auto-fit the canvas so generated content is centered for editing.
-            useUiStore.getState().triggerFitToScreen();
-            // Flash newly generated content on the canvas so the user's eye
-            // is drawn to what the agent just created.
-            useUiStore.getState().triggerGenerationFlash();
+            if (newComp && !prevIds.size) useUiStore.getState().triggerFitToScreen();
+            if (!continuing) useUiStore.getState().triggerGenerationFlash();
             // Commit generation record with the resulting component IDs.
             useGenerationStore.getState().commitGeneration(
               event.components.map((c: { id: string }) => c.id),
@@ -483,7 +567,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
             // Check before resetting — if any tool changed the spec during
             // the stream, re-fetch the project as a fallback safety net.
             const needSpecRefresh = get().specChangedDuringStream;
+            const paused = get().paused || event.planReceipt?.status === "failed" ||
+              (event.planReceipt?.status === "cancelled" && get().pending[0]?.mode !== "steer") ||
+              get().toolActivity.some(a => a.done && !a.ok);
             set({
+              ...idleTurn,
+              paused,
               messages: [...get().messages, assistantMsg],
               isStreaming: false,
               streamingTokens: "",
@@ -501,10 +590,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
               abortController: null,
               specChangedDuringStream: false,
             });
-            if (needSpecRefresh) {
-              const pid = useProjectStore.getState().projectId;
-              if (pid) void useProjectStore.getState().loadProject(pid);
-            }
+            const drain = () => {
+              if (myStreamId === activeStreamId && !get().paused) get().runNext();
+            };
+            if (needSpecRefresh) void useProjectStore.getState().loadProject(projectId).then(drain);
+            else queueMicrotask(drain);
             break;
           }
           case "checkpoint":
@@ -561,7 +651,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             });
             break;
           case "error":
-            set({ isStreaming: false, streamingTokens: "", plan: null, completedStepIndices: [], activeStepIndex: -1, reasoningText: "", thinking: null, reflection: null, goal: null, proactiveSuggestions: [], qualityReport: null, error: event.message, abortController: null, specChangedDuringStream: false });
+            set({ ...idleTurn, paused: true, isStreaming: false, streamingTokens: "", plan: null, completedStepIndices: [], activeStepIndex: -1, reasoningText: "", thinking: null, reflection: null, goal: null, proactiveSuggestions: [], qualityReport: null, error: event.message, abortController: null, specChangedDuringStream: false });
             break;
           case "editor_command": {
             // Dispatch editor commands emitted by editor_* tools to the
@@ -734,23 +824,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
               }
               case "refresh_canvas":
               case "refreshCanvas": {
-                // Re-fetch the project spec so newly persisted components
-                // appear in the editor without a manual page reload.
-                const pid = project.projectId;
-                if (pid) void project.loadProject(pid);
+                // A following spec_update supersedes this request and preserves undo.
+                set({ specChangedDuringStream: true });
                 break;
               }
             }
             break;
           }
           case "meta":
-            set({ provider: event.provider });
+            set({ provider: event.provider, turnId: event.turnId ?? null });
             break;
         }
       },
       (err) => {
         if (activeStreamId !== myStreamId) return;
-        set({ isStreaming: false, streamingTokens: "", plan: null, planProgress: null,
+        set({ ...idleTurn, paused: true, isStreaming: false, streamingTokens: "", plan: null, planProgress: null,
           activeStepIndex: -1, error: err.message, abortController: null });
       },
       review ? review.selectedComponentId : useUiStore.getState().selectedComponentId ?? undefined,
@@ -781,17 +869,24 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   abort: () => {
     activeStreamId++;
-    const { abortController } = get();
-    if (abortController) abortController.abort();
-    set({ isStreaming: false, streamingTokens: "", plan: null, completedStepIndices: [], activeStepIndex: -1, reasoningText: "", thinking: null, reflection: null, goal: null, sessionSummary: null, qualityReport: null, parallelBatches: [], abortController: null });
+    get().abortController?.abort();
+    set({ ...idleTurn, pending: [], paused: false, isStreaming: false, streamingTokens: "", plan: null, completedStepIndices: [], activeStepIndex: -1, reasoningText: "", thinking: null, reflection: null, goal: null, sessionSummary: null, qualityReport: null, parallelBatches: [], abortController: null });
   },
 
   clear: async (projectId) => {
+    if (get().isStreaming) {
+      set({ error: "Stop the active turn before clearing history." });
+      return;
+    }
+    set({ pending: [], paused: false });
     const streamId = ++activeStreamId;
     historyRequestId++;
-    const { abortController } = get();
-    if (abortController) abortController.abort();
-    await clearMessages(projectId);
+    try {
+      await clearMessages(projectId);
+    } catch {
+      if (streamId === activeStreamId) set({ error: "Could not clear this conversation." });
+      return;
+    }
     if (streamId !== activeStreamId || useProjectStore.getState().projectId !== projectId) return;
     set({
       messages: [],
@@ -819,3 +914,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
     });
   },
 }));
+
+// Project switches can happen while the chat panel is unmounted.
+useProjectStore.subscribe((current, previous) => {
+  if (current.projectId === previous.projectId) return;
+  historyRequestId++;
+  useChatStore.getState().abort();
+  useChatStore.setState({ messages: [], toolActivity: [], error: null, planProgress: null, provider: null });
+});

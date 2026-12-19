@@ -114,9 +114,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   updateComponentLive: (componentId, stylePatch) => {
     const state = get();
-    const components = state.components.map((c) =>
-      c.id === componentId ? { ...c, style: { ...c.style, ...stylePatch } } : c,
-    );
+    const components = state.components.map(c => {
+      if (c.id !== componentId) return c;
+      const style = { ...c.style, ...stylePatch };
+      if (("left" in stylePatch || "top" in stylePatch) && (!style.position || style.position === "static")) {
+        style.position = "absolute";
+      }
+      return { ...c, style };
+    });
     set({ components });
   },
 
@@ -181,6 +186,22 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     });
   },
 }));
+
+// Keep the active target valid across project loads, undo and Agent deletions.
+useProjectStore.subscribe((current, previous) => {
+  const ui = useUiStore.getState();
+  if (current.projectId !== previous.projectId) {
+    ui.clearSelection();
+    ui.setSoloedId(null);
+    return;
+  }
+  if (current.components === previous.components || current.components.length > previous.components.length) return;
+  if (!ui.selectedIds.size && !ui.soloedId) return;
+  const existing = new Set(current.components.map(layer => layer.id));
+  if (ui.soloedId && !existing.has(ui.soloedId)) ui.setSoloedId(null);
+  const retained = [...ui.selectedIds].filter(id => existing.has(id));
+  if (retained.length !== ui.selectedIds.size) ui.setSelectedIds(retained);
+});
 
 async function moveHistory(direction: "undo" | "redo") {
   const state = useProjectStore.getState();

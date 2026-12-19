@@ -449,3 +449,26 @@ body {
 .cinema-rail:focus-within { outline:1px solid #ffad86; }
 .cinema-needle { position:absolute; top:13px; bottom:0; left:var(--progress); width:1px; background:white; box-shadow:0 0 9px #fff9; }
 .cinema-needle::before { content:""; position:absolute; left:-4px; width:9px; height:10px; background:white; clip-path:polygon(0 0,100% 0,100% 60%,50% 100%,0 60%); }
+
+header nav a:focus-visible, #lab button:focus-visible {outline:2px solid #ffad86;outline-offset:-3px}
+.lab-controls {background:#131317;border:1px solid #ffffff15;border-radius:18px;padding:14px 18px;font-variant-numeric:tabular-nums}
+.lab-controls input {accent-color:#ff986e;cursor:ew-resize}
+.lab-controls label {color:#d5d0ca}
+.lab-controls label:focus-within,.lab-controls button:last-child:hover {color:#ffab87}
+.lab-navigation {display:flex;justify-content:center;align-items:center;gap:22px;margin:-12px 0 20px;font-size:14px}
+.lab-navigation button {padding:9px;background:#ffffff0e;border-radius:50%;border:1px solid #ffffff20}
+.lab-navigation button:hover {color:#ffab87;border-color:currentColor}
+.lab-grid {scroll-margin-block:80px}
+.lab-grid figure:focus-within,.lab-grid figure:hover {border-color:#ffab8790}
+.lab-grid figure button > span {z-index:1}
+@media (prefers-reduced-motion:no-preference) {
+  .lab-grid figure,.lab-grid canvas,.lab-grid figure button > span {transition:transform .45s cubic-bezier(.2,.7,.2,1),border-color .3s}
+  .lab-grid figure:hover button[aria-pressed=false] canvas {transform:scale(1.055)}
+  .lab-grid figure:hover button > span {transform:scale(1.12)}
+}
+@media (max-width:640px){
+  .lab-controls {gap:14px;justify-content:space-between}
+  .lab-controls label {order:2;width:100%;display:grid;grid-template-columns:1fr minmax(72px,40%) 52px}
+  .lab-controls input {width:100%}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

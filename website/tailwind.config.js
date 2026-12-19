@@ -44,7 +44,7 @@ export default {
         panel2: "#1c1c21",
       },
       fontFamily: {
-        display: ['"Space Grotesk"', '"Noto Serif SC"', "serif"],
+        display: ['"Space Grotesk"', "system-ui", "sans-serif"],
         mono: ['"JetBrains Mono"', '"Noto Sans SC"', "monospace"],
         serif: ['"Noto Serif SC"', '"Songti SC"', "serif"],
         sans: ['"Noto Sans SC"', '"Space Grotesk"', "sans-serif"],

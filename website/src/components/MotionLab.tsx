@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Maximize2, Minimize2, Pause, Play, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Pause, Play, RotateCcw } from "lucide-react";
 import { useCopy } from "@/lib/studio";
 
 const tau = Math.PI * 2;
@@ -109,6 +109,7 @@ export function MotionLab() {
   const text = useCopy();
   const grid = useRef<HTMLDivElement>(null);
   const clock = useRef(1);
+  const lastStudy = useRef<HTMLButtonElement | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
   useEffect(() => {
     function escape(event: KeyboardEvent) {
@@ -117,6 +118,17 @@ export function MotionLab() {
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, []);
+  const step = (delta: number) => setFocus(index => index === null ? null : (index + delta + text.effects.length) % text.effects.length);
+  useEffect(() => {
+    if (focus === null) {
+      lastStudy.current?.scrollIntoView({block:"nearest"});
+      return;
+    }
+    const active = grid.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    lastStudy.current = active ?? null;
+    active?.focus({preventScroll: true});
+    grid.current?.scrollIntoView({block: "nearest"});
+  }, [focus]);
   const [speed, setSpeed] = useState(1);
   const [power, setPower] = useState(1);
   const [playing, setPlaying] = useState(() => !matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -141,7 +153,7 @@ export function MotionLab() {
   }, [speed, power, playing, focus]);
   return <section id="lab" className="max-w-6xl mx-auto px-5 pt-20 pb-28 scroll-mt-14">
     <h2 className="font-display text-4xl md:text-5xl tracking-tight">{text.lab}</h2>
-    <div className="flex flex-wrap items-center gap-5 my-8 text-sm">
+    <div className="lab-controls flex flex-wrap items-center gap-5 my-8 text-sm">
       <button className="bg-paper text-ink p-3 rounded-full" aria-label={playing ? text.pause : text.play} onClick={() => setPlaying(!playing)}>
         {playing ? <Pause size={16}/> : <Play size={16}/>}
       </button>
@@ -149,10 +161,19 @@ export function MotionLab() {
       <label className="flex gap-3 items-center">{text.intensity}<input type="range" min=".2" max="1.4" step=".01" value={power} onChange={e => setPower(+e.target.value)}/>{Math.round(power * 100)}%</label>
       <button className="flex items-center gap-2" onClick={() => {setSpeed(1); setPower(1);}}><RotateCcw size={15}/>{text.reset}</button>
     </div>
-    <div ref={grid} className="lab-grid grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    {focus !== null && <div className="lab-navigation">
+      <button aria-label={text.effects[(focus+text.effects.length-1)%text.effects.length]} onClick={() => step(-1)}><ChevronLeft size={18}/></button>
+      <span aria-live="polite">{focus+1} / {text.effects.length}　{text.effects[focus]}</span>
+      <button aria-label={text.effects[(focus+1)%text.effects.length]} onClick={() => step(1)}><ChevronRight size={18}/></button>
+    </div>}
+    <div ref={grid} onKeyDown={event => {
+      if (focus === null || !["ArrowLeft","ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      step(event.key === "ArrowLeft" ? -1 : 1);
+    }} className="lab-grid grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
       {text.effects.map((name, i) => <figure key={i} hidden={focus !== null && focus !== i}
         className={`overflow-hidden border border-edge rounded-2xl bg-ink2 ${focus === i ? "col-span-full" : i % 3 === 0 ? "lg:col-span-2" : ""}`}>
-        <button className="relative block w-full group" aria-label={text.expand + " " + name}
+        <button className="relative block w-full group" aria-label={(focus === i ? text.exit : text.expand) + " " + name}
           aria-pressed={focus === i} onClick={() => setFocus(focus === i ? null : i)}>
           <span className="absolute top-4 right-4 rounded-full bg-black/50 p-2 text-white/80">
             {focus === i ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}
