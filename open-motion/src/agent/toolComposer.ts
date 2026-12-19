@@ -1285,7 +1285,9 @@ const PATTERNS: CompositionPattern[] = [
         "resolution", "closure", "wind down", "settle down",
         "story", "narrative", "cinematic sequence",
       ];
-      const matched = narrativeKeywords.some((k) => msg.includes(k));
+      // Match complete phrases so "question", "request" and "history" stay conversational.
+      const words = " " + msg.replace(/[^a-z0-9]+/gi, " ") + " ";
+      const matched = narrativeKeywords.some(keyword => words.includes(" " + keyword + " "));
       if (!matched) return null;
       // Guard: "emotion journey" belongs to emotion intelligence, not storytelling
       if (has(msg, "emotion")) return null;

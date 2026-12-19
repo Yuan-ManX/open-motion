@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { composeStructuredPlan, planRevision, resolveSelectedLayer } from "../../agent/planExecutor.js";
 import type { ChatEvent, ChatPlanPreview, PlanReceipt } from "@openmotion/shared";
 import { HttpError } from "../middleware/error.js";
@@ -128,12 +129,19 @@ export async function chat(
   };
 }
 
-const activeChatProjects = new Set<string>();
+// The opaque turn ID fences late stop requests from a newer turn in the same project.
+const activeChatProjects = new Map<string, { turnId: string; controller: AbortController }>();
+
+export function interruptChat(projectId: string, turnId: string): void {
+  const active = activeChatProjects.get(projectId);
+  if (!active || active.turnId !== turnId) throw new HttpError(409, "This turn is no longer active.");
+  active.controller.abort();
+}
 
 export async function chatStream(
   projectId: string,
   message: string,
-  onMeta: (providerName: string) => void,
+  onMeta: (providerName: string, turnId: string) => void,
   onEvent: (event: ChatEvent) => void,
   model?: string,
   signal?: AbortSignal,
@@ -142,28 +150,44 @@ export async function chatStream(
 ): Promise<void> {
   ensureProjectExists(projectId);
   if (activeChatProjects.has(projectId)) throw new HttpError(409, "An Agent turn is already running for this project.");
-  activeChatProjects.add(projectId);
+  const turnId = randomUUID();
+  const controller = new AbortController();
+  const turnSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+  activeChatProjects.set(projectId, { turnId, controller });
   try {
     const provider = await resolveProvider(model);
-    onMeta(provider.name);
+    if (signal?.aborted) return;
+    onMeta(provider.name, turnId);
 
     let hadSpecChange = false;
+    let needsSnapshot = false;
     let terminalEvent: Extract<ChatEvent, { type: "done" | "error" }> | undefined;
     const wrappedEvent: (event: ChatEvent) => void = (event) => {
       if (event.type === "done" || event.type === "error") {
         terminalEvent = event;
         return;
       }
-      if (event.type === "tool_result" && event.specChanged) hadSpecChange = true;
+      if (event.type === "tool_result" && event.specChanged) {
+        hadSpecChange = true;
+        needsSnapshot = true;
+      }
+      if (event.type === "spec_update") needsSnapshot = false;
       onEvent(event);
     };
 
-    await orchestrate({ projectId, userMessage: message, provider, model, signal, selectedComponentId, reviewedPlan, onEvent: wrappedEvent });
+    await orchestrate({ projectId, userMessage: message, provider, model, signal: turnSignal, selectedComponentId, reviewedPlan, onEvent: wrappedEvent });
 
     // After orchestration completes, if the spec was mutated, run the quality
     // pipeline and emit a report so the frontend can render the grade.
     if (signal?.aborted) return;
-    if (hadSpecChange && terminalEvent?.type === "done") {
+    if (needsSnapshot) {
+      const snapshot = getProjectSpec(projectId);
+      if (snapshot) onEvent({ type: "spec_update", project: snapshot.project, components: snapshot.components });
+    }
+    if (controller.signal.aborted && !terminalEvent) {
+      terminalEvent = { type: "done", message: "Turn stopped.", tokensIn: 0, tokensOut: 0 };
+    }
+    if (!turnSignal.aborted && hadSpecChange && terminalEvent?.type === "done") {
       const spec = getProjectSpec(projectId);
       if (spec && spec.components.length > 0) {
         try {
@@ -200,6 +224,7 @@ export function listProjectMessages(projectId: string) {
 
 export function clearProjectMessages(projectId: string): void {
   ensureProjectExists(projectId);
+  if (activeChatProjects.has(projectId)) throw new HttpError(409, "Stop the active turn first.");
   clearMessages(projectId);
   clearMemory(projectId);
 }

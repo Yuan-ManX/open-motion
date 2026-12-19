@@ -6,12 +6,17 @@ import { validate, validated } from "../middleware/validate.js";
 import { createRateLimiter } from "../middleware/rateLimit.js";
 import { runAsync } from "../../utils/async.js";
 import { config } from "../../config.js";
-import { chat, chatStream, previewChatPlan, listProjectMessages, clearProjectMessages } from "../services/chatService.js";
+import { chat, chatStream, interruptChat, previewChatPlan, listProjectMessages, clearProjectMessages } from "../services/chatService.js";
 import { initSse } from "../sse.js";
 
 export const chatRouter = Router();
 
 const chatRateLimit = createRateLimiter(config.CHAT_RATE_LIMIT_MAX, config.RATE_LIMIT_WINDOW_MS);
+
+chatRouter.post("/projects/:id/chat/turns/:turnId/interrupt", (req, res) => {
+  interruptChat(req.params.id, req.params.turnId);
+  res.status(202).json({ accepted: true });
+});
 
 chatRouter.post(
   "/projects/:id/chat/preview",
@@ -47,7 +52,7 @@ chatRouter.post(
       await chatStream(
         projectId,
         message,
-        (providerName) => stream.send({ type: "meta", provider: providerName }),
+        (providerName, turnId) => stream.send({ type: "meta", provider: providerName, turnId }),
         (event: ChatEvent) => {
           stream.send(event);
           if (event.type === "done" || event.type === "error") stream.done();
