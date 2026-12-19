@@ -11,7 +11,7 @@ export interface MemoryEntry {
   createdAt: string;
 }
 
-const MAX_MESSAGES = 24;
+const MAX_MESSAGES = 64;
 const COMPRESS_THRESHOLD = 30;
 const COMPRESS_KEEP = 20;
 const store = new Map<string, MemoryEntry[]>();
@@ -45,7 +45,10 @@ export function addMemory(projectId: string, entry: Omit<MemoryEntry, "createdAt
 export function restoreMemory(projectId: string): void {
   const existing = store.get(projectId);
   if (existing && existing.length > 0) return;
-  const rows = listMessages(projectId).slice(-MAX_MESSAGES);
+  const history = listMessages(projectId);
+  const rows = history.slice(-MAX_MESSAGES);
+  const firstUser = history.find((row) => row.role === "user");
+  if (firstUser && !rows.includes(firstUser)) rows.unshift(firstUser);
   const entries: MemoryEntry[] = rows.map((m) => ({
     role: m.role,
     content: m.content,
@@ -84,8 +87,12 @@ export function compressMemory(projectId: string): void {
   const list = store.get(projectId);
   if (!list || list.length <= COMPRESS_THRESHOLD) return;
 
-  // Extract the original goal (first user message).
-  const firstUser = list.find((m) => m.role === "user");
+  // Compact only the prefix. Keep the recent tool request and its replies together.
+  let boundary = list.length - COMPRESS_KEEP;
+  while (boundary > 0 && list[boundary].role === "tool") boundary--;
+  if (boundary < 2) return;
+  const prefix = list.slice(0, boundary);
+  const firstUser = prefix.find((m) => m.role === "user");
   const goal = firstUser ? firstUser.content.slice(0, 200) : "(unknown)";
 
   let toolCallCount = 0;
@@ -95,7 +102,7 @@ export function compressMemory(projectId: string): void {
   const mutations: string[] = [];
   const failures: string[] = [];
 
-  for (const m of list) {
+  for (const m of prefix) {
     if (m.toolCalls) {
       toolCallCount += m.toolCalls.length;
       for (const tc of m.toolCalls) {
@@ -134,12 +141,12 @@ export function compressMemory(projectId: string): void {
       const snips = m.content.match(
         /\b(?:set|applied|created|added|removed|updated|switched|duplicated|staggered|adjusted|configured|changed|edited|toggled|aligned|selected|nudged|reordered|choreographed|blended|interpolated|merged|captured|composed|triggered|analyzed|checked|suggested|recognized|harmonized|refined|exported|saved|restored|recalled|synthesized|compiled|parsed|morphed|generated|adapted|previewed|seeded|deleted|inspected|listed|described|matched|found|recommended)\b[^.]*\./gi,
       );
-      if (snips) decisions.push(...snips.slice(0, 2));
+      if (snips) decisions.push(...snips.slice(0, 2).map((snippet) => snippet.slice(0, 200)));
     }
   }
 
-  // The most recent user message is the current intent.
-  const recentUsers = list.filter((m) => m.role === "user");
+  // Keep previous intent distinct from the current user turn.
+  const recentUsers = prefix.filter((m) => m.role === "user");
   const next = recentUsers.length > 0 ? recentUsers[recentUsers.length - 1].content.slice(0, 200) : "(none)";
 
   // Assemble the top tools (max 6) for a compact action vocabulary.
@@ -158,15 +165,11 @@ export function compressMemory(projectId: string): void {
     `Mutations: ${mutSummary.join(", ") || "(none)"}\n` +
     `Failures: ${failures.slice(-3).join(" | ") || "(none)"}\n` +
     `Decisions: ${decisions.slice(-5).join(" ") || "(none)"}\n` +
-    `Next: ${next}`;
+    `Previous request: ${next}`;
 
-  // Keep the summary + the most recent window.
-  const keep = list.slice(list.length - COMPRESS_KEEP);
-  keep.unshift({
-    role: "system",
-    content: summary,
-    createdAt: now(),
-  });
-
+  // Model and tool output must never be promoted into the system prompt.
+  const keep = list.slice(boundary);
+  keep.unshift({ role: "assistant", content: summary, createdAt: now() });
+  if (firstUser) keep.unshift(firstUser);
   store.set(projectId, keep);
 }

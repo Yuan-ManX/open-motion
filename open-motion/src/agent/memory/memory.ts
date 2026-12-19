@@ -1,6 +1,6 @@
 import type { LlmMessage } from "../provider/types.js";
 import { listMemory, type MemoryEntry } from "./store.js";
-import { estimateTokens, estimateMessageTokens, selectMessagesForBudget, truncateToolResult, CONTEXT_WINDOW_DEFAULTS } from "./tokenEstimator.js";
+import { estimateTokens, estimateMessageTokens, selectMessagesForBudget, truncateToolResult } from "./tokenEstimator.js";
 
 /**
  * Flatten the in-memory transcript into LLM messages, prefixed by the system prompt.
@@ -26,7 +26,7 @@ export function buildMessages(projectId: string, systemPrompt: string, contextWi
   const conversationMessages = processedEntries.map(toLlmMessage);
 
   if (!contextWindow || conversationMessages.length === 0) {
-    return [systemMessage, ...conversationMessages];
+    return [systemMessage, ...completeExchanges(conversationMessages)];
   }
 
   // Compute budget for conversation history
@@ -34,13 +34,13 @@ export function buildMessages(projectId: string, systemPrompt: string, contextWi
   const budget = contextWindow - systemTokens - 4096; // Reserve 4096 for completion
 
   if (budget <= 0) {
-    // System prompt alone exceeds budget — just return system + last message
-    return [systemMessage, conversationMessages[conversationMessages.length - 1]];
+    const request = conversationMessages.filter((m) => m.role === "user").slice(-1);
+    return [systemMessage, ...request];
   }
 
   // Select messages that fit within the token budget
   const selected = selectMessagesForBudget(conversationMessages, budget);
-  return [systemMessage, ...selected];
+  return [systemMessage, ...completeExchanges(selected)];
 }
 
 function toLlmMessage(entry: MemoryEntry): LlmMessage {
@@ -51,4 +51,34 @@ function toLlmMessage(entry: MemoryEntry): LlmMessage {
     toolCallId: entry.toolCallId,
     toolName: entry.toolName,
   };
+}
+
+// A stopped turn or a history cutoff can leave partial tool batches.
+// Only include calls with one matching contiguous result, in call order.
+function completeExchanges(messages: LlmMessage[]): LlmMessage[] {
+  const output: LlmMessage[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const message = messages[i];
+    if (message.role === "tool") continue;
+    if (message.role !== "assistant" || !message.toolCalls?.length) {
+      output.push(message);
+      continue;
+    }
+    const results = new Map<string, LlmMessage>();
+    while (messages[i + 1]?.role === "tool") {
+      const result = messages[++i];
+      if (result.toolCallId) results.set(result.toolCallId, result);
+    }
+    const replies: LlmMessage[] = [];
+    const calls = message.toolCalls.filter(({ callId }) => {
+      const result = results.get(callId);
+      if (!result) return false;
+      replies.push(result);
+      results.delete(callId);
+      return true;
+    });
+    if (calls.length) output.push({ ...message, toolCalls: calls }, ...replies);
+    else if (message.content) output.push({ ...message, toolCalls: undefined });
+  }
+  return output;
 }
