@@ -1,3 +1,4 @@
+import { InsertTools, type Shape } from "./InsertTools.js";
 import { useLayoutEffect, useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { commitCanvasEdit, useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
@@ -11,7 +12,7 @@ import { AlignmentToolbar } from "./AlignmentToolbar.js";
 import { SelectionOverlay } from "./SelectionOverlay.js";
 import { QuickActionBar } from "./QuickActionBar.js";
 import { CanvasMinimap } from "./CanvasMinimap.js";
-import { MultiSelectGizmo } from "./MultiSelectGizmo.js";
+import { MultiSelectGizmo, type ComponentBox } from "./MultiSelectGizmo.js";
 import { MotionPathOverlay } from "./MotionPathOverlay.js";
 import { PerformanceMonitor } from "./PerformanceMonitor.js";
 import { CanvasEmptyState } from "./CanvasEmptyState.js";
@@ -120,6 +121,32 @@ export function MotionCanvas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [visibleComponents, replayKey, playbackSpeed],
   );
+
+  // Measure in unscaled layout coordinates. A normal-flow layer may have
+  // neither an explicit origin nor a fixed size in the motion spec.
+  const [boxes, setBoxes] = useState<ComponentBox[]>([]);
+  useLayoutEffect(() => {
+    if (!stage.current || !selectedIds.size) {
+      setBoxes(previous => previous.length ? [] : previous);
+      return;
+    }
+    const elements = Array.from(stage.current.querySelectorAll<HTMLElement>("[data-om-component-id]"));
+    const measure = () => {
+      const next = elements.flatMap(el => {
+        const id = el.dataset.omComponentId;
+        if (!id || !selectedIds.has(id)) return [];
+        return [{ id, left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight }];
+      });
+      setBoxes(previous => previous.length === next.length && previous.every((box, i) =>
+        box.id === next[i].id && box.left === next[i].left && box.top === next[i].top &&
+        box.width === next[i].width && box.height === next[i].height) ? previous : next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    elements.forEach(el => observer.observe(el));
+    return () => observer.disconnect();
+  }, [selectedIds, nodes, canvasSize]);
+  const selectedBox = boxes.find(box => box.id === selectedId);
 
   // Seek only authored layer animations. Selection and UI transitions keep their own clocks.
   useLayoutEffect(() => {
@@ -261,19 +288,35 @@ export function MotionCanvas() {
     setCanvasPan({ x: 0, y: 0 });
   }, [CANVAS_W, CANVAS_H, setCanvasZoom, setCanvasPan]);
 
+  useEffect(() => {
+    const area = canvasAreaRef.current;
+    if (!area) return;
+    let previousFit = 1;
+    const observer = new ResizeObserver(() => {
+      const { canvasZoom, canvasPan } = useUiStore.getState();
+      if (canvasPan.x || canvasPan.y || Math.abs(canvasZoom - previousFit) > .001) return;
+      fitToScreen();
+      previousFit = useUiStore.getState().canvasZoom;
+    });
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [fitToScreen]);
+
   const frameSelected = useCallback(() => {
     if (!selectedId) { fitToScreen(); return; }
     const comp = components.find((c) => c.id === selectedId);
     if (!comp) { fitToScreen(); return; }
-    const w = Number(comp.style.width) || CANVAS_W;
-    const h = Number(comp.style.height) || CANVAS_H;
+    const w = parsePx(comp.style.width, CANVAS_W, CANVAS_W);
+    const h = parsePx(comp.style.height, CANVAS_H, CANVAS_H);
     const area = canvasAreaRef.current;
     if (!area) return;
     const rect = area.getBoundingClientRect();
     const padding = 80;
     const scale = Math.min((rect.width - padding) / w, (rect.height - padding) / h, 3);
     setCanvasZoom(scale);
-    setCanvasPan({ x: 0, y: 0 });
+    const centerX = parsePx(comp.style.left, 0, CANVAS_W) + w / 2;
+    const centerY = parsePx(comp.style.top, 0, CANVAS_H) + h / 2;
+    setCanvasPan({ x: (CANVAS_W / 2 - centerX) * scale, y: (CANVAS_H / 2 - centerY) * scale });
   }, [selectedId, components, CANVAS_W, CANVAS_H, setCanvasZoom, setCanvasPan, fitToScreen]);
 
   // Auto-fit canvas to center generated content after AI generation.
@@ -343,14 +386,12 @@ export function MotionCanvas() {
           const my = (rect.y - (cRect.top - (canvasAreaRef.current?.getBoundingClientRect().top ?? 0))) * scaleY;
           const mw = rect.w * scaleX;
           const mh = rect.h * scaleY;
-          const intersected = components.filter((c) => {
-            const s = c.style as Record<string, string | number> | undefined;
-            const cl = typeof s?.left === "number" ? s.left : parseFloat(String(s?.left ?? "0")) || 0;
-            const ct = typeof s?.top === "number" ? s.top : parseFloat(String(s?.top ?? "0")) || 0;
-            const cw = typeof s?.width === "number" ? s.width : parseFloat(String(s?.width ?? "100")) || 100;
-            const ch = typeof s?.height === "number" ? s.height : parseFloat(String(s?.height ?? "100")) || 100;
-            return cl < mx + mw && cl + cw > mx && ct < my + mh && ct + ch > my;
-          }).map((c) => c.id);
+          const intersected = Array.from(canvasEl.querySelectorAll<HTMLElement>("[data-om-component-id]")).flatMap(el => {
+            const id = el.dataset.omComponentId;
+            if (!id || useUiStore.getState().lockedIds.has(id)) return [];
+            return el.offsetLeft < mx + mw && el.offsetLeft + el.offsetWidth > mx &&
+              el.offsetTop < my + mh && el.offsetTop + el.offsetHeight > my ? [id] : [];
+          });
           if (intersected.length > 0) {
             useUiStore.getState().setSelectedIds(intersected);
           }
@@ -392,8 +433,8 @@ export function MotionCanvas() {
       const comp = useProjectStore.getState().components.find((c) => c.id === drag.componentId);
       if (comp) {
         const s = comp.style as Record<string, string | number>;
-        const w = parsePx(s.width, 100);
-        const h = parsePx(s.height, 100);
+        const w = parsePx(s.width, 100, canvasSize.width);
+        const h = parsePx(s.height, 100, canvasSize.height);
         const guideResult = computeGuides(
           drag.componentId,
           { left: newLeft, top: newTop, width: w, height: h },
@@ -468,14 +509,13 @@ export function MotionCanvas() {
     setCanvasZoom(canvasZoom * factor);
   }, [canvasZoom, setCanvasZoom]);
 
-  const handleAddShape = useCallback(async (shape: "rectangle" | "circle" | "text" | "triangle" | "star" | "polygon" | "line" | "arrow") => {
+  const handleAddShape = useCallback(async (shape: Shape) => {
     if (!projectId) return;
     const names: Record<string, string> = {
       rectangle: "Rectangle", circle: "Circle", text: "Text",
       triangle: "Triangle", star: "Star", polygon: "Pentagon",
       line: "Line", arrow: "Arrow",
     };
-    const comp = await api.createComponent(projectId, { name: names[shape] });
     const baseStyle: Record<string, string | number> = { position: "absolute" };
     if (shape === "rectangle") {
       baseStyle.left = "40%"; baseStyle.top = "40%"; baseStyle.width = 120; baseStyle.height = 80;
@@ -506,10 +546,23 @@ export function MotionCanvas() {
       baseStyle.backgroundColor = "#e5e5e5";
       baseStyle.clipPath = "polygon(0% 40%, 60% 40%, 60% 0%, 100% 50%, 60% 100%, 60% 60%, 0% 60%)";
     }
-    await api.patchComponent(projectId, comp.id, { style: baseStyle });
-    await loadProject(projectId);
+    const comp = await api.createComponent(projectId, { name: names[shape], style: baseStyle });
+    if (useProjectStore.getState().projectId !== projectId) return;
+    useProjectStore.getState().addComponentLocal(comp);
     selectComponent(comp.id);
-  }, [projectId, loadProject, selectComponent]);
+  }, [projectId, selectComponent]);
+
+  function resizeBoard(size: {width:number; height:number}) {
+    if (CANVAS_W === size.width && CANVAS_H === size.height) return;
+    if (!projectId) setCanvasSize(size);
+    else void setArtboard(size).catch(() => {
+      if (useProjectStore.getState().projectId === projectId) {
+        useProjectStore.setState({ historyError: "Canvas size could not be saved." });
+      }
+    });
+    setCanvasZoom(1);
+    setCanvasPan({x:0,y:0});
+  }
 
   const cursorStyle = isPanning ? "grabbing" : spaceHeld ? "grab" : "default";
   const artboardBg = String(project?.tokens?.artboardBackground ?? "");
@@ -519,61 +572,52 @@ export function MotionCanvas() {
 
   return (
     <div className="flex flex-col h-full bg-ink rounded-xl border border-edge overflow-hidden">
-      {/* Canvas toolbar */}
-      <div className="px-3 py-1.5 border-b border-edge flex items-center gap-2 bg-panel flex-shrink-0">
+      <div className="canvas-header">
+      {projectId && <InsertTools key={projectId} insert={handleAddShape}/>}
+      <div className="canvas-tools px-3 py-1.5 border-b border-edge flex items-center gap-2 bg-panel flex-shrink-0">
         <span className="text-[10px] uppercase tracking-wide text-gray-500">Canvas</span>
         <div className="flex items-center gap-1">
-          <input
-            type="number"
-            min={MIN_DIM}
-            max={MAX_DIM}
-            step={16}
-            value={CANVAS_W}
-            onChange={(e) => {
-              const w = Math.min(MAX_DIM, Math.max(MIN_DIM, Number(e.target.value) || MIN_DIM));
-              setCanvasSize({ width: w, height: CANVAS_H });
-            }}
-            onBlur={() => void setArtboard({ width: CANVAS_W, height: CANVAS_H })}
-            className="w-14 bg-panel2 border border-edge rounded px-1 py-0.5 text-[10px] text-gray-100 font-mono focus:outline-none focus:border-accent"
-            aria-label="Canvas width in pixels"
-          />
-          <span className="text-[10px] text-gray-600">×</span>
-          <input
-            type="number"
-            min={MIN_DIM}
-            max={MAX_DIM}
-            step={16}
-            value={CANVAS_H}
-            onChange={(e) => {
-              const h = Math.min(MAX_DIM, Math.max(MIN_DIM, Number(e.target.value) || MIN_DIM));
-              setCanvasSize({ width: CANVAS_W, height: h });
-            }}
-            onBlur={() => void setArtboard({ width: CANVAS_W, height: CANVAS_H })}
-            className="w-14 bg-panel2 border border-edge rounded px-1 py-0.5 text-[10px] text-gray-100 font-mono focus:outline-none focus:border-accent"
-            aria-label="Canvas height in pixels"
-          />
+          {(["width","height"] as const).map(axis => (
+            <label key={axis} className="canvas-dimension">
+              {axis === "height" && <span>×</span>}
+              <input key={canvasSize[axis]} type="number" min={MIN_DIM} max={MAX_DIM}
+                aria-label={`Canvas ${axis} in pixels`} defaultValue={canvasSize[axis]}
+                onFocus={event => event.currentTarget.select()}
+                onKeyDown={event => {
+                  if (event.key === "Escape") event.currentTarget.value = String(canvasSize[axis]);
+                  if (event.key === "Enter" || event.key === "Escape") {
+                    event.stopPropagation();
+                    event.currentTarget.blur();
+                  }
+                }}
+                onBlur={event => {
+                  const value = event.currentTarget.valueAsNumber;
+                  const next = Number.isFinite(value) ? Math.min(MAX_DIM, Math.max(MIN_DIM, Math.round(value))) : canvasSize[axis];
+                  event.currentTarget.value = String(next);
+                  resizeBoard({...canvasSize, [axis]: next});
+                }}/>
+            </label>
+          ))}
+          <label className="tool-picker" title="Artboard presets">
+            ▾
+            <select aria-label="Artboard presets" value="" onChange={event => {
+              const [width,height] = event.target.value.split("x").map(Number);
+              resizeBoard({width,height});
+            }}>
+              <option value="" disabled>Canvas</option>
+              {["640x360","1280x720","1920x1080","1080x1920","1080x1080","1080x1350"].map(value =>
+                <option key={value} value={value}>{value.replace("x"," × ")}</option>)}
+            </select>
+          </label>
         </div>
-        {/* Shape creation buttons */}
-        {projectId && (
-          <div className="flex items-center gap-0.5 ml-1">
-            <button onClick={() => handleAddShape("rectangle")} className="w-6 h-6 flex items-center justify-center text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded" title="Add rectangle" aria-label="Add rectangle">▭</button>
-            <button onClick={() => handleAddShape("circle")} className="w-6 h-6 flex items-center justify-center text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded" title="Add circle" aria-label="Add circle">○</button>
-            <button onClick={() => handleAddShape("triangle")} className="w-6 h-6 flex items-center justify-center text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded" title="Add triangle" aria-label="Add triangle">△</button>
-            <button onClick={() => handleAddShape("star")} className="w-6 h-6 flex items-center justify-center text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded" title="Add star" aria-label="Add star">★</button>
-            <button onClick={() => handleAddShape("polygon")} className="w-6 h-6 flex items-center justify-center text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded" title="Add pentagon" aria-label="Add pentagon">⬠</button>
-            <button onClick={() => handleAddShape("line")} className="w-6 h-6 flex items-center justify-center text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded" title="Add line" aria-label="Add line">─</button>
-            <button onClick={() => handleAddShape("arrow")} className="w-6 h-6 flex items-center justify-center text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded" title="Add arrow" aria-label="Add arrow">➤</button>
-            <button onClick={() => handleAddShape("text")} className="w-6 h-6 flex items-center justify-center text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded" title="Add text" aria-label="Add text">T</button>
-          </div>
-        )}
         <div className="ml-auto flex items-center gap-1">
-          <button onClick={() => setShowGrid((v) => !v)} className={`px-2 py-0.5 text-[10px] rounded ${showGrid ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle grid" aria-label="Toggle grid" aria-pressed={showGrid}>⊞</button>
-          <button onClick={() => setSnapToGrid(!snapToGrid)} className={`px-2 py-0.5 text-[10px] rounded ${snapToGrid ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Snap to grid" aria-label="Toggle snap to grid" aria-pressed={snapToGrid}>🧲</button>
-          <button onClick={() => setShowRulers(!showRulers)} className={`px-2 py-0.5 text-[10px] rounded ${showRulers ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle rulers" aria-label="Toggle rulers" aria-pressed={showRulers}>📊</button>
-          <button onClick={() => setOnionSkin({ enabled: !onionSkin.enabled })} className={`px-2 py-0.5 text-[10px] rounded ${onionSkin.enabled ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle onion skin" aria-label="Toggle onion skin" aria-pressed={onionSkin.enabled}>◊</button>
-          <button onClick={() => setShowMotionPaths(!showMotionPaths)} className={`px-2 py-0.5 text-[10px] rounded ${showMotionPaths ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle motion paths" aria-label="Toggle motion paths" aria-pressed={showMotionPaths}>∿</button>
-          <button onClick={() => setShowPerformanceMonitor(!showPerformanceMonitor)} className={`px-2 py-0.5 text-[10px] rounded ${showPerformanceMonitor ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle performance monitor" aria-label="Toggle performance monitor" aria-pressed={showPerformanceMonitor}>⚙</button>
-          <button onClick={() => setPreviewOpen(true)} className="px-2 py-0.5 text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded" title="Fullscreen preview" aria-label="Open fullscreen preview">⤢</button>
+          <button onClick={() => setShowGrid((v) => !v)} className={`px-2 py-0.5 text-[10px] rounded ${showGrid ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle grid" aria-label="Toggle grid" aria-pressed={showGrid}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M4 4h16v16H4ZM4 12h16M12 4v16"/></svg></button>
+          <button onClick={() => setSnapToGrid(!snapToGrid)} className={`px-2 py-0.5 text-[10px] rounded ${snapToGrid ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Snap to grid" aria-label="Toggle snap to grid" aria-pressed={snapToGrid}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M4 4v9a8 8 0 0 0 16 0V4h-5v9a3 3 0 0 1-6 0V4ZM4 8h5m6 0h5"/></svg></button>
+          <button onClick={() => setShowRulers(!showRulers)} className={`px-2 py-0.5 text-[10px] rounded ${showRulers ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle rulers" aria-label="Toggle rulers" aria-pressed={showRulers}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 6h18v12H3ZM7 6v6m5-6v3m5-3v6"/></svg></button>
+          <button onClick={() => setOnionSkin({ enabled: !onionSkin.enabled })} className={`px-2 py-0.5 text-[10px] rounded ${onionSkin.enabled ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle onion skin" aria-label="Toggle onion skin" aria-pressed={onionSkin.enabled}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M15 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0M21 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0"/></svg></button>
+          <button onClick={() => setShowMotionPaths(!showMotionPaths)} className={`px-2 py-0.5 text-[10px] rounded ${showMotionPaths ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle motion paths" aria-label="Toggle motion paths" aria-pressed={showMotionPaths}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 18C8 -14 16 38 22 6"/></svg></button>
+          <button onClick={() => setShowPerformanceMonitor(!showPerformanceMonitor)} className={`px-2 py-0.5 text-[10px] rounded ${showPerformanceMonitor ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle performance monitor" aria-label="Toggle performance monitor" aria-pressed={showPerformanceMonitor}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 12H7L10 4l4 16 3-8h5"/></svg></button>
+          <button onClick={() => setPreviewOpen(true)} className="px-2 py-0.5 text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded" title="Fullscreen preview" aria-label="Open fullscreen preview"><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
           <div className="flex items-center border border-edge rounded overflow-hidden">
             <button onClick={zoomOut} className="w-6 h-6 flex items-center justify-center text-xs text-gray-400 hover:text-accent bg-panel2" title="Zoom out" aria-label="Zoom out">−</button>
             <span className="text-[10px] text-gray-500 font-mono w-10 text-center bg-panel border-l border-r border-edge py-0.5">{Math.round(canvasZoom * 100)}%</span>
@@ -585,6 +629,7 @@ export function MotionCanvas() {
         </div>
       </div>
 
+      </div>
       {/* Canvas area */}
       <div
         ref={canvasAreaRef}
@@ -682,12 +727,14 @@ export function MotionCanvas() {
           className={`relative fade-in-up ${flashKey > 0 ? "gen-flash" : ""}`}
           style={{
             width: CANVAS_W,
+            flexShrink: 0,
+            visibility: nodes.length ? "visible" : "hidden",
             height: CANVAS_H,
             transform: `translate(${canvasPan.x}px, ${canvasPan.y}px) scale(${canvasZoom})`,
             transformOrigin: "center center",
             background: canvasBg,
             borderRadius: 8,
-            border: "1px solid #262626",
+            outline: "1px solid #262626",
             boxShadow: "0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.02)",
           }}
           onMouseLeave={() => setHoveredId(null)}
@@ -733,7 +780,7 @@ export function MotionCanvas() {
                   if (isLocked) return;
                   const cl = findListener("click");
                   if (cl && cl.action) executeListenerAction(cl.action as Record<string, unknown>);
-                  if (e.shiftKey) {
+                  if (e.shiftKey || e.metaKey || e.ctrlKey) {
                     toggleSelection(node.componentId);
                   } else {
                     selectComponent(isSelected && selectedIds.size === 1 ? null : node.componentId);
@@ -756,12 +803,11 @@ export function MotionCanvas() {
                   if (cl && cl.action) executeListenerAction(cl.action as Record<string, unknown>);
                   // Initiate drag-to-move when: left button, not space-panning,
                   // not shift-multiselecting, and component is not locked.
-                  if (e.button === 0 && !spaceHeld && !e.shiftKey && !isLocked && !useProjectStore.getState().historyBusy) {
+                  if (e.button === 0 && !spaceHeld && !e.shiftKey && !e.metaKey && !e.ctrlKey && !isLocked && !useProjectStore.getState().historyBusy) {
                     const comp = components.find((c) => c.id === node.componentId);
                     if (comp) {
-                      const s = comp.style as Record<string, string | number>;
-                      const startLeft = typeof s?.left === "number" ? s.left : parseFloat(String(s?.left ?? "0")) || 0;
-                      const startTop = typeof s?.top === "number" ? s.top : parseFloat(String(s?.top ?? "0")) || 0;
+                      const startLeft = (e.currentTarget as HTMLElement).offsetLeft;
+                      const startTop = (e.currentTarget as HTMLElement).offsetTop;
                       componentDragRef.current = {
                         componentId: node.componentId,
                         before: components,
@@ -795,7 +841,6 @@ export function MotionCanvas() {
                     className={`${node.className} ${isLocked ? "cursor-not-allowed" : "cursor-pointer"} ${outlineClass}`}
                     data-om-name={node.name}
                     data-om-component-id={node.componentId}
-                    style={isLocked ? { opacity: 0.5 } : undefined}
                     {...mediaProps}
                     {...eventHandlers}
                   />
@@ -808,12 +853,10 @@ export function MotionCanvas() {
                   className={`${node.className} ${isLocked ? "cursor-not-allowed" : "cursor-pointer"} ${outlineClass}`}
                   data-om-name={node.name}
                   data-om-component-id={node.componentId}
-                  style={isLocked ? { opacity: 0.5 } : undefined}
                   {...mediaProps}
                   {...eventHandlers}
                 >
                   {isMediaTag ? null : node.content}
-                  {isLocked && <span className="ml-1 text-[9px] text-gray-500">🔒</span>}
                 </Tag>
               );
             })}
@@ -839,10 +882,10 @@ export function MotionCanvas() {
           <PerformanceMonitor />
 
           {/* Selection overlay with resize/rotate handles (single selection) */}
-          {selectedId && selectedIds.size <= 1 && <SelectionOverlay />}
+          {selectedBox && selectedIds.size === 1 && !lockedIds.has(selectedBox.id) && <SelectionOverlay box={selectedBox} />}
 
           {/* Multi-select group gizmo (2+ selected) */}
-          {selectedIds.size > 1 && <MultiSelectGizmo />}
+          {selectedIds.size > 1 && <MultiSelectGizmo boxes={boxes.filter(box => !lockedIds.has(box.id))} />}
 
           {/* Onion skin ghost frames */}
           {onionSkin.enabled && selectedId && (() => {
@@ -870,12 +913,10 @@ export function MotionCanvas() {
           )}
 
           {/* Quick action floating toolbar */}
-          {selectedId && <QuickActionBar />}
+          {selectedBox && selectedIds.size === 1 && <QuickActionBar key={selectedBox.id} box={selectedBox} />}
         </div>
+        <CanvasMinimap area={canvasAreaRef} />
       </div>
-
-      {/* Canvas minimap for navigation */}
-      <CanvasMinimap />
 
       {/* Status bar */}
       <div className="px-3 py-1 border-t border-edge flex items-center gap-2 text-[10px] text-gray-600 bg-panel flex-shrink-0">

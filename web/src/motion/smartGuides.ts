@@ -10,10 +10,11 @@ export interface Box {
   height: number;
 }
 
-export function parsePx(v: unknown, fallback = 0): number {
+export function parsePx(v: unknown, fallback = 0, extent?: number): number {
   if (typeof v === "number") return v;
   if (typeof v === "string") {
     const n = parseFloat(v);
+    if (extent !== undefined && Number.isFinite(n) && v.trim().endsWith("%")) return n * extent / 100;
     return isNaN(n) ? fallback : n;
   }
   return fallback;
@@ -49,10 +50,10 @@ export function computeGuides(
   for (const c of components) {
     if (c.id === draggedId) continue;
     const s = c.style as Record<string, string | number> | undefined;
-    const cl = parsePx(s?.left);
-    const ct = parsePx(s?.top);
-    const cw = parsePx(s?.width, 100);
-    const ch = parsePx(s?.height, 100);
+    const cl = parsePx(s?.left, 0, canvasW);
+    const ct = parsePx(s?.top, 0, canvasH);
+    const cw = parsePx(s?.width, 100, canvasW);
+    const ch = parsePx(s?.height, 100, canvasH);
     targets.push({
       left: cl,
       centerX: cl + cw / 2,

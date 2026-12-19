@@ -33,7 +33,7 @@ export function useKeyboard() {
           t.tagName === "TEXTAREA" ||
           t.tagName === "SELECT" ||
           t.isContentEditable);
-      if (typing) return;
+      if (typing || e.defaultPrevented) return;
 
       // Space key — toggle canvas pan mode (only when not typing)
       if (e.key === " " || e.code === "Space") {
@@ -243,12 +243,12 @@ export function useKeyboard() {
       }
       if (e.key === "," || e.key === "<") {
         e.preventDefault();
-        useUiStore.getState().setTimelineCommand("stepBackward");
+        useUiStore.getState().setTimelineCommand(e.shiftKey ? "skipBackward" : "stepBackward");
         return;
       }
       if (e.key === "." || e.key === ">") {
         e.preventDefault();
-        useUiStore.getState().setTimelineCommand("stepForward");
+        useUiStore.getState().setTimelineCommand(e.shiftKey ? "skipForward" : "stepForward");
         return;
       }
       if (e.key === "Home") {

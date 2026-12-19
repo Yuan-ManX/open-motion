@@ -1,3 +1,4 @@
+import { LayerIcon, useLayerSelection } from "../common/LayerControls.js";
 import { useState, useEffect, useRef, useMemo, useLayoutEffect } from "react";
 import type { Template } from "@openmotion/shared";
 import { useProjectStore } from "../../store/projectStore.js";
@@ -60,11 +61,29 @@ export function LayersPanel() {
   const ungroupComponentsLocal = useProjectStore((s) => s.ungroupComponentsLocal);
   const selectedIds = useUiStore((s) => s.selectedIds);
 
+  const selectLayer = useLayerSelection();
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const query = search.trim().toLowerCase();
+  const filtering = !!query || filter !== "all";
+  const resetFilters = () => { setSearch(""); setFilter("all"); };
+  useEffect(() => { resetFilters(); }, [projectId]);
+
   const flatList = useMemo(() => {
     type FlatItem =
       | { type: "component"; component: typeof sorted[number]; depth: number }
       | { type: "group"; groupId: string; depth: number; count: number };
     const out: FlatItem[] = [];
+    if (filtering) {
+      for (const component of sorted) {
+        if (!component.name.toLowerCase().includes(query)) continue;
+        if (filter === "hidden" && !hiddenIds.has(component.id)) continue;
+        if (filter === "visible" && hiddenIds.has(component.id)) continue;
+        if (filter === "locked" && !lockedIds.has(component.id)) continue;
+        out.push({ type: "component", component, depth: 0 });
+      }
+      return out;
+    }
     const childrenOf = (id: string | null) =>
       sorted.filter((c) => (id === null ? !c.parentId : c.parentId === id));
     // Collect virtual group IDs (parentId starts with "grp-" but no matching component exists)
@@ -92,7 +111,7 @@ export function LayersPanel() {
     };
     visit(null, 0);
     return out;
-  }, [sorted, collapsedGroups]);
+  }, [sorted, collapsedGroups, filtering, query, filter, hiddenIds, lockedIds]);
 
   // Per-instance FlipRegistry drives FLIP animations when reorder operations
   // change the layer order. We snapshot before React commits the new layout
@@ -289,7 +308,19 @@ export function LayersPanel() {
 
   return (
     <div className="h-full flex flex-col">
-      <div className="px-3 py-2 border-b border-edge flex items-center justify-end gap-1">
+      <div className="layer-toolbar">
+        <label>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10 10 4 4"/></svg>
+          <input type="search" aria-label="Find layers" placeholder="Find layers" value={search}
+            onChange={e => setSearch(e.target.value)}
+            onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); resetFilters(); } }} />
+        </label>
+        <select aria-label="Filter layers" value={filter} onChange={e => setFilter(e.target.value)}>
+          <option value="all">All</option>
+          <option value="visible">Visible</option>
+          <option value="hidden">Hidden</option>
+          <option value="locked">Locked</option>
+        </select>
         {projectId && selectedIds.size >= 2 && (
           <button
             onClick={() => {
@@ -352,6 +383,11 @@ export function LayersPanel() {
       )}
 
       <div className="flex-1 overflow-y-auto">
+        {filtering && flatList.length === 0 && sorted.length > 0 && (
+          <div className="p-4 text-center text-xs text-gray-400">No matching layers
+            <button className="block mx-auto mt-2 text-accent" onClick={resetFilters}>Clear filters</button>
+          </div>
+        )}
         {sorted.length === 0 && (
           projectId ? (
             <EmptyState
@@ -392,7 +428,7 @@ export function LayersPanel() {
             }
             const c = item.component;
             const depth = item.depth;
-            const isSelected = c.id === selectedId;
+            const isSelected = selectedIds.has(c.id);
             const isHidden = hiddenIds.has(c.id);
             const isLocked = lockedIds.has(c.id);
             const isConfirming = confirmDeleteId === c.id;
@@ -403,13 +439,18 @@ export function LayersPanel() {
               <div
                 key={c.id}
                 ref={((el: HTMLElement | null) => flipRegistry.register(c.id, el)) as never}
-                draggable={!isRenaming}
+                draggable={!isRenaming && !filtering}
+                data-layer-row={c.id}
+                data-selected={isSelected}
+                data-hidden={isHidden}
                 onDragStart={(e) => handleDragStart(e, c.id)}
                 onDragOver={(e) => handleDragOver(e, c.id)}
                 onDragLeave={() => handleDragLeave(c.id)}
                 onDrop={(e) => handleDrop(e, c.id)}
                 onDragEnd={handleDragEnd}
-                onClick={() => !isRenaming && selectComponent(isSelected ? null : c.id)}
+                onClick={e => {
+                  if (!isRenaming) selectLayer(e, c.id, flatList.flatMap(row => row.type === "component" ? [row.component.id] : []));
+                }}
                 onMouseEnter={() => setHoveredComponentId(c.id)}
                 onMouseLeave={() => setHoveredComponentId(null)}
                 onDoubleClick={(e) => {
@@ -432,7 +473,7 @@ export function LayersPanel() {
                   aria-label={isLocked ? `Unlock layer ${c.name}` : `Lock layer ${c.name}`}
                   aria-pressed={isLocked}
                 >
-                  {isLocked ? "🔒" : "🔓"}
+                  <LayerIcon kind="lock" active={isLocked} />
                 </button>
                 <button
                   onClick={(e) => {
@@ -443,8 +484,12 @@ export function LayersPanel() {
                   title={isHidden ? "Show" : "Hide"}
                   aria-label={isHidden ? `Show layer ${c.name}` : `Hide layer ${c.name}`}
                 >
-                  {isHidden ? "○" : "●"}
+                  <LayerIcon kind="hide" active={isHidden} />
                 </button>
+                <span aria-hidden="true" className="layer-swatch" style={{
+                  backgroundColor: String(c.style.backgroundColor ?? c.style.background ?? c.style.color ?? ""),
+                  borderRadius: c.style.borderRadius === "50%" ? "50%" : 3,
+                }} />
                 <div className="flex-1 min-w-0">
                   {isRenaming ? (
                     <input
@@ -493,14 +538,14 @@ export function LayersPanel() {
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-0.5 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="layer-actions">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
                         void handleReorder(c.id, "up");
                       }}
                       className="text-[9px] text-gray-600 hover:text-accent w-3.5"
-                      title="Move up"
+                      disabled={filtering} title="Move up"
                       aria-label={`Move layer ${c.name} up`}
                     >
                       ↑
@@ -511,7 +556,7 @@ export function LayersPanel() {
                         void handleReorder(c.id, "down");
                       }}
                       className="text-[9px] text-gray-600 hover:text-accent w-3.5"
-                      title="Move down"
+                      disabled={filtering} title="Move down"
                       aria-label={`Move layer ${c.name} down`}
                     >
                       ↓
@@ -533,7 +578,7 @@ export function LayersPanel() {
                         void handleZOrder(c.id, "to-front");
                       }}
                       className="text-[9px] text-gray-600 hover:text-accent w-3.5"
-                      title="Bring to front"
+                      disabled={filtering} title="Bring to front"
                       aria-label={`Bring layer ${c.name} to front`}
                     >
                       ⤒
@@ -544,7 +589,7 @@ export function LayersPanel() {
                         void handleZOrder(c.id, "to-back");
                       }}
                       className="text-[9px] text-gray-600 hover:text-accent w-3.5"
-                      title="Send to back"
+                      disabled={filtering} title="Send to back"
                       aria-label={`Send layer ${c.name} to back`}
                     >
                       ⤓
@@ -568,8 +613,9 @@ export function LayersPanel() {
         </AnimatePresence>
       </div>
       {sorted.length > 0 && (
-        <div className="px-3 py-1 border-t border-edge text-[9px] text-gray-700">
-          Drag to reorder · double-click to rename
+        <div className="px-3 py-2 border-t border-edge text-[11px] text-gray-400">
+          {filtering ? <button className="text-accent" onClick={resetFilters}>{flatList.length} of {sorted.length} · Clear filters</button>
+            : selectedIds.size ? `${selectedIds.size} selected · Shift to select a range` : "Drag to reorder · Double-click to rename"}
         </div>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useUiStore } from "../../store/uiStore.js";
 import { useProjectStore } from "../../store/projectStore.js";
 import { LayersPanel } from "../inspector/LayersPanel.js";
@@ -159,6 +160,7 @@ function categoryOfTab(tabId: TabId): CategoryId {
  */
 export function RightPanel() {
   const tab = useUiStore((s) => s.rightPanelTab);
+  const strip = useRef<HTMLDivElement>(null);
   const setTab = useUiStore((s) => s.setRightPanelTab);
   const setCategory = useUiStore((s) => s.setRightPanelCategory);
   const selectedId = useUiStore((s) => s.selectedComponentId);
@@ -185,6 +187,12 @@ export function RightPanel() {
 
   const activeCategory = categoryOfTab(tab as TabId);
   const currentCategory = CATEGORIES.find((c) => c.id === activeCategory) ?? CATEGORIES[0];
+
+  useEffect(() => {
+    const row = strip.current;
+    const active = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (active && row) row.scrollLeft = active.offsetLeft - (row.clientWidth - active.offsetWidth) / 2;
+  }, [tab, collapsed]);
 
   // Collapsed state: thin vertical icon rail — click any icon to expand and jump to that category
   if (collapsed) {
@@ -228,10 +236,10 @@ export function RightPanel() {
   }
 
   return (
-    <div className="w-72 border-l border-edge flex flex-col flex-shrink-0 bg-panel">
+    <div className="inspector-panel w-72 border-l border-edge flex flex-col flex-shrink-0 bg-panel">
       {/* Sub-tab row — panels within the active category, with collapse toggle */}
       <div className="flex items-stretch border-b border-edge flex-shrink-0 bg-panel2/50">
-        <div className="flex flex-1 min-w-0 overflow-x-auto scrollbar-thin">
+        <div ref={strip} className="tool-strip relative flex flex-1 min-w-0 overflow-x-auto scrollbar-thin">
           {currentCategory.tabs.map((t) => {
             const isActive = tab === t.id;
             const showBadge = t.id === "layers" && componentCount > 0;
@@ -263,6 +271,14 @@ export function RightPanel() {
             );
           })}
         </div>
+        <label className="tool-picker" title="All tools">
+          <span aria-hidden="true">⌄</span>
+          <select aria-label="All tools" value={tab} onChange={e => setTab(e.target.value as TabId)}>
+            {CATEGORIES.map(group => <optgroup key={group.id} label={group.label}>
+              {group.tabs.map(tool => <option key={tool.id} value={tool.id}>{tool.label}</option>)}
+            </optgroup>)}
+          </select>
+        </label>
         <button
           onClick={() => setCollapsed(true)}
           className="flex-shrink-0 w-8 flex items-center justify-center text-gray-500 hover:text-gray-100 hover:bg-panel3 transition-colors border-l border-edge"
@@ -275,7 +291,7 @@ export function RightPanel() {
       </div>
 
       {/* Category rail — five large icons in a horizontal strip */}
-      <div className="flex border-b border-edge flex-shrink-0">
+      <div className="tool-groups flex border-b border-edge flex-shrink-0">
         {CATEGORIES.map((c) => {
           const isActive = activeCategory === c.id;
           return (
@@ -374,9 +390,20 @@ export function RightPanel() {
             onApplyDuration={applyTimelineDuration}
             onApplyEasing={applyTimelineEasing}
           />
+        ) : !projectId && tab === "layers" ? (
+          <div className="tool-launch">
+            {CATEGORIES.flatMap(group => group.tabs).filter(tool =>
+              ["shader", "palette", "recipe", "templates", "skills", "brand"].includes(tool.id)
+            ).map(tool => (
+              <button key={tool.id} onClick={() => setTab(tool.id)}>
+                <span aria-hidden="true" className={`swatch-${tool.id}`} />
+                {tool.label}
+              </button>
+            ))}
+          </div>
         ) : !projectId ? (
           <div className="px-4 py-8 text-center text-xs text-gray-600">
-            {tab === "layers" || tab === "states" || tab === "memory" || tab === "versions" || tab === "graph" || tab === "effects"
+            {tab === "states" || tab === "memory" || tab === "versions" || tab === "graph" || tab === "effects"
               ? "No project loaded."
               : "Open a project to inspect layers."}
           </div>

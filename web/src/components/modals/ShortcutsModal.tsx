@@ -31,8 +31,9 @@ const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
     items: [
       { keys: "⇧ R", action: "Replay animation" },
       { keys: "P", action: "Play / pause timeline" },
-      { keys: ",", action: "Step backward 50ms" },
-      { keys: ".", action: "Step forward 50ms" },
+      { keys: ",", action: "Step backward one frame" },
+      { keys: ".", action: "Step forward one frame" },
+      { keys: "⇧ , / .", action: "Move ten frames" },
       { keys: "← →", action: "Step timeline (no selection) / nudge 1px" },
       { keys: "⇧ ← →", action: "Nudge 10px (with selection)" },
       { keys: "Alt ↑ ↓", action: "Navigate between timeline components" },
