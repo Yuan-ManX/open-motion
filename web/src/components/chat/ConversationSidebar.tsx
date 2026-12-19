@@ -85,12 +85,13 @@ export function ConversationSidebar() {
   const handleNew = useCallback(async () => {
     const p = await api.createProject({ name: "Untitled motion" });
     await loadProject(p.id);
-  }, [loadProject]);
+    if (window.innerWidth < 1300) setSidebarCollapsed(true);
+  }, [loadProject, setSidebarCollapsed]);
 
   const handleOpen = useCallback(async (id: string) => {
-    if (id === projectId) return;
-    await loadProject(id);
-  }, [projectId, loadProject]);
+    if (id !== projectId) await loadProject(id);
+    if (window.innerWidth < 1300) setSidebarCollapsed(true);
+  }, [projectId, loadProject, setSidebarCollapsed]);
 
   const handleStartRename = useCallback((id: string, name: string) => {
     setRenamingId(id);

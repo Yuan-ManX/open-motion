@@ -1,27 +1,22 @@
+import type { ComponentBox } from "./MultiSelectGizmo.js";
+import { LayerIcon } from "../common/LayerControls.js";
 import { useEffect, useRef, useState } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
 import * as api from "../../api/endpoints.js";
 import type { MagicSuggestion } from "../../api/endpoints.js";
 
-function parsePx(v: unknown, fallback = 0): number {
-  if (typeof v === "number") return v;
-  if (typeof v === "string") {
-    const n = parseFloat(v);
-    return isNaN(n) ? fallback : n;
-  }
-  return fallback;
-}
 
 /**
  * Floating quick-action toolbar that appears above the selected component.
  * Provides one-click access to AI magic improvements, duplicate, delete,
  * lock, z-order, and solo.
  */
-export function QuickActionBar() {
+export function QuickActionBar({ box }: { box: ComponentBox }) {
   const selectedId = useUiStore((s) => s.selectedComponentId);
   const components = useProjectStore((s) => s.components);
   const projectId = useProjectStore((s) => s.projectId);
+  const canvasSize = useUiStore(s => s.canvasSize);
   const canvasZoom = useUiStore((s) => s.canvasZoom);
   const lockedIds = useUiStore((s) => s.lockedIds);
   const toggleLock = useUiStore((s) => s.toggleLock);
@@ -60,18 +55,11 @@ export function QuickActionBar() {
   const component = components.find((c) => c.id === selectedId);
   if (!component) return null;
 
-  const left = parsePx(component.style.left);
-  const top = parsePx(component.style.top);
-  const width = parsePx(component.style.width, 100);
-
-  // Position above the component in canvas coordinates.
-  // The parent canvas div already applies pan/zoom transform,
-  // so we use raw canvas coordinates and counter-scale to keep constant size.
-  const barLeft = left + width / 2;
-  const barTop = top - 36;
-
-  // If the bar would go above the canvas, place it below the component instead
-  const effectiveTop = barTop < 0 ? top + parsePx(component.style.height, 100) + 4 : barTop;
+  const { left, top, width, height } = box;
+  const margin = Math.min(canvasSize.width / 2, 136 / canvasZoom);
+  const barLeft = Math.max(margin, Math.min(left + width / 2, canvasSize.width - margin));
+  const above = top * canvasZoom >= 44;
+  const effectiveTop = above ? top - 10 / canvasZoom : top + height + 8 / canvasZoom;
 
   const isLocked = lockedIds.has(selectedId);
   const isSoloed = soloedId === selectedId;
@@ -80,9 +68,12 @@ export function QuickActionBar() {
     if (!projectId || !selectedId) return;
     try {
       const dup = await api.duplicateComponent(projectId, selectedId);
-      selectComponent(dup.id);
+      const store = useProjectStore.getState();
+      if (store.projectId !== projectId) return;
+      store.addComponentLocal(dup);
+      if (useUiStore.getState().selectedComponentId === selectedId) selectComponent(dup.id);
     } catch {
-      /* ignore */
+      if (useProjectStore.getState().projectId === projectId) useProjectStore.setState({ historyError: "Could not duplicate layer." });
     }
   };
 
@@ -90,9 +81,10 @@ export function QuickActionBar() {
     if (!projectId || !selectedId) return;
     try {
       await api.removeComponent(projectId, selectedId);
-      selectComponent(null);
+      const store = useProjectStore.getState();
+      if (store.projectId === projectId) store.removeComponentLocal(selectedId);
     } catch {
-      /* ignore */
+      if (useProjectStore.getState().projectId === projectId) useProjectStore.setState({ historyError: "Could not delete layer." });
     }
   };
 
@@ -116,9 +108,11 @@ export function QuickActionBar() {
     }
 
     try {
-      await api.reorderComponents(projectId, newIds);
+      const updated = await api.reorderComponents(projectId, newIds);
+      const store = useProjectStore.getState();
+      if (store.projectId === projectId) store.applySpecUpdate(updated);
     } catch {
-      /* ignore */
+      if (useProjectStore.getState().projectId === projectId) useProjectStore.setState({ historyError: "Could not reorder layers." });
     }
   };
 
@@ -150,7 +144,7 @@ export function QuickActionBar() {
       await api.patchComponent(projectId, selectedId, suggestion.patch);
     } catch {
       // Reconcile with the server on failure so the optimistic state does not drift.
-      void useProjectStore.getState().loadProject(projectId);
+      if (useProjectStore.getState().projectId === projectId) void useProjectStore.getState().loadProject(projectId);
     }
   };
 
@@ -159,12 +153,12 @@ export function QuickActionBar() {
 
   return (
     <div
-      className="absolute z-50 flex items-center gap-0.5 bg-panel border border-edge rounded-md px-1 py-0.5 shadow-lg pointer-events-auto"
+      className="layer-quickbar absolute z-50 flex items-center gap-0.5 bg-panel border border-edge rounded-md px-1 py-0.5 shadow-lg pointer-events-auto"
       style={{
         left: `${barLeft}px`,
         top: `${effectiveTop}px`,
-        transform: `translateX(-50%) scale(${1 / canvasZoom})`,
-        transformOrigin: "center bottom",
+        transform: `translate(-50%, ${above ? "-100%" : "0%"}) scale(${1 / canvasZoom})`,
+        transformOrigin: above ? "center bottom" : "center top",
       }}
       ref={magicRef}
     >
@@ -175,7 +169,9 @@ export function QuickActionBar() {
         aria-label="Show AI improvement suggestions"
         aria-expanded={magicOpen}
       >
-        ✨
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+          <path d="m8 3 2 6 6 2-6 2-2 6-2-6-5-2 5-2zM15 1v6m-3-3h6"/>
+        </svg>
       </button>
       <div className="w-px h-4 bg-edge mx-0.5" />
       <button
@@ -193,7 +189,7 @@ export function QuickActionBar() {
         aria-label={isLocked ? "Unlock component" : "Lock component"}
         aria-pressed={isLocked}
       >
-        {isLocked ? "🔒" : "🔓"}
+        <LayerIcon kind="lock" active={isLocked} />
       </button>
       <button
         className={`${buttonClass} ${isSoloed ? "text-gray-100 bg-panel2" : ""}`}

@@ -2,16 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { commitCanvasEdit, useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
 
-function parsePx(v: unknown, fallback = 0): number {
-  if (typeof v === "number") return v;
-  if (typeof v === "string") {
-    const n = parseFloat(v);
-    return isNaN(n) ? fallback : n;
-  }
-  return fallback;
-}
 
-interface ComponentBox {
+export interface ComponentBox {
   id: string;
   left: number;
   top: number;
@@ -26,8 +18,7 @@ interface ComponentBox {
  * pan/zoom transform), so raw canvas coordinates are used and handle sizes
  * are scaled by 1/zoom to stay constant on screen.
  */
-export function MultiSelectGizmo() {
-  const selectedIds = useUiStore((s) => s.selectedIds);
+export function MultiSelectGizmo({ boxes }: { boxes: ComponentBox[] }) {
   const components = useProjectStore((s) => s.components);
   const projectId = useProjectStore((s) => s.projectId);
   const updateComponentLive = useProjectStore((s) => s.updateComponentLive);
@@ -45,21 +36,6 @@ export function MultiSelectGizmo() {
   const dragStartRef = useRef(dragStart);
   dragStartRef.current = dragStart;
 
-  // Compute bounding boxes for all selected components.
-  const boxes: ComponentBox[] = [];
-  for (const id of selectedIds) {
-    const comp = components.find((c) => c.id === id);
-    if (!comp) continue;
-    const s = comp.style as Record<string, string | number> | undefined;
-    boxes.push({
-      id,
-      left: parsePx(s?.left),
-      top: parsePx(s?.top),
-      width: parsePx(s?.width, 100),
-      height: parsePx(s?.height, 100),
-    });
-  }
-
   const startDrag = useCallback(
     (e: React.MouseEvent) => {
       if (e.button !== 0 || useProjectStore.getState().historyBusy) return;
@@ -75,8 +51,7 @@ export function MultiSelectGizmo() {
       document.body.style.cursor = "move";
       document.body.style.userSelect = "none";
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedIds, components],
+    [boxes, components],
   );
 
   useEffect(() => {
@@ -116,7 +91,7 @@ export function MultiSelectGizmo() {
     };
   }, [dragStart, projectId, canvasZoom, snapToGrid, snapSize, updateComponentLive]);
 
-  if (boxes.length < 2) return null;
+  if (!boxes.length) return null;
 
   // Compute the combined bounding box.
   const minX = Math.min(...boxes.map((b) => b.left));

@@ -1,6 +1,6 @@
 import { useUiStore } from "../../store/uiStore.js";
-import { useState, useRef, useEffect, useMemo, useCallback } from "react";
-import { useChatStore, type GoalNode } from "../../store/chatStore.js";
+import { useState, useRef, useEffect, useMemo, useCallback, useLayoutEffect } from "react";
+import { QUEUE_LIMIT, useChatStore, type GoalNode } from "../../store/chatStore.js";
 import { useProjectStore } from "../../store/projectStore.js";
 import type { ChatPlanPreview, MotionComponent } from "@openmotion/shared";
 import { buildMotionDna, diffDna } from "../../motion/dna.js";
@@ -164,22 +164,6 @@ function buildSuggestions(components: MotionComponent[], hasProject: boolean): s
   const isLong = first.durationMs > 1500;
   const isShort = first.durationMs < 500;
 
-  // Rotating cross-disciplinary analysis prompts — cycle through the 15
-  // original lenses so users can discover them organically.
-  const analysisPrompts = [
-    "Analyze the physics of the motion",
-    "Analyze the cinema of the motion",
-    "Analyze the astronomy of the motion",
-    "Analyze the chemistry of the motion",
-    "Analyze the musicology of the motion",
-    "Analyze the linguistics of the motion",
-    "Analyze the mythology of the motion",
-    "Analyze the architecture of the motion",
-    "Analyze the weather of the motion",
-    "Analyze the botany of the motion",
-  ];
-  const analysisPick = analysisPrompts[Math.floor(Date.now() / 60000) % analysisPrompts.length];
-
   const suggestions: string[] = [];
   suggestions.push(isBouncy ? "Make it smoother" : "Make it bouncy");
   if (isLong) suggestions.push("Speed it up");
@@ -187,7 +171,6 @@ function buildSuggestions(components: MotionComponent[], hasProject: boolean): s
   else suggestions.push("Slower");
   if (!isLooping) suggestions.push("Loop forever");
   suggestions.push(components.length > 1 ? "Apply bouncy to all" : "Duplicate layer");
-  suggestions.push(analysisPick);
   suggestions.push("Export HTML");
   return suggestions.slice(0, 6);
 }
@@ -225,7 +208,14 @@ export function ChatPanel() {
   const send = useChatStore((s) => s.send);
   const regenerate = useChatStore((s) => s.regenerate);
   const loadMessages = useChatStore((s) => s.loadMessages);
-  const abort = useChatStore((s) => s.abort);
+  const interrupt = useChatStore(s => s.interrupt);
+  const interrupting = useChatStore(s => s.interrupting);
+  const turnId = useChatStore(s => s.turnId);
+  const pending = useChatStore(s => s.pending);
+  const paused = useChatStore(s => s.paused);
+  const enqueue = useChatStore(s => s.enqueue);
+  const removePending = useChatStore(s => s.removePending);
+  const runNext = useChatStore(s => s.runNext);
   const planProgress = useChatStore((s) => s.planProgress);
 
   // In structured-plan mode the backend emits authoritative completed/total
@@ -285,7 +275,19 @@ export function ChatPanel() {
     });
   }, []);
 
-  const suggestions = useMemo(() => buildSuggestions(components, !!projectId), [components, projectId]);
+  useLayoutEffect(autoResize, [input, autoResize]);
+  const suggestions = useMemo(() => {
+    if (!selectedLayer) return buildSuggestions(components, !!projectId).map(prompt => ({ label: prompt, prompt }));
+    const ms = selectedLayer.durationMs;
+    const duration = Math.max(100, Math.round(ms * (ms > 800 ? .75 : 1.25)));
+    const bounce = selectedLayer.easing.type === "preset" && selectedLayer.easing.name === "bounce";
+    const easing = bounce ? "Smooth" : "Bounce";
+    return [
+      { label: `${duration}ms`, prompt: `Set the selected layer duration to ${duration}ms` },
+      { label: easing, prompt: `Apply ${easing.toLowerCase()} easing to the selected layer` },
+      { label: "Neon glow", prompt: "Apply neon glow shader to the selected layer" },
+    ];
+  }, [components, projectId, selectedLayer]);
 
   const busy = isStreaming || creating || reviewing;
 
@@ -317,6 +319,10 @@ export function ChatPanel() {
 
   /** Load messages when project changes — skip for auto-created projects. */
   useEffect(() => {
+    setReview(null);
+    setReviewError("");
+    setReviewedTurnProject(null);
+    setDnaDiff(null);
     if (!projectId) return;
     if (skipLoadRef.current) {
       skipLoadRef.current = false;
@@ -398,6 +404,19 @@ export function ChatPanel() {
     send(review.projectId, review.message, review);
   };
 
+  const queueFull = pending.length >= QUEUE_LIMIT;
+  const dispatchPending = (mode: "steer" | "follow") => {
+    if (!enqueue(input, mode)) return;
+    clearInput();
+    textareaRef.current?.focus();
+  };
+
+  useEffect(() => {
+    const latest = messages.at(-1);
+    if (latest?.role === "user") lastUserTextRef.current = latest.content;
+    if (!messages.length) lastUserTextRef.current = null;
+  }, [messages]);
+
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!input.trim() || busy || review?.projectId === projectId) return;
@@ -408,9 +427,11 @@ export function ChatPanel() {
 
   /** Enter to send, Shift+Enter for newline — standard chat textarea UX. */
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      handleSubmit();
+      if (isStreaming) dispatchPending(e.altKey ? "follow" : "steer");
+      else handleSubmit();
     }
   };
 
@@ -419,7 +440,6 @@ export function ChatPanel() {
     setInput(e.target.value);
     setReview(null);
     setReviewError("");
-    autoResize();
   };
 
   const handleSuggestion = (s: string) => {
@@ -429,14 +449,11 @@ export function ChatPanel() {
 
   const handleRetry = useCallback(() => {
     if (lastUserTextRef.current && projectId && !isStreaming) {
-      if (reviewedTurnProject === projectId) {
-        setInput(lastUserTextRef.current);
-        textareaRef.current?.focus();
-        return;
-      }
-      send(projectId, lastUserTextRef.current);
+      // Failed queued messages may refer to a selection that has since changed.
+      setInput(lastUserTextRef.current);
+      textareaRef.current?.focus();
     }
-  }, [projectId, isStreaming, reviewedTurnProject, send]);
+  }, [projectId, isStreaming]);
 
   const toggleTool = (callId: string) => {
     setExpandedTools((prev) => {
@@ -471,53 +488,26 @@ export function ChatPanel() {
   return (
     <div className="flex flex-col h-full">
       {/* Messages */}
-      <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+      <div ref={scrollRef} onScroll={handleScroll} className="agent-thread flex-1 overflow-y-auto px-4 py-3 space-y-3">
         {messages.length === 0 && !isStreaming && !creating && (
-          <div className="py-8 px-1">
-            <div className="text-center mb-5">
-              <div className="w-10 h-10 mx-auto mb-3 rounded-full border border-edge flex items-center justify-center text-gray-600">
-                {projectId ? (components.length > 0 ? "◈" : "+") : "◇"}
-              </div>
-              <p className="text-gray-300 text-sm font-medium">
-                {projectId
-                  ? components.length > 0
-                    ? "Tell the agent what to change"
-                    : "Describe a motion or pick a starter"
-                  : "Describe a motion to begin"}
-              </p>
-              <p className="text-xs text-gray-600 mt-1">
-                {projectId
-                  ? components.length > 0
-                    ? `${components[0].name} · ${components[0].durationMs}ms · ${components[0].easing?.type === "preset" ? components[0].easing.name : components[0].easing?.type ?? "—"} easing`
-                    : "The agent will create your first layer"
-                  : "The agent will set everything up for you"}
-              </p>
+          <div className="agent-start">
+            <div className="agent-signal" aria-hidden="true">
+              {Array.from({ length: 17 }, (_, i) => <i key={i} style={{ height: 6 + 26 * Math.sin(i * Math.PI / 16), animationDelay: `-${i * 94}ms` }} />)}
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {CHAT_EMPTY_STARTERS.map((s) => (
-                <button
-                  key={s.label}
-                  type="button"
-                  onClick={() => handleSuggestion(s.prompt)}
-                  disabled={busy}
-                  title={s.prompt}
-                  className={`text-left p-3 rounded-lg border transition-all disabled:opacity-40 disabled:cursor-not-allowed hover:scale-[1.02] active:scale-[0.98] ${
-                    s.showcase
-                      ? "border-accent/40 bg-panel2 hover:border-accent hover:bg-panel2/80"
-                      : "border-edge bg-panel2/40 hover:border-accent/60 hover:bg-panel2"
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 mb-1">
-                    <span className={`text-sm leading-none ${s.showcase ? "text-accent" : "text-gray-400"}`}>{s.icon}</span>
-                    <span className={`text-[11px] font-semibold ${s.showcase ? "text-white" : "text-gray-300"}`}>{s.label}</span>
-                    {s.showcase && (
-                      <span className="ml-auto text-[8px] uppercase tracking-wider text-accent/80 border border-accent/30 rounded px-1 py-px">plan</span>
-                    )}
-                  </div>
-                  <div className="text-[10px] text-gray-600 leading-snug">{s.hint}</div>
+            <h3>{selectedLayer ? selectedLayer.name : projectId ? "Direct the scene" : "Start with motion"}</h3>
+            <p>{selectedLayer ? `${selectedLayer.durationMs} ms · Selected layer` : "Try a motion study or write a prompt"}</p>
+            {CHAT_EMPTY_STARTERS.map((s, i) => (
+              <div key={s.label} className="agent-study">
+                <button type="button" onClick={() => handleSuggestion(s.prompt)} disabled={busy} title={s.prompt}>
+                  <span className={`study-art study-${i}`} aria-hidden="true"><i /><i /><i /></span>
+                  <span><strong>{s.label}</strong><small>{s.hint.replace("Plan: ", "")}</small></span>
                 </button>
-              ))}
-            </div>
+                <button type="button" title="Edit prompt" aria-label={`Edit prompt for ${s.label}`}
+                  onClick={() => { setInput(s.prompt); setReview(null); setReviewError(""); textareaRef.current?.focus(); }}>
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 12 12 4M4 4h8v8" /></svg>
+                </button>
+              </div>
+            ))}
           </div>
         )}
 
@@ -531,6 +521,7 @@ export function ChatPanel() {
         )}
 
         {messages.map((m, i) => {
+          if (m.role === "tool" || m.role === "system" || (!m.content && !m.planReceipt)) return null;
           const isLastAssistant = i === lastAssistantIndex && m.role === "assistant";
           return (
             <div
@@ -541,7 +532,7 @@ export function ChatPanel() {
                   : "bg-panel2 text-gray-200"
               }`}
             >
-              {m.content}
+              <div className="whitespace-pre-wrap break-words">{m.content}</div>
               {m.planReceipt && (
                 <details className="mt-2 rounded-md border border-edge px-2.5 py-2 text-xs">
                   <summary className="cursor-pointer text-gray-300">
@@ -590,35 +581,9 @@ export function ChatPanel() {
           );
         })}
 
-        {/* Structured thinking trace */}
-        {thinking && isStreaming && (
-          <div className="fade-in-up text-xs bg-panel2/40 border border-edge rounded-lg px-3 py-2 max-w-[90%]">
-            <div className="flex items-center gap-1.5 text-gray-500 mb-1">
-              <span className="w-1 h-1 rounded-full bg-gray-500 animate-pulse" />
-              <span className="text-[10px]">Thinking</span>
-            </div>
-            <p className="text-gray-400 line-clamp-2 mb-1">{thinking.analysis}</p>
-            {thinking.constraints.length > 0 && (
-              <div className="space-y-0.5 mb-1">
-                {thinking.constraints.slice(0, 2).map((c, i) => (
-                  <p key={i} className="text-[10px] text-gray-600 flex gap-1">
-                    <span className="text-gray-700">!</span>
-                    <span className="line-clamp-1">{c}</span>
-                  </p>
-                ))}
-              </div>
-            )}
-            {thinking.options.length > 1 && (
-              <p className="text-[10px] text-gray-600">
-                <span className="text-gray-500">Chosen:</span> {thinking.chosenApproach}
-              </p>
-            )}
-          </div>
-        )}
-
         {/* Plan display */}
         {plan && isStreaming && (
-          <div className="fade-in-up text-xs bg-panel2 border border-edge rounded-lg px-3 py-2.5 max-w-[90%]">
+          <div className="agent-plan text-xs bg-panel2 border border-edge rounded-lg px-3 py-2.5">
             <div className="flex items-center gap-1.5 text-white font-semibold mb-1.5">
               <span className="w-1 h-1 rounded-full bg-white animate-pulse" />
               <span>Plan</span>
@@ -627,7 +592,7 @@ export function ChatPanel() {
                 {planFailedCount > 0 ? ` · ${planFailedCount} failed` : ""}
               </span>
             </div>
-            <p className="text-gray-400 mb-2">{plan.summary}</p>
+            {plan.steps.length > 1 && <p className="text-gray-400 mb-2">{plan.summary}</p>}
             {/* Progress bar */}
             <div className="h-0.5 bg-edge rounded-full mb-2 overflow-hidden">
               <div
@@ -645,10 +610,7 @@ export function ChatPanel() {
                 return (
                   <li key={i} className={`flex gap-1.5 items-start ${textColor} ${isActive ? "pulse-glow rounded px-1 -mx-1" : ""}`}>
                     <span className={`${color} w-3 inline-block flex-shrink-0 ${isActive ? "animate-pulse" : ""}`}>{icon}</span>
-                    <span className="min-w-0">
-                      <span className={`font-mono ${isDone ? "text-gray-600" : "text-white"}`}>{step.tool}</span>
-                      <span className={isDone ? "text-gray-600" : "text-gray-500"}> — {step.description}</span>
-                    </span>
+                    <span className="min-w-0" title={step.tool}>{step.description}</span>
                   </li>
                 );
               })}
@@ -656,37 +618,84 @@ export function ChatPanel() {
           </div>
         )}
 
-        {/* Goal tree — live intent decomposition with progress */}
-        {goal && isStreaming && (() => {
-          const { total, done } = countGoals(goal);
-          return (
-            <div className="fade-in-up text-xs bg-panel2/60 border border-edge rounded-lg px-3 py-2.5 max-w-[90%]">
-              <div className="flex items-center gap-1.5 text-gray-300 mb-1.5">
-                <span className="w-1 h-1 rounded-full bg-gray-400" />
-                <span className="text-[10px] uppercase tracking-wide font-semibold">Goal</span>
-                <span className="text-[10px] text-gray-600 ml-auto">
-                  {done}/{total}
-                </span>
+        {isStreaming && (thinking || goal || reasoningText || budgetRemaining) && (
+          <details className="agent-details">
+            <summary>Run details</summary>
+            {/* Structured thinking trace */}
+            {thinking && isStreaming && (
+              <div className="fade-in-up text-xs bg-panel2/40 border border-edge rounded-lg px-3 py-2 max-w-[90%]">
+                <div className="flex items-center gap-1.5 text-gray-500 mb-1">
+                  <span className="w-1 h-1 rounded-full bg-gray-500 animate-pulse" />
+                  <span className="text-[10px]">Thinking</span>
+                </div>
+                <p className="text-gray-400 line-clamp-2 mb-1">{thinking.analysis}</p>
+                {thinking.constraints.length > 0 && (
+                  <div className="space-y-0.5 mb-1">
+                    {thinking.constraints.slice(0, 2).map((c, i) => (
+                      <p key={i} className="text-[10px] text-gray-600 flex gap-1">
+                        <span className="text-gray-700">!</span>
+                        <span className="line-clamp-1">{c}</span>
+                      </p>
+                    ))}
+                  </div>
+                )}
+                {thinking.options.length > 1 && (
+                  <p className="text-[10px] text-gray-600">
+                    <span className="text-gray-500">Chosen:</span> {thinking.chosenApproach}
+                  </p>
+                )}
               </div>
-              <div className="h-0.5 bg-edge rounded-full mb-2 overflow-hidden">
-                <div
-                  className="h-full bg-gray-300 rounded-full transition-all duration-300"
-                  style={{ width: `${total > 0 ? (done / total) * 100 : 0}%` }}
-                />
+            )}
+            {/* Goal tree — live intent decomposition with progress */}
+            {goal && isStreaming && (() => {
+              const { total, done } = countGoals(goal);
+              return (
+                <div className="fade-in-up text-xs bg-panel2/60 border border-edge rounded-lg px-3 py-2.5 max-w-[90%]">
+                  <div className="flex items-center gap-1.5 text-gray-300 mb-1.5">
+                    <span className="w-1 h-1 rounded-full bg-gray-400" />
+                    <span className="text-[10px] uppercase tracking-wide font-semibold">Goal</span>
+                    <span className="text-[10px] text-gray-600 ml-auto">
+                      {done}/{total}
+                    </span>
+                  </div>
+                  <div className="h-0.5 bg-edge rounded-full mb-2 overflow-hidden">
+                    <div
+                      className="h-full bg-gray-300 rounded-full transition-all duration-300"
+                      style={{ width: `${total > 0 ? (done / total) * 100 : 0}%` }}
+                    />
+                  </div>
+                  <GoalTreeNode goal={goal} depth={0} />
+                </div>
+              );
+            })()}
+            {/* Reasoning trace */}
+            {reasoningText && isStreaming && (
+              <div className="text-xs bg-panel2/50 border border-edge rounded-lg px-3 py-2 max-w-[90%]">
+                <div className="flex items-center gap-1.5 text-gray-500 mb-1">
+                  <span className="text-[10px]">Thinking</span>
+                </div>
+                <p className="text-gray-500 italic line-clamp-3">{reasoningText}</p>
               </div>
-              <GoalTreeNode goal={goal} depth={0} />
-            </div>
-          );
-        })()}
-
-        {/* Reasoning trace */}
-        {reasoningText && isStreaming && (
-          <div className="text-xs bg-panel2/50 border border-edge rounded-lg px-3 py-2 max-w-[90%]">
-            <div className="flex items-center gap-1.5 text-gray-500 mb-1">
-              <span className="text-[10px]">Thinking</span>
-            </div>
-            <p className="text-gray-500 italic line-clamp-3">{reasoningText}</p>
-          </div>
+            )}
+            {budgetRemaining && isStreaming && budgetRemaining.initial > 0 && (
+              <div className="fade-in-up text-[10px] text-gray-500 max-w-[90%]">
+                <div className="flex items-center gap-1.5 mb-0.5">
+                  <span className="uppercase tracking-wide font-semibold">{budgetRemaining.label}</span>
+                  <span className="font-mono text-gray-400">
+                    {budgetRemaining.consumed}/{budgetRemaining.initial}
+                  </span>
+                  <span className="text-gray-700">·</span>
+                  <span className="font-mono text-gray-600">{budgetRemaining.remaining} left</span>
+                </div>
+                <div className="h-0.5 bg-edge rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gray-400 rounded-full transition-all duration-300"
+                    style={{ width: `${(budgetRemaining.consumed / budgetRemaining.initial) * 100}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </details>
         )}
 
         {/* Self-reflection on failures */}
@@ -840,28 +849,6 @@ export function ChatPanel() {
           </div>
         )}
 
-        {/* Iteration budget — shows how much agency budget remains for
-            the current turn. Rendered as a thin progress bar so the user
-            can gauge how much more work the agent can do. */}
-        {budgetRemaining && isStreaming && budgetRemaining.initial > 0 && (
-          <div className="fade-in-up text-[10px] text-gray-500 max-w-[90%]">
-            <div className="flex items-center gap-1.5 mb-0.5">
-              <span className="uppercase tracking-wide font-semibold">{budgetRemaining.label}</span>
-              <span className="font-mono text-gray-400">
-                {budgetRemaining.consumed}/{budgetRemaining.initial}
-              </span>
-              <span className="text-gray-700">·</span>
-              <span className="font-mono text-gray-600">{budgetRemaining.remaining} left</span>
-            </div>
-            <div className="h-0.5 bg-edge rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gray-400 rounded-full transition-all duration-300"
-                style={{ width: `${(budgetRemaining.consumed / budgetRemaining.initial) * 100}%` }}
-              />
-            </div>
-          </div>
-        )}
-
         {/* Streaming tokens */}
         {isStreaming && streamingTokens && (
           <div className="text-sm rounded-lg px-3 py-2 max-w-[90%] bg-panel2 text-gray-200">
@@ -887,12 +874,12 @@ export function ChatPanel() {
         {error && (
           <div className="text-xs text-red-400 bg-red-950/40 border border-red-900 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
             <span className="flex-1">{error}</span>
-            {lastUserTextRef.current && projectId && !isStreaming && (
+            {lastUserTextRef.current && projectId && !isStreaming && !pending.length && (
               <button
                 onClick={handleRetry}
                 className="text-red-300 hover:text-white underline flex-shrink-0"
               >
-                Retry
+                Edit & retry
               </button>
             )}
           </div>
@@ -909,9 +896,11 @@ export function ChatPanel() {
 
       {/* Session summary — shown after the agent completes a tool-using turn */}
       {sessionSummary && !isStreaming && (
-        <div className="px-4 py-2.5 border-t border-edge bg-panel2/30">
-          <div className="flex items-center gap-1.5 mb-1.5">
-            <span className="text-[10px] text-gray-500 uppercase tracking-wide">Session recap</span>
+        <details className="agent-recap">
+          <summary>Session recap · {sessionSummary.metrics.successes}/{sessionSummary.metrics.toolCalls} tools
+            {qualityReport && ` · Quality ${qualityReport.grade}`}
+          </summary>
+          <div className="flex flex-wrap items-center gap-1.5 my-1.5">
             <span className="text-[9px] text-gray-700 font-mono">
               {sessionSummary.metrics.successes}/{sessionSummary.metrics.toolCalls} ok
               {sessionSummary.metrics.goalsTotal > 0 && ` · ${sessionSummary.metrics.goalsCompleted}/${sessionSummary.metrics.goalsTotal} goals`}
@@ -987,7 +976,7 @@ export function ChatPanel() {
               ))}
             </div>
           )}
-        </div>
+        </details>
       )}
 
       {/* Proactive next-step suggestions from the orchestrator.
@@ -1038,7 +1027,7 @@ export function ChatPanel() {
         </div>
       )}
 
-      {/* Input form — ChatGPT-style unified input container */}
+      {/* Keep the run controls pinned while the transcript scrolls. */}
       <form onSubmit={handleSubmit} className="p-3 border-t border-edge relative">
         {/* Prompt Library overlay */}
         {showPromptLibrary && (
@@ -1052,17 +1041,41 @@ export function ChatPanel() {
         )}
         {/* Suggestion chips above the input — shown once a conversation exists,
             since the empty-state gallery covers first-run onboarding. */}
-        {messages.length > 0 && (
-          <div className="flex gap-1 mb-2 flex-wrap">
-            {suggestions.map((s) => (
+        {(isStreaming || pending.length > 0) && (
+          <section className="run-tray" aria-label="Agent queue">
+            <div role="status">
+              {isStreaming && <i className="run-beacon" />}
+              <strong className="truncate">{interrupting ? "Stopping…" : !isStreaming ? "Queue paused" :
+                toolActivity.find(a => !a.done)?.tool.replaceAll("_", " ") ?? (streamingTokens ? "Composing" : "Working")}</strong>
+              {isStreaming && planTotalCount > 0 && <span>{planDoneCount}/{planTotalCount}</span>}
+              {queueFull && <span>Queue full</span>}
+              {!isStreaming && <button type="button" onClick={runNext} disabled={busy || !!review}>Resume</button>}
+            </div>
+            {isStreaming && planTotalCount > 0 && <progress value={planDoneCount} max={planTotalCount} aria-label="Steps completed" />}
+            <ol>
+              {pending.map((item, i) => (
+                <li key={item.id}>
+                  <span>{item.mode === "steer" ? "↳" : i + 1}</span>
+                  <span className="truncate" title={item.text}>{item.text}</span>
+                  {item.layerName && <small title={item.layerName} className="truncate">{item.layerName}</small>}
+                  <button type="button" onClick={() => removePending(item.id)} aria-label={`Remove queued request ${i + 1}`}>×</button>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+        {messages.length > 0 && !isStreaming && !pending.length && !review && !input && (
+          <div className="agent-chips">
+            {suggestions.map(({ label, prompt }) => (
               <button
-                key={s}
+                key={prompt}
                 type="button"
-                onClick={() => handleSuggestion(s)}
+                title={prompt}
+                onClick={() => handleSuggestion(prompt)}
                 disabled={busy}
                 className="text-[11px] px-2 py-1 rounded-full bg-panel2 border border-edge text-gray-400 hover:text-accent hover:border-accent hover:scale-[1.03] active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed transition-all"
               >
-                {s}
+                {label}
               </button>
             ))}
           </div>
@@ -1086,10 +1099,11 @@ export function ChatPanel() {
           </section>
         )}
         {/* Unified input box — textarea + model selector + send button */}
-        <div className="bg-panel2 border border-edge rounded-xl focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20 transition-all">
+        <div className="agent-compose bg-panel2 border border-edge rounded-xl focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20 transition-all">
           {selectedLayer && (
-            <div className="truncate px-3 pt-2 text-[11px] text-gray-400" title={selectedLayer.name}>
-              {selectedLayer.name} · Refer to it as “the selected layer”
+            <div className="agent-target" title="Refer to this as the selected layer">
+              <span className="truncate">{selectedLayer.name}</span>
+              <small>{selectedLayer.durationMs}ms</small>
             </div>
           )}
           <textarea
@@ -1097,14 +1111,21 @@ export function ChatPanel() {
             value={input}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
-            placeholder={placeholder}
-            disabled={busy}
+            aria-label="Motion prompt"
+            placeholder={isStreaming ? "Change direction or queue a follow-up…" : placeholder}
+            disabled={creating || reviewing}
             rows={1}
-            className="w-full bg-transparent px-3 pt-2.5 pb-1 text-sm text-gray-100 placeholder-gray-600 focus:outline-none disabled:opacity-50 resize-none overflow-hidden"
+            className="w-full bg-transparent px-3 pt-2.5 pb-1 text-sm text-gray-100 placeholder-gray-600 focus:outline-none disabled:opacity-50 resize-none overflow-y-auto"
             style={{ maxHeight: "140px" }}
           />
           {/* Bottom bar: prompt library toggle + model selector (left) + send button (right) */}
           <div className="flex items-center justify-between px-2 pb-2 gap-2">
+            {isStreaming ? (
+              <div className="run-actions">
+                <button type="button" title="Stop after the current tool and run next (Enter)" disabled={!turnId || !input.trim() || interrupting || queueFull || paused} onClick={() => dispatchPending("steer")}>Steer ↵</button>
+                <button type="button" title="Run after pending work (Alt + Enter)" disabled={!turnId || !input.trim() || interrupting || queueFull || paused} onClick={() => dispatchPending("follow")}>+ Queue</button>
+              </div>
+            ) : (
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -1135,11 +1156,14 @@ export function ChatPanel() {
                 </button>
               )}
             </div>
+            )}
             {isStreaming ? (
               <button
                 type="button"
-                onClick={abort}
-                className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-medium transition-colors"
+                disabled={interrupting || !turnId}
+                onClick={() => void interrupt(true)}
+                title="Stop this turn and pause the queue"
+                className="run-stop"
               >
                 Stop
               </button>

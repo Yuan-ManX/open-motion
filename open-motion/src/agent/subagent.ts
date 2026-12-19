@@ -54,6 +54,7 @@ export interface SubagentResult {
 }
 
 export interface SubagentContext extends ToolContext {
+  signal?: AbortSignal;
   /** Parent's goal tree, so subagent progress can be tracked. */
   goalTree?: GoalTree | null;
   /** Event emitter for streaming progress to the UI. */
@@ -106,6 +107,7 @@ export async function runSubagent(
   }
 
   for (const call of task.toolCalls) {
+    if (ctx.signal?.aborted) break;
     if (!consume(budget)) {
       logger.warn("subagent budget exhausted", { subagentId, goal: task.goal });
       break;

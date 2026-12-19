@@ -1,3 +1,4 @@
+import type { ComponentBox } from "./MultiSelectGizmo.js";
 import { useCallback, useRef, useEffect, useState } from "react";
 import { commitCanvasEdit, useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
@@ -25,7 +26,7 @@ const HANDLE_CURSORS: Record<HandleId, string> = {
   body: "move",
 };
 
-export function SelectionOverlay() {
+export function SelectionOverlay({ box }: { box: ComponentBox }) {
   const selectedId = useUiStore((s) => s.selectedComponentId);
   const components = useProjectStore((s) => s.components);
   const projectId = useProjectStore((s) => s.projectId);
@@ -55,10 +56,7 @@ export function SelectionOverlay() {
 
 
   const style = component?.style as Record<string, string | number> | undefined;
-  const left = parsePx(style?.left);
-  const top = parsePx(style?.top);
-  const width = parsePx(style?.width, 100);
-  const height = parsePx(style?.height, 100);
+  const { left, top, width, height } = box;
   const rotate = parsePx(style?.rotate, 0);
 
   const startDrag = useCallback(
@@ -95,15 +93,8 @@ export function SelectionOverlay() {
       const patch: Record<string, string | number> = {};
 
       if (ds.handle === "rotate") {
-        const comp = useProjectStore.getState().components.find((c) => c.id === selectedId);
-        if (!comp) return;
-        const s = comp.style as Record<string, string | number> | undefined;
-        const cl = parsePx(s?.left);
-        const ct = parsePx(s?.top);
-        const cw = parsePx(s?.width, 100);
-        const ch = parsePx(s?.height, 100);
-        const cx = cl + cw / 2;
-        const cy = ct + ch / 2;
+        const cx = ds.origLeft + ds.origWidth / 2;
+        const cy = ds.origTop + ds.origHeight / 2;
         // Get canvas element to adjust for zoom/pan
         const canvasEl = document.querySelector("[data-om-canvas]") as HTMLElement | null;
         let screenCx = cx;
