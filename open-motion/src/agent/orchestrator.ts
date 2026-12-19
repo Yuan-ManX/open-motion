@@ -680,6 +680,8 @@ async function executeStructuredPlan(
 
     let actionOk = true;
     for (const call of action.toolCalls) {
+      // Yield between calls so a waiting HTTP interrupt can reach synchronous tools.
+      if (allToolResults.length) await new Promise<void>(resolve => setImmediate(resolve));
       if (signal?.aborted || isPlanCancellationRequested(ctx.projectId)) break;
       const callId = `plan_${action.id}_${call.tool}`;
       // Resolve the __last__ placeholder to the most recently created
@@ -3758,11 +3760,14 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
       }
 
       const subagentCtx: SubagentContext = {
+        signal,
         projectId,
         goalTree,
         onEvent,
       };
       const results = await runSubagentsParallel(subagentTasks, subagentCtx);
+
+      if (cancelled()) return finishCancelled();
 
       // Merge subagent results into the parent's tool call history.
       for (const result of results) {
@@ -3918,6 +3923,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
       const composedCalls = composedToToolCalls(composition.tools);
       let composedSpecChanged = false;
       for (let i = 0; i < composedCalls.length; i++) {
+        if (i) await new Promise<void>(resolve => setImmediate(resolve));
         if (cancelled()) {
           finishCancelled();
           return;
@@ -4086,6 +4092,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
   });
 
   while (consume(budget)) {
+    if (cancelled()) return finishCancelled();
     // Allow one consolidation iteration when the budget is exhausted but
     // spec-changing progress has been made — prevents mid-edit termination.
     if (budget.remaining === 0 && !mayExtendForConsolidation(budget, allToolResults.some((r) => r.specChanged))) {
@@ -4093,7 +4100,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
     }
     const iter = budget.consumed - 1;
     // Pass userMessage on first iteration so persistent memory can be retrieved
-    const ctx = assembleAgentContext(projectId, iter === 0 ? userMessage : undefined, opts.model, selectedComponentId);
+    const ctx = assembleAgentContext(projectId, iter === 0 ? userMessage : undefined, opts.model, opts.selectedComponentId);
     if (!ctx) {
       onEvent({ type: "error", message: "project not found", recoverable: false });
       return;
@@ -4286,10 +4293,8 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
     // mutation ordering and placeholder resolution stay deterministic.
     const batches = analyzeToolDependencies(toolCalls);
     for (const batch of batches) {
-      if (cancelled()) {
-        onEvent({ type: "done", message: "Stopped — the run was cancelled during execution.", tokensIn: 0, tokensOut: 0, confidence: 0 });
-        return;
-      }
+      await new Promise<void>(resolve => setImmediate(resolve));
+      if (cancelled()) return finishCancelled();
       if (batch.parallel && batch.calls.length > 1) {
         onEvent({
           type: "parallel_tool_batch",
@@ -4299,10 +4304,13 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
         await Promise.all(batch.calls.map(runCall));
       } else {
         for (const call of batch.calls) {
+          if (cancelled()) return finishCancelled();
           await runCall(call);
         }
       }
     }
+
+    if (cancelled()) return finishCancelled();
 
     // Self-reflection: if any tools failed, analyze and suggest a correction
     // before the next iteration so the agent can adjust its approach.
