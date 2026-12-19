@@ -14,7 +14,11 @@ import { ContextMenu } from "../components/canvas/ContextMenu.js";
 import { ApiSettingsDialog } from "../components/settings/ApiSettingsDialog.js";
 import { useKeyboard } from "../hooks/useKeyboard.js";
 
-export function Editor() {
+import { useState } from "react";
+
+export function Editor({agent, timeline}: {agent: boolean; timeline: boolean}) {
+  const [height, setHeight] = useState(204);
+  const hasLayers = useProjectStore(s => s.components.length > 0);
   const projectId = useProjectStore((s) => s.projectId);
   const project = useProjectStore((s) => s.project);
   const reset = useProjectStore((s) => s.reset);
@@ -39,13 +43,13 @@ export function Editor() {
   useKeyboard();
 
   return (
-    <div className="flex h-full">
+    <div className="editor-layout flex h-full">
       {/* Far left: Conversation sidebar (ChatGPT-style) */}
       <ConversationSidebar />
 
       {/* Agent Chat (resizable) */}
       <aside
-        className="bg-panel flex flex-col flex-shrink-0"
+        className={agent ? "agent-panel bg-panel flex flex-col flex-shrink-0" : "hidden"}
         style={{ width: chatWidth }}
       >
         <div className="px-4 py-2.5 border-b border-edge flex items-center gap-2 flex-shrink-0">
@@ -84,24 +88,21 @@ export function Editor() {
       </aside>
 
       {/* Resizable divider */}
-      <ResizableDivider
+      {agent && <ResizableDivider
         size={chatWidth}
         onResize={setChatWidth}
         min={280}
         max={560}
         side="left"
-      />
+      />}
 
       {/* Motion Editor */}
       <main className="flex-1 flex flex-col min-w-0">
         {/* Toolbar */}
-        <div className="px-4 py-2 border-b border-edge flex items-center gap-3 bg-panel flex-shrink-0">
+        <div className="project-tools px-4 py-2 border-b border-edge flex items-center gap-3 bg-panel flex-shrink-0">
           <span className="text-sm font-medium text-gray-200 truncate">
             {project?.name ?? "Editor"}
           </span>
-          {projectId && (
-            <span className="text-[10px] text-gray-600 font-mono">{projectId}</span>
-          )}
 
           <div className="w-px h-4 bg-edge" />
 
@@ -192,15 +193,18 @@ export function Editor() {
         </div>
 
         {/* Editor body: Canvas | Right Panel */}
-        <div className="flex-1 min-h-0 flex">
-          <div className="flex-1 min-w-0 p-3">
+        <div className="stage-layout flex-1 min-h-0 flex">
+          <div className="stage-wrap flex-1 min-w-0 p-2">
             <MotionCanvas />
           </div>
           <RightPanel />
         </div>
 
         {/* Timeline — always visible as the default non-linear editor */}
-        <TimelineBar onReplay={triggerReplay} />
+        {timeline && hasLayers && <ResizableDivider orientation="vertical" side="right" size={height} min={112} max={420} onResize={setHeight}/>}
+        <div className="timeline-dock" hidden={!timeline} style={{ height: hasLayers ? height : 44 }}>
+          <TimelineBar onReplay={triggerReplay} />
+        </div>
 
         {/* Status bar — project info, zoom, fps, playback, provider */}
         <StatusBar />
