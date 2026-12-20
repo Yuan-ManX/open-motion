@@ -63,6 +63,7 @@ export function LayersPanel() {
 
   const selectLayer = useLayerSelection();
   const [search, setSearch] = useState("");
+  const scenes = useProjectStore(s=>s.project?.scenes);
   const [filter, setFilter] = useState("all");
   const query = search.trim().toLowerCase();
   const filtering = !!query || filter !== "all";
@@ -77,6 +78,7 @@ export function LayersPanel() {
     if (filtering) {
       for (const component of sorted) {
         if (!component.name.toLowerCase().includes(query)) continue;
+        if (filter.startsWith("scene:") && component.sceneId!==filter.slice(6)) continue;
         if (filter === "hidden" && !hiddenIds.has(component.id)) continue;
         if (filter === "visible" && hiddenIds.has(component.id)) continue;
         if (filter === "locked" && !lockedIds.has(component.id)) continue;
@@ -315,11 +317,23 @@ export function LayersPanel() {
             onChange={e => setSearch(e.target.value)}
             onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); resetFilters(); } }} />
         </label>
-        <select aria-label="Filter layers" value={filter} onChange={e => setFilter(e.target.value)}>
+        <select aria-label="Filter layers" value={filter} onChange={e=>{
+          const next=e.target.value;
+          setFilter(next);
+          if (!next.startsWith("scene:")) return;
+          const layers=components.filter(c=>c.sceneId===next.slice(6));
+          if (!layers.length) return;
+          const start=Math.min(...layers.map(c=>c.delayMs));
+          const end=Math.max(...layers.map(c=>c.delayMs+c.durationMs));
+          useUiStore.setState({isPlaying:false,playbackRange:null});
+          useUiStore.getState().setPlayheadMs(Math.round(start+(end-start)*.65));
+        }}>
           <option value="all">All</option>
           <option value="visible">Visible</option>
           <option value="hidden">Hidden</option>
           <option value="locked">Locked</option>
+          {!!scenes?.length && <optgroup label="Scenes">{scenes.map((s,i)=>
+            <option key={s.id} value={"scene:"+s.id}>{i+1} · {s.name}</option>)}</optgroup>}
         </select>
         {projectId && selectedIds.size >= 2 && (
           <button

@@ -1,3 +1,4 @@
+import { authHeaders } from "../../api/auth.js";
 import { useState, useCallback } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -56,7 +57,7 @@ export function AdaptivePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/chat?stream=false`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ message: "Preview motion adaptations across all breakpoints" }),
       });
       const data = await resp.json();
@@ -81,7 +82,7 @@ export function AdaptivePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/chat?stream=false`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ message: `Adapt motion for ${device}` }),
       });
       const data = await resp.json();
@@ -105,7 +106,7 @@ export function AdaptivePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/chat?stream=false`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ message: "Generate responsive CSS for this motion project" }),
       });
       const data = await resp.json();
@@ -298,10 +299,6 @@ export function AdaptivePanel() {
   );
 }
 
-function getAuthHeaders(): Record<string, string> {
-  const key = typeof localStorage !== "undefined" ? localStorage.getItem("openmotion_api_key") : null;
-  return key ? { "X-API-Key": key } : {};
-}
 
 function buildMockPreviews(componentCount: number): BreakpointPreview[] {
   const bps = [

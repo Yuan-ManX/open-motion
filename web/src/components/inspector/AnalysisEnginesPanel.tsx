@@ -1,3 +1,4 @@
+import { authHeaders } from "../../api/auth.js";
 import { useState, useCallback } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -100,10 +101,6 @@ function extractMetrics(result: AnalysisResult): Array<{ label: string; value: s
   return metrics.slice(0, 12);
 }
 
-function getAuthHeaders(): Record<string, string> {
-  const key = typeof localStorage !== "undefined" ? localStorage.getItem("openmotion_api_key") : null;
-  return key ? { "X-API-Key": key } : {};
-}
 
 /**
  * AnalysisEnginesPanel — unified entry point for OpenMotion's original
@@ -133,7 +130,7 @@ export function AnalysisEnginesPanel() {
     setResult(null);
     try {
       const resp = await fetch(`/api/projects/${projectId}/${id}`, {
-        headers: { ...getAuthHeaders() },
+        headers: { ...authHeaders() },
       });
       if (!resp.ok) {
         const body = await resp.json().catch(() => ({}));
@@ -158,7 +155,7 @@ export function AnalysisEnginesPanel() {
     setError(null);
     try {
       const resp = await fetch(`/api/projects/${projectId}/analyze-all`, {
-        headers: { ...getAuthHeaders() },
+        headers: { ...authHeaders() },
       });
       if (!resp.ok) {
         const body = await resp.json().catch(() => ({}));
