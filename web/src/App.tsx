@@ -65,8 +65,8 @@ export default function App() {
             <button
               onClick={() => { if (compact) closePanels(); setSidebarCollapsed(!sidebarCollapsed); }}
               className="w-7 h-7 rounded-md text-gray-400 hover:text-gray-200 hover:bg-panel2 flex items-center justify-center transition-colors"
-              title={sidebarCollapsed ? "Show conversations" : "Hide conversations"}
-              aria-label={sidebarCollapsed ? "Show conversations" : "Hide conversations"}
+              title={sidebarCollapsed ? "Show projects" : "Hide projects"}
+              aria-label={sidebarCollapsed ? "Show projects" : "Hide projects"}
               aria-expanded={!sidebarCollapsed}
             >
               <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" strokeWidth="1.5"><rect x="2" y="3" width="16" height="14" rx="3"/><path d="M8 3v14"/></svg>
@@ -93,7 +93,10 @@ export default function App() {
         )}
 
         <div className="relative flex-1 min-h-0">
-          <Editor agent={agent} timeline={timeline} />
+          <Editor agent={agent} timeline={timeline} showAgent={()=>{
+            if(compact) closePanels();
+            setAgent(true);
+          }} />
           {overlay && <button aria-label="Close panel" className="drawer-shade" onClick={closePanels} />}
         </div>
 

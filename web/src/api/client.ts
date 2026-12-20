@@ -11,9 +11,10 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method,
+    signal,
     headers: body
       ? { "Content-Type": "application/json", ...authHeaders() }
       : { ...authHeaders() },
@@ -37,7 +38,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const apiGet = <T>(path: string): Promise<T> => request<T>("GET", path);
-export const apiPost = <T>(path: string, body?: unknown): Promise<T> => request<T>("POST", path, body);
-export const apiPut = <T>(path: string, body?: unknown): Promise<T> => request<T>("PUT", path, body);
-export const apiPatch = <T>(path: string, body?: unknown): Promise<T> => request<T>("PATCH", path, body);
-export const apiDelete = <T>(path: string, body?: unknown): Promise<T> => request<T>("DELETE", path, body);
+export const apiPost = <T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> => request<T>("POST", path, body, signal);
+export const apiPut = <T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> => request<T>("PUT", path, body);
+export const apiPatch = <T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> => request<T>("PATCH", path, body);
+export const apiDelete = <T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> => request<T>("DELETE", path, body);

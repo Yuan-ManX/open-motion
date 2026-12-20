@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { compileDraft, studies, study } from "@openmotion/shared";
+import { DraftPlayer } from "../chat/DraftPlayer.js";
+import { openDraft } from "../chat/DraftStudio.js";
+import { useMemo, useState } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
 import * as api from "../../api/endpoints.js";
@@ -34,6 +37,9 @@ export function CanvasEmptyState() {
   const send = useChatStore((s) => s.send);
   const [busy, setBusy] = useState(false);
 
+  const [active, setActive] = useState<typeof studies[number]>("Orbit");
+  const draft = useMemo(()=>study(active),[active]);
+  const layers = useMemo(()=>compileDraft(draft,"sample",[],[],640,360),[draft]);
   const [examples, setExamples] = useState(false);
   const [error, setError] = useState(false);
   const streaming = useChatStore(s => s.isStreaming);
@@ -54,14 +60,15 @@ export function CanvasEmptyState() {
 
   return <div data-empty-state className="motion-start" onMouseDown={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
     <section>
-      <svg viewBox="-160 -64 320 128" aria-hidden="true" className="orbit-mark">
-        <defs><linearGradient id="orbit-spectrum" x1="0" y1="0" x2="1" y2="1">
-          <stop stopColor="#ff795b"/><stop offset=".48" stopColor="#ffdfa9"/><stop offset="1" stopColor="#ff573a"/>
-        </linearGradient></defs>
-        {Array.from({length:56}, (_, i) => <ellipse key={i} style={{animationDelay: `-${i * .065}s`}} rx="38" ry="17" stroke="url(#orbit-spectrum)" fill="none"
-          transform={`translate(${(i-27.5)*4} ${Math.sin(i/8.75)*20}) rotate(${i*4-20})`}/>)}
-      </svg>
-      <h2>Start creating motion</h2>
+      <div className="study-nav">
+        <span>Motion studies</span>
+        {studies.map(name=><button key={name} aria-pressed={name===active} onClick={()=>setActive(name)}>{name}</button>)}
+      </div>
+      <DraftPlayer compact layers={layers} width={640} height={360} duration={draft.durationMs}/>
+      <div className="study-open">
+        <button disabled={streaming || busy} onClick={()=>openDraft()}>✦ Design with AI</button>
+        <button disabled={streaming || busy} onClick={()=>openDraft({sample:draft})}>Remix {active} ↗</button>
+      </div>
       <div className="motion-presets">
         {(examples ? EXAMPLE_PROMPTS : QUICK_STARTS).map((item,i) =>
           <button key={item.label} title={item.hint} disabled={busy || streaming} onClick={() => handleQuickStart(item.prompt)}>

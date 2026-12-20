@@ -148,17 +148,41 @@ export function MotionCanvas() {
   }, [selectedIds, nodes, canvasSize]);
   const selectedBox = boxes.find(box => box.id === selectedId);
 
+  const previousAnimations=useRef<Animation[]>([]);
   // Seek only authored layer animations. Selection and UI transitions keep their own clocks.
   useLayoutEffect(() => {
     const animations = stage.current?.getAnimations({ subtree: true }).filter(
       animation => animation instanceof CSSAnimation && animation.animationName.startsWith("om-anim-"),
     ) ?? [];
+    const video=!!useProjectStore.getState().project?.tokens.videoSource;
+    // getAnimations omits finished clips without forwards fill. Retain paused
+    // handles across style edits so a backwards seek can reveal them again.
+    if (video) {
+      const live=new Set(animations);
+      for(const a of previousAnimations.current) {
+        if(!live.has(a) && a.playState==="paused" && a.effect instanceof KeyframeEffect &&
+            a.effect.target && stage.current?.contains(a.effect.target)) animations.push(a);
+      }
+    }
+    previousAnimations.current=video ? animations : [];
+    const tracks=animations.map(animation=>{
+      const effect=animation.effect;
+      const timing=effect?.getComputedTiming();
+      return {animation, node:video && effect instanceof KeyframeEffect && effect.target instanceof HTMLElement ? effect.target : null,
+        start:timing?.fill==="both" || timing?.fill==="backwards" ? -Infinity : timing?.delay??0,
+        end:timing?.fill==="none" || timing?.fill==="backwards" ? Number(timing.endTime??Infinity) : Infinity};
+    });
     const sync = () => {
       const { timelineActive, playheadMs } = useUiStore.getState();
       if (!timelineActive) return;
-      for (const animation of animations) {
+      const time=playheadMs/playbackSpeed;
+      for(const {animation,node,start,end} of tracks) {
         if (animation.playState !== "paused") animation.pause();
-        animation.currentTime = playheadMs / playbackSpeed;
+        animation.currentTime=time;
+        if(node) {
+          const inactive=time<start || time>=end;
+          if(node.inert!==inactive) node.inert=inactive;
+        }
       }
     };
     sync();
@@ -263,19 +287,11 @@ export function MotionCanvas() {
     [triggerReplay, projectId, project?.tokens, loadProject],
   );
 
-  const totalDuration = visibleComponents.reduce(
-    (max, c) =>
-      Math.max(
-        max,
-        c.delayMs +
-          c.durationMs * (c.iterationCount === "infinite" ? 1 : Number(c.iterationCount) || 1),
-      ),
-    0,
-  );
 
   const zoomIn = useCallback(() => setCanvasZoom(canvasZoom + 0.25), [canvasZoom, setCanvasZoom]);
   const zoomOut = useCallback(() => setCanvasZoom(canvasZoom - 0.25), [canvasZoom, setCanvasZoom]);
 
+  const previousFit=useRef(1);
   const fitToScreen = useCallback(() => {
     const area = canvasAreaRef.current;
     if (!area) return;
@@ -285,18 +301,19 @@ export function MotionCanvas() {
     const scaleH = (rect.height - padding) / CANVAS_H;
     const scale = Math.min(scaleW, scaleH, 1);
     setCanvasZoom(scale);
+    previousFit.current=useUiStore.getState().canvasZoom;
     setCanvasPan({ x: 0, y: 0 });
   }, [CANVAS_W, CANVAS_H, setCanvasZoom, setCanvasPan]);
 
   useEffect(() => {
     const area = canvasAreaRef.current;
     if (!area) return;
-    let previousFit = 1;
+
     const observer = new ResizeObserver(() => {
       const { canvasZoom, canvasPan } = useUiStore.getState();
-      if (canvasPan.x || canvasPan.y || Math.abs(canvasZoom - previousFit) > .001) return;
+      if (canvasPan.x || canvasPan.y || Math.abs(canvasZoom - previousFit.current) > .001) return;
       fitToScreen();
-      previousFit = useUiStore.getState().canvasZoom;
+
     });
     observer.observe(area);
     return () => observer.disconnect();
@@ -321,8 +338,8 @@ export function MotionCanvas() {
 
   // Auto-fit canvas to center generated content after AI generation.
   useEffect(() => {
-    if (fitToScreenTrigger > 0) fitToScreen();
-  }, [fitToScreenTrigger, fitToScreen]);
+    if (projectId || fitToScreenTrigger > 0) fitToScreen();
+  }, [projectId, fitToScreenTrigger, fitToScreen]);
 
   // Generation flash — when a spec_update lands with new components,
   // trigger a brief CSS animation on the canvas to draw the eye. The
@@ -388,7 +405,7 @@ export function MotionCanvas() {
           const mh = rect.h * scaleY;
           const intersected = Array.from(canvasEl.querySelectorAll<HTMLElement>("[data-om-component-id]")).flatMap(el => {
             const id = el.dataset.omComponentId;
-            if (!id || useUiStore.getState().lockedIds.has(id)) return [];
+            if (!id || el.inert || useUiStore.getState().lockedIds.has(id)) return [];
             return el.offsetLeft < mx + mw && el.offsetLeft + el.offsetWidth > mx &&
               el.offsetTop < my + mh && el.offsetTop + el.offsetHeight > my ? [id] : [];
           });
@@ -744,7 +761,7 @@ export function MotionCanvas() {
           <div className="absolute top-0 bottom-0 -left-5 flex items-center text-[9px] text-gray-600 font-mono" style={{ writingMode: "vertical-rl" }}>{CANVAS_H}px</div>
 
           {/* Rendered components */}
-          <div className="absolute inset-0" style={cameraStyle}>
+          <div className="absolute inset-0 overflow-hidden" style={cameraStyle}>
             {nodes.map((node) => {
               const Tag = node.tag as React.ElementType;
               const isSelected = selectedIds.has(node.componentId);
@@ -916,24 +933,6 @@ export function MotionCanvas() {
           {selectedBox && selectedIds.size === 1 && <QuickActionBar key={selectedBox.id} box={selectedBox} />}
         </div>
         <CanvasMinimap area={canvasAreaRef} />
-      </div>
-
-      {/* Status bar */}
-      <div className="px-3 py-1 border-t border-edge flex items-center gap-2 text-[10px] text-gray-600 bg-panel flex-shrink-0">
-        <span className="font-medium">{components.length}</span>
-        <span className="text-gray-700">layers</span>
-        <span className="text-gray-700">·</span>
-        <span>{totalDuration > 0 ? `${totalDuration}ms total` : "empty"}</span>
-        <span className="text-gray-700">·</span>
-        <span>{visibleComponents.length} rendered</span>
-        {lockedIds.size > 0 && (<><span className="text-gray-700">·</span><span>{lockedIds.size} locked</span></>)}
-        <div className="ml-auto flex items-center gap-2">
-          {selectedId && (<span className="text-accent">▸ {components.find((c) => c.id === selectedId)?.name}</span>)}
-          <span className="text-gray-700">·</span>
-          <span>{playbackSpeed}× speed</span>
-          <span className="text-gray-700">·</span>
-          <span>{Math.round(canvasZoom * 100)}% zoom</span>
-        </div>
       </div>
     </div>
   );
