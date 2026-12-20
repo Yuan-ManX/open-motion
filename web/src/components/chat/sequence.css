@@ -1,0 +1,68 @@
+.motion-workspace .take-strip .sequence-launch {
+  margin-left:auto;color:#ffc5a6;background:#f3976320;box-shadow:inset 0 0 0 1px #ffa57732;
+}
+.motion-workspace .sequence-launch+button:last-child {margin-left:0}
+.sequence-tools,.sequence-body .draft-commit>div {display:flex;align-items:center;gap:7px}
+.sequence-tools {margin:12px 0 9px;font-size:12px;flex-wrap:wrap}
+.sequence-tools strong {font-weight:550;color:#dddde8}
+.sequence-tools button,.sequence-history button {font-size:12px;padding:5px 8px;background:#ffffff09;color:#bcbdcc;border-radius:7px}
+.sequence-tools button:first-of-type {margin-left:auto}
+.sequence-body .sequence-tools select {width:auto;text-transform:capitalize;padding:4px}
+.sequence-list {
+  --cursor:0%;--label:clamp(108px,11vw,148px);--stamp:68px;
+  font-variant-numeric:tabular-nums;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
+  border-radius:10px;border:1px solid #ffffff15;background:#121318;max-height:clamp(138px,24dvh,244px);
+}
+.sequence-row,.sequence-ruler {
+  display:grid;grid-template-columns:var(--label) minmax(0,1fr) var(--stamp);height:29px;
+  align-items:center;border-bottom:1px solid #ffffff0a;
+}
+.sequence-ruler {position:sticky;top:0;z-index:2;background:#1d1e25}
+.sequence-ruler button {font-size:11px;color:#ffbb95;text-align:left;padding-left:10px}
+.sequence-ruler div {display:flex;justify-content:space-between;color:#9fa1b2;font-size:10px}
+.sequence-row:hover,.sequence-order button:hover,.sequence-tools button:hover {background:#ffffff0e;color:white}
+.sequence-row[data-on=false] {color:#9595a6}
+.sequence-row[data-on=false] .sequence-lane>* {opacity:.24}
+.sequence-row button:first-child {
+  display:flex;align-items:center;height:100%;gap:7px;min-width:0;padding:0 9px;font-size:11px;
+}
+.sequence-row button:first-child span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sequence-row button:first-child i {
+  display:grid;place-items:center;flex:none;width:13px;height:13px;border-radius:4px;
+  background:#18191f;border:1px solid #4a4b58;font:600 10px/1 system-ui;
+}
+.sequence-row[data-on=true] button:first-child i {background:#ffc1a0;color:#2a1b17;border-color:transparent}
+.sequence-row small {text-align:right;padding-right:10px}
+.sequence-lane {
+  position:relative;height:100%;background:linear-gradient(90deg,#ffffff12 1px,transparent 1px) 0 0/25% 100%;
+}
+.sequence-lane span {
+  position:absolute;top:calc(50% - 6px);height:12px;background:color-mix(in srgb,var(--tone) 32%,#2c2c37);
+  border-radius:3px;border:1px solid color-mix(in srgb,var(--tone) 55%,#555561);
+}
+.sequence-lane i {position:absolute;width:5px;height:5px;top:50%;transform:translate(-50%,-50%) rotate(45deg);background:color-mix(in srgb,var(--tone) 40%,white)}
+.sequence-lane::after {content:"";position:absolute;inset-block:0;left:var(--cursor);width:1px;background:#ff975d;box-shadow:0 0 5px #ff824dbb}
+.sequence-order,.sequence-time {display:grid;gap:6px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:10px}
+.sequence-order button {font-size:11px;padding:7px 5px;color:#a9a9ba;background:#ffffff05;border-radius:8px;border:1px solid #ffffff12}
+.sequence-order svg {display:block;fill:currentColor;width:43px;max-width:100%;margin:0 auto 4px}
+.sequence-body button[aria-pressed=true] {background:#ff98611a;color:#ffaf84;border-color:#ff996566}
+.sequence-time {grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:4px}
+.sequence-body fieldset .sequence-time label {display:block;font-size:11px}
+.sequence-time input {
+  width:100%;border-radius:6px;border:1px solid var(--edge);margin-top:5px;padding:6px 7px;
+  font:12px/1.25 ui-monospace,monospace;background:#101116;color:#f1f0f6;
+}
+.sequence-body .draft-commit button:first-child {background:#292a33;color:#e1e1ec;flex:.5}
+.sequence-body .draft-commit [role=alert] {color:#ffb393;font-size:12px}
+@media(max-width:800px){
+  .sequence-list {--label:94px;--stamp:55px;max-height:167px}
+  .sequence-row small {padding-right:5px;font-size:10px}
+  .sequence-ruler div span:nth-child(even) {display:none}
+  .sequence-tools {gap:4px;font-size:11px}
+  .sequence-tools button,.sequence-body .sequence-tools select {font-size:11px;padding:5px}
+}
+
+.sequence-lane {cursor:ew-resize;touch-action:pan-y}
+.sequence-history {display:flex;gap:6px}
+.sequence-history button {flex:1}
+.sequence-history button:enabled:hover {background:#ffffff12;color:white}
