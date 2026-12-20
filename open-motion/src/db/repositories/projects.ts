@@ -68,60 +68,68 @@ export function deleteProject(id: string): boolean {
   return info.changes > 0;
 }
 
-interface ComponentRow {
-  scene_id: string | null;
-  name: string;
-  selector: string | null;
-  template_id: string | null;
-  duration_ms: number;
-  delay_ms: number;
-  iteration_count: number | string;
-  direction: string | null;
-  fill_mode: string | null;
-  play_state: string | null;
-  trigger: string | null;
-  easing_json: string;
-  keyframes_json: string;
-  style_json: string;
-  order_index: number;
+// The browser only needs metadata when browsing the library.
+export function projectSummaries() {
+  return getDb().prepare(`
+    SELECT p.id, p.name, MAX(p.updated_at, COALESCE(MAX(c.updated_at),p.updated_at)) AS updatedAt,
+           (SELECT COUNT(*) FROM messages WHERE project_id=p.id) AS messageCount,
+           (SELECT MAX(created_at) FROM messages WHERE project_id=p.id) AS lastMessageAt,
+           COUNT(c.id) AS layerCount, json_array_length(p.scenes_json) AS sceneCount,
+           CASE WHEN json_type(p.tokens_json,'$.videoSource')='text'
+                THEN json_extract(p.tokens_json,'$.videoFps') END AS videoFps,
+           json_extract(p.global_timing_json,'$.totalDurationMs') AS durationMs
+    FROM projects p LEFT JOIN motion_components c ON c.project_id = p.id
+    GROUP BY p.id ORDER BY updatedAt DESC, p.rowid DESC
+  `).all();
 }
 
 export function duplicateProject(id: string): MotionProject | null {
-  const src = getProject(id);
+  const src = getProjectSpec(id);
   if (!src) return null;
-  const copy = createProject({ name: `${src.name} copy` });
   const db = getDb();
-  const rows = db.prepare("SELECT * FROM motion_components WHERE project_id = ? ORDER BY order_index").all(id) as never[];
-  for (const row of rows) {
-    const r = row as unknown as ComponentRow;
-    const newId = createId("c_");
-    const ts = now();
-    db.prepare(
-      `INSERT INTO motion_components (id, project_id, scene_id, name, selector, template_id, duration_ms, delay_ms, iteration_count, direction, fill_mode, play_state, trigger, easing_json, keyframes_json, style_json, order_index, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).run(
-      newId,
-      copy.id,
-      r.scene_id,
-      r.name,
-      r.selector,
-      r.template_id,
-      r.duration_ms,
-      r.delay_ms,
-      r.iteration_count,
-      r.direction,
-      r.fill_mode,
-      r.play_state,
-      r.trigger ?? "onLoad",
-      r.easing_json,
-      r.keyframes_json,
-      r.style_json,
-      r.order_index,
-      ts,
-      ts,
-    );
+  db.exec("SAVEPOINT duplicate_project");
+  try {
+    const names = new Set(db.prepare("SELECT name FROM projects").all().map(row=>row.name));
+    const base = src.project.name.slice(0,108) + " copy";
+    let name = base;
+    for(let number=2; names.has(name); number++) name=base+" "+number;
+    const copy = createProject({ name });
+    const { description, scenes, tokens, globalTiming } = src.project;
+    const sceneIds = new Map(scenes.map(s => [s.id,createId("s_")]));
+    const ids = new Map(src.components.map(c => [c.id,createId("c_")]));
+    if(typeof tokens.clips==="string") {
+      try {
+        const clips=JSON.parse(tokens.clips);
+        if(Array.isArray(clips)) tokens.clips=JSON.stringify(clips.map(c=>
+          c && sceneIds.has(c.id) ? {...c,id:sceneIds.get(c.id)} : c));
+      } catch { /* Preserve legacy clip metadata verbatim. */ }
+    }
+    const result = updateProject(copy.id, {
+      description, tokens, globalTiming, scenes:scenes.map(s => ({...s,id:sceneIds.get(s.id)!})),
+    });
+    db.prepare("DELETE FROM motion_tokens WHERE project_id=?").run(copy.id);
+    const insert = db.prepare(`INSERT INTO motion_tokens
+      (id,project_id,name,category,value,description,created_at)
+      SELECT ?,?,name,category,value,description,? FROM motion_tokens WHERE id=?`);
+    for (const row of db.prepare("SELECT id FROM motion_tokens WHERE project_id=?").all(id)) {
+      insert.run(createId("t_"),copy.id,copy.createdAt,row.id);
+    }
+    for (const layer of src.components) {
+      const parent = layer.parentId;
+      if (parent && !ids.has(parent)) ids.set(parent,createId("grp-"));
+      createComponent({
+        ...layer, id:ids.get(layer.id)!, projectId:copy.id, parentId:parent ? ids.get(parent)! : null,
+        sceneId:layer.sceneId ? sceneIds.get(layer.sceneId) ?? null : null,
+        createdAt:copy.createdAt, updatedAt:copy.createdAt,
+      });
+    }
+    db.exec("RELEASE duplicate_project");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK TO duplicate_project");
+    db.exec("RELEASE duplicate_project");
+    throw error;
   }
-  return getProject(copy.id);
 }
 
 export function getProjectSpec(id: string): MotionSpec | null {

@@ -29,14 +29,13 @@ async function main(): Promise<void> {
   ]);
 
   app.listen(config.PORT, "127.0.0.1", () => {
-    logger.info(`OpenMotion server listening on http://localhost:${config.PORT}`, {
+    logger.info("OpenMotion server listening", {
+      port: config.PORT,
       provider: providerMode(),
       db,
       puppeteer,
       ffmpeg,
     });
-    logger.info(`API root: http://localhost:${config.PORT}/api`);
-    logger.info(`Health:   http://localhost:${config.PORT}/api/health`);
   });
 }
 

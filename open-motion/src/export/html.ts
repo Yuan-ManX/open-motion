@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { writeFileSync } from "node:fs";
 import { getProjectSpec } from "../db/repositories/projects.js";
 import { generateStandaloneHtml } from "../motion/generator/html.js";
-import { exportsDir } from "../db/index.js";
+import { ensureDirs, exportsDir } from "../db/index.js";
 import { publicBaseUrl } from "../config.js";
 
 export interface ExportHtmlResult {
@@ -19,6 +19,7 @@ export function exportProjectHtml(projectId: string): ExportHtmlResult | null {
   const ts = Date.now();
   const filename = `${projectId}-${ts}.html`;
   const filePath = join(exportsDir, filename);
+  ensureDirs();
   writeFileSync(filePath, html, { flag: "wx", mode: 0o600 });
   const url = `${publicBaseUrl()}/api/exports/${filename}`;
   return { html, url, filename };

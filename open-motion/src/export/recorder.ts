@@ -1,4 +1,4 @@
-import { writeFileSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { getBrowserPath } from "../utils/env.js";
 import { logger } from "../utils/logger.js";
@@ -12,11 +12,7 @@ export interface RecordOptions {
   framesDir: string;
 }
 
-/**
- * Load a self-contained preview, restart CSS animations from t=0,
- * and capture a PNG stream via CDP Page.startScreencast for the full duration.
- * Returns the sorted list of captured frame file paths.
- */
+/** Sample the animation clock explicitly so browser load never changes the output rate. */
 export async function recordFrames(opts: RecordOptions): Promise<string[]> {
   const exe = await getBrowserPath();
   if (!exe) throw new Error("recorder: no browser executable found");
@@ -31,7 +27,7 @@ export async function recordFrames(opts: RecordOptions): Promise<string[]> {
   });
 
   const frames: string[] = [];
-  let frameIndex = 0;
+  const count = Math.max(1, Math.round(opts.durationMs * opts.fps / 1000));
 
   try {
     const page = await browser.newPage();
@@ -44,42 +40,37 @@ export async function recordFrames(opts: RecordOptions): Promise<string[]> {
     await page.setOfflineMode(true);
     await page.setContent(opts.html, { waitUntil: "load", timeout: 15000 });
 
-    // Restart every animation from the beginning so the capture starts clean.
-    await page.evaluate(() => {
-      document.querySelectorAll("[data-om-name]").forEach((el) => {
-        const cast = el as HTMLElement;
-        cast.style.animation = "none";
-        void cast.offsetWidth; // reflow
-        cast.style.animation = "";
-      });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      for (const animation of document.getAnimations()) animation.pause();
+      for (const media of document.querySelectorAll("video,audio")) (media as HTMLMediaElement).pause();
     });
-
-    const client = await page.target().createCDPSession();
-    client.on("Page.screencastFrame", (event) => {
-      const filename = `frame_${String(frameIndex).padStart(6, "0")}.png`;
-      const filePath = join(opts.framesDir, filename);
-      writeFileSync(filePath, Buffer.from(event.data, "base64"));
-      frames.push(filePath);
-      frameIndex += 1;
-      void client.send("Page.screencastFrameAck", { sessionId: event.sessionId });
-    });
-
-    await client.send("Page.startScreencast", {
-      format: "png",
-      quality: 100,
-      maxWidth: opts.width,
-      maxHeight: opts.height,
-      everyNthFrame: 1,
-    });
-
-    const captureMs = Math.max(opts.durationMs + 300, 500);
-    await new Promise((r) => setTimeout(r, captureMs));
-
-    await client.send("Page.stopScreencast").catch(() => {
-      /* already stopped */
-    });
-
-    logger.info("recorder captured frames", { count: frames.length, captureMs });
+    for (let i = 0; i < count; i++) {
+      await page.evaluate(async (time) => {
+        for (const animation of document.getAnimations()) animation.currentTime = time;
+        for (const video of document.querySelectorAll("video")) {
+          if (!Number.isFinite(video.duration) || video.duration <= 0) continue;
+          const delay = parseFloat(getComputedStyle(video).animationDelay) || 0;
+          const seconds = Math.max(0, time / 1000 - delay);
+          const target = video.loop ? seconds % video.duration : Math.min(seconds, video.duration);
+          if (Math.abs(video.currentTime - target) < .0001) continue;
+          await new Promise<void>(resolve => {
+            const done = () => {
+              clearTimeout(timer);
+              video.removeEventListener("seeked", done);
+              resolve();
+            };
+            const timer = setTimeout(done, 1000);
+            video.addEventListener("seeked", done);
+            video.currentTime = target;
+          });
+        }
+      }, i * 1000 / opts.fps);
+      const path = join(opts.framesDir, `frame_${String(i).padStart(6, "0")}.png`);
+      await page.screenshot({path, type:"png", optimizeForSpeed:true});
+      frames.push(path);
+    }
+    logger.info("recorder captured frames", {count, fps:opts.fps});
   } finally {
     await browser.close().catch(() => {
       /* ignore */

@@ -1,4 +1,5 @@
-import type { ToolName } from "@openmotion/shared";
+import { getProjectSpec } from "../../db/repositories/projects.js";
+import { videoExportDefaults, type ToolName } from "@openmotion/shared";
 import { exportProjectHtml } from "../../export/html.js";
 import { exportProjectVideo, type VideoFormat } from "../../export/video.js";
 import { exportProjectCss, exportProjectJson, exportProjectReact } from "../../export/code.js";
@@ -31,12 +32,15 @@ export const exportExecutors: Partial<Record<ToolName, Executor>> = {
       };
     }
     const format = (args.format as VideoFormat) ?? "mp4";
-    const handle = await exportProjectVideo(ctx.projectId, { format });
+    const spec = getProjectSpec(ctx.projectId);
+    if (!spec) return { ok:false, summary:"Project not found", specChanged:false };
+    const settings = videoExportDefaults(spec.project.tokens);
+    const handle = await exportProjectVideo(ctx.projectId, { format, ...settings });
     return {
       ok: true,
-      summary: `video export job ${handle.jobId} started (format=${format})`,
+      summary: `video export job ${handle.jobId} started (${format}, ${settings.width}×${settings.height}, ${settings.fps} fps)`,
       specChanged: false,
-      data: { jobId: handle.jobId, status: handle.status, format },
+      data: { jobId: handle.jobId, status: handle.status, format, ...settings },
     };
   },
 

@@ -190,11 +190,10 @@ export async function executeTool(
     const result = await executor(parsed.value as Record<string, unknown>, ctx);
     recordUsage(tool, result.ok, performance.now() - t0);
     return result;
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    logger.error(`tool ${tool} threw`, { message });
+  } catch {
+    logger.error("Tool execution failed");
     recordUsage(tool, false, 0);
-    return { ok: false, summary: `${tool} failed: ${message}`, specChanged: false };
+    return { ok: false, summary: `${tool} failed. Check the inputs and retry.`, specChanged: false };
   }
 }
 

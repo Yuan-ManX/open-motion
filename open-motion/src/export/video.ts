@@ -5,9 +5,10 @@ import type { MotionSpec } from "@openmotion/shared";
 import { getProjectSpec } from "../db/repositories/projects.js";
 import {
   createExportJob,
+  exportFailures,
   updateExportJob,
 } from "../db/repositories/exports.js";
-import { exportsDir, renderedDir } from "../db/index.js";
+import { ensureDirs, exportsDir, renderedDir } from "../db/index.js";
 import { generateStandaloneHtml } from "../motion/generator/html.js";
 import { now } from "../utils/id.js";
 import { logger } from "../utils/logger.js";
@@ -41,7 +42,8 @@ function computeTotalDuration(spec: MotionSpec): number {
     const iters = c.iterationCount === "infinite" ? 1 : Number(c.iterationCount) || 1;
     max = Math.max(max, c.delayMs + c.durationMs * iters);
   }
-  return Math.max(max, 500);
+  // Frame-authored clips can be shorter than the default canvas hold.
+  return Math.max(max, spec.project.tokens.videoSource ? 1 : 500);
 }
 
 /** Extract audio sources from components with _tag audio or video. */
@@ -77,7 +79,7 @@ function ffmpegArgs(
   const args: string[] = ["-n", "-framerate", String(fps), "-i", input];
 
   // Add audio inputs
-  for (const src of audioSources) {
+  for (const src of format === "gif" ? [] : audioSources) {
     args.push("-protocol_whitelist", "data", "-i", src.url);
   }
 
@@ -97,8 +99,8 @@ function ffmpegArgs(
       mixInputs.push(`[${label}]`);
     });
     const mixLabel = mixInputs.length > 1
-      ? `${mixInputs.join("")}amix=inputs=${mixInputs.length}[aout]`
-      : `${mixInputs.join("")}anull[aout]`;
+      ? `${mixInputs.join("")}amix=inputs=${mixInputs.length},apad[aout]`
+      : `${mixInputs.join("")}apad[aout]`;
     filterParts.push(mixLabel);
 
     args.push("-filter_complex", filterParts.join(";"));
@@ -203,17 +205,17 @@ async function _runVideoJob(
   projectId: string,
   opts: { format: VideoFormat; fps: number; width: number; height: number },
 ): Promise<void> {
+  const spec = getProjectSpec(projectId);
   const [puppet, ffmpeg] = await Promise.all([hasPuppeteer(), hasFfmpeg()]);
   if (!puppet || !ffmpeg) {
     updateExportJob(jobId, {
       status: "failed",
-      error: `video export requires puppeteer + ffmpeg (puppeteer=${puppet}, ffmpeg=${ffmpeg})`,
+      error: exportFailures.dependencies,
       completedAt: now(),
     });
     return;
   }
 
-  const spec = getProjectSpec(projectId);
   if (!spec) {
     updateExportJob(jobId, {
       status: "failed",
@@ -226,6 +228,11 @@ async function _runVideoJob(
   updateExportJob(jobId, { status: "running" });
 
   const totalDurationMs = computeTotalDuration(spec);
+  const frameCount = Math.round(totalDurationMs * opts.fps / 1000);
+  if (frameCount > 18000 || frameCount * opts.width * opts.height > 8e9) {
+    updateExportJob(jobId, {status:"failed",error:exportFailures.limit,completedAt:now()});
+    return;
+  }
   const framesDir = join(renderedDir, "jobs", jobId);
   const filename = `${projectId}-${jobId}.${opts.format}`;
   const outFile = join(exportsDir, filename);
@@ -233,13 +240,16 @@ async function _runVideoJob(
   if (!ffmpegPath) {
     updateExportJob(jobId, {
       status: "failed",
-      error: "ffmpeg binary not found",
+      error: exportFailures.dependencies,
       completedAt: now(),
     });
     return;
   }
 
+  let stage: "storage" | "capture" | "encoding" = "storage";
   try {
+    ensureDirs();
+    stage = "capture";
     await recordFrames({
       html: generateStandaloneHtml(spec),
       width: opts.width,
@@ -249,6 +259,7 @@ async function _runVideoJob(
       framesDir,
     });
 
+    stage = "encoding";
     const audioSources = extractAudioSources(spec);
     const args = ffmpegArgs(framesDir, outFile, opts.format, opts.fps, opts.width, opts.height, audioSources);
     if (audioSources.length > 0) {
@@ -262,10 +273,10 @@ async function _runVideoJob(
       completedAt: now(),
     });
     logger.info("video job done", { jobId, filename });
-  } catch (err) {
+  } catch {
     updateExportJob(jobId, {
       status: "failed",
-      error: "Video rendering failed",
+      error: exportFailures[stage],
       completedAt: now(),
     });
   } finally {

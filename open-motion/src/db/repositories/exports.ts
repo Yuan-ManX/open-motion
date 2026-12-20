@@ -14,6 +14,21 @@ interface ExportRow {
   completed_at: string | null;
 }
 
+// Never return raw process errors or filesystem paths from stored jobs.
+export const exportFailures = {
+  storage: "Could not prepare export storage. Check available space and write permissions.",
+  capture: "Frame capture failed. Check the browser installation or lower the resolution.",
+  encoding: "Video encoding failed. Try a lower resolution and check available storage.",
+  dependencies: "Video export needs a browser and FFmpeg. Check the server installation.",
+  limit: "Reduce the duration, resolution or frame rate.",
+} as const;
+const publicMessages = new Set<string>(Object.values(exportFailures));
+
+function publicError(error: string | null | undefined) {
+  if (!error) return null;
+  return publicMessages.has(error) ? error : "Export failed";
+}
+
 function rowToStatus(r: ExportRow): ExportJobStatus {
   return {
     id: r.id,
@@ -21,7 +36,7 @@ function rowToStatus(r: ExportRow): ExportJobStatus {
     format: r.format,
     status: r.status as ExportJobStatus["status"],
     filePath: r.file_path?.split(/[\\/]/).pop() || null,
-    error: r.error ? "Export failed" : null,
+    error: publicError(r.error),
     createdAt: r.created_at,
     completedAt: r.completed_at,
   };
@@ -55,9 +70,9 @@ export function updateExportJob(
   db.prepare("UPDATE exports SET status=?, file_path=?, error=?, completed_at=? WHERE id=?").run(
     next.status,
     next.filePath,
-    next.error,
+    publicError(next.error),
     next.completedAt,
     id,
   );
-  return next;
+  return getExportJob(id);
 }

@@ -86,3 +86,31 @@ export function clearMessages(projectId: string): void {
   const db = getDb();
   db.prepare("DELETE FROM messages WHERE project_id = ?").run(projectId);
 }
+
+export function historySummary() {
+  return getDb().prepare(`
+    SELECT COUNT(*) AS messages, COUNT(DISTINCT project_id) AS projects,
+           (SELECT id FROM messages ORDER BY rowid DESC LIMIT 1) AS latest
+    FROM messages
+  `).get() as {messages:number; projects:number; latest:string|null};
+}
+
+// Compare and delete under a single write lock. A later conversation must
+// never be silently included in a confirmation made against an older list.
+export function deleteHistory(expected: ReturnType<typeof historySummary>) {
+  const db=getDb();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const current=historySummary();
+    if(current.messages!==expected.messages || current.projects!==expected.projects || current.latest!==expected.latest) {
+      db.exec("ROLLBACK");
+      return false;
+    }
+    db.prepare("DELETE FROM messages").run();
+    db.exec("COMMIT");
+    return true;
+  } catch(error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
