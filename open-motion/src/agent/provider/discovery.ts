@@ -150,7 +150,7 @@ export async function discoverOllamaModels(baseUrl?: string): Promise<Discovered
 
     // Update cache
     discoveryCache.set(cacheKey, { models, fetchedAt: Date.now() });
-    logger.info(`Discovered ${models.length} local Ollama model(s)`, { models: models.map((m) => m.id) });
+    logger.info("Discovered local models", { count: models.length });
     return models;
   } catch (err) {
     logger.debug(`Ollama discovery failed (not running?)`, { err: String(err).slice(0, 100) });
@@ -186,7 +186,7 @@ export async function discoverOpenAIModels(
     clearTimeout(timeout);
 
     if (!res.ok) {
-      logger.debug(`OpenAI-compatible /models at ${cleanUrl} returned ${res.status}`);
+      logger.debug("Model discovery request failed", { status: res.status });
       return [];
     }
 
@@ -200,20 +200,18 @@ export async function discoverOpenAIModels(
         provider: providerName ?? inferProvider(m.id),
         contextWindow: inferContextWindow(m.id),
         capabilities: inferCapabilities(m.id),
-        description: `Discovered from ${providerName ?? "OpenAI-compatible API"}${m.owned_by ? ` (owned by ${m.owned_by})` : ""}`,
+        description: `Discovered from ${providerName ?? "OpenAI-compatible API"}`,
         discoveredVia: "openai-api",
       }));
 
     // Update cache
     discoveryCache.set(cacheKey, { models, fetchedAt: Date.now() });
     if (models.length > 0) {
-      logger.info(`Discovered ${models.length} model(s) from ${providerName ?? cleanUrl}`, {
-        sample: models.slice(0, 5).map((m) => m.id),
-      });
+      logger.info("Discovered models", { count: models.length });
     }
     return models;
   } catch (err) {
-    logger.debug(`Model discovery from ${cleanUrl} failed`, { err: String(err).slice(0, 100) });
+    logger.debug("Model discovery failed");
     return [];
   }
 }
@@ -295,8 +293,8 @@ export function clearDiscoveryCache(): void {
 /** Get the current cache state (for monitoring). */
 export function getDiscoveryCacheState(): Array<{ key: string; modelCount: number; ageMs: number }> {
   const now = Date.now();
-  return Array.from(discoveryCache.entries()).map(([key, entry]) => ({
-    key,
+  return Array.from(discoveryCache.entries()).map(([key, entry], index) => ({
+    key: (key.startsWith("ollama:") ? "ollama" : "openai-api") + "-" + (index + 1),
     modelCount: entry.models.length,
     ageMs: now - entry.fetchedAt,
   }));

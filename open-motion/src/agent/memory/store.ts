@@ -173,3 +173,7 @@ export function compressMemory(projectId: string): void {
   if (firstUser) keep.unshift(firstUser);
   store.set(projectId, keep);
 }
+
+export function clearConversationWindows(): void {
+  store.clear();
+}

@@ -91,14 +91,14 @@ export async function getProvider(): Promise<LlmProvider> {
 export async function getProviderForModel(modelId: string): Promise<LlmProvider | null> {
   const entry = findModel(modelId);
   if (!entry) {
-    logger.warn(`Model "${modelId}" not found in registry, using default router`);
+    logger.warn("Unknown model, using default router");
     return null;
   }
 
   const configs = getProviderConfigs();
   const match = findConfigForProvider(entry.provider, configs);
   if (!match) {
-    logger.warn(`Provider "${entry.provider}" for model "${modelId}" is not configured, using default router`);
+    logger.warn("Provider not configured, using default router");
     return null;
   }
 
@@ -106,10 +106,10 @@ export async function getProviderForModel(modelId: string): Promise<LlmProvider 
   const cfg = { ...match, model: entry.id };
   try {
     const provider = createProviderInstance(cfg);
-    logger.info(`Provider resolved for model "${modelId}": ${entry.provider}`);
+    logger.info("Provider resolved");
     return provider;
   } catch (err) {
-    logger.warn(`Failed to create provider for model "${modelId}"`, { err: String(err) });
+    logger.warn("Provider initialization failed");
     return null;
   }
 }

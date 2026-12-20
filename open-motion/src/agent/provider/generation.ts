@@ -66,10 +66,10 @@ export function isModalityAvailable(modality: GenerationModality): boolean {
 
 /** Generate a media asset via the appropriate provider. */
 export async function generateMedia(req: GenerationRequest): Promise<GenerationResult> {
-  const { modality, prompt } = req;
+  const { modality } = req;
 
   if (!isModalityAvailable(modality)) {
-    logger.warn(`Generation modality ${modality} not configured`, { prompt: prompt.slice(0, 80) });
+    logger.warn("Generation modality not configured");
     return {
       modality,
       model: "unavailable",
@@ -117,18 +117,12 @@ export async function generateMedia(req: GenerationRequest): Promise<GenerationR
 
     // If a specific model was requested and failed, retry without the model
     // override so the generation function picks the next available provider.
-    logger.warn(`Generation with model "${req.model}" failed, trying fallback`, {
-      modality: req.modality,
-      err: String(firstErr).slice(0, 150),
-    });
+    logger.warn("Generation failed, trying fallback");
 
     try {
       return await dispatch({ ...req, model: undefined });
     } catch (secondErr) {
-      logger.error(`Generation failover also failed for ${modality}`, {
-        firstErr: String(firstErr).slice(0, 100),
-        secondErr: String(secondErr).slice(0, 100),
-      });
+      logger.error("Generation fallback failed");
       throw secondErr;
     }
   }
