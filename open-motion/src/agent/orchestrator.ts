@@ -4127,16 +4127,19 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
       assistantText = result.text || assistantText;
       toolCalls = result.toolCalls;
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
       if (cancelled()) {
         finishCancelled();
         return;
       }
-      logger.error("provider.chat failed", { message });
+      const status = err instanceof OpenAIProviderError ? err.status : undefined;
+      logger.error("Provider chat failed", { status });
+      const message = status === 401 || status === 403 ? "Check the provider credentials and permissions."
+        : status === 429 ? "The model is rate limited. Try again shortly."
+        : "Model request failed. Check the provider settings and try again.";
       const recoverable = err instanceof OpenAIProviderError
         ? err.status === 429 || err.status >= 500
         : true;
-      onEvent({ type: "error", message: recoverable ? `model error: ${message}` : message, recoverable });
+      onEvent({ type: "error", message, recoverable });
       return;
     }
 
@@ -4471,7 +4474,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
             // lesson and continue so the turn still completes normally.
             addMemory(projectId, {
               role: "system",
-              content: `Auto self-correction skipped due to error: ${err instanceof Error ? err.message : String(err)}`,
+              content: "Auto self-correction could not complete.",
             });
           }
         }
@@ -4508,7 +4511,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
           } catch (err) {
             addMemory(projectId, {
               role: "system",
-              content: `Jury deliberation skipped due to error: ${err instanceof Error ? err.message : String(err)}`,
+              content: "Jury deliberation could not complete.",
             });
           }
         }
@@ -4531,7 +4534,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
           } catch (err) {
             addMemory(projectId, {
               role: "system",
-              content: `Budget probe skipped due to error: ${err instanceof Error ? err.message : String(err)}`,
+              content: "Budget probe could not complete.",
             });
           }
         }

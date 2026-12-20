@@ -152,7 +152,7 @@ function getProviderPool(): ProviderEntry[] {
       const costTier = estimateCostTier(cfg.model, registryEntry);
       entries.push({ provider, config: cfg, priority, contextWindow, costTier, capabilities: registryEntry?.capabilities });
       const displayName = cfg.providerName ?? cfg.type;
-      logger.info(`Provider registered: ${displayName} (${cfg.model})`, { contextWindow, costTier });
+      logger.info("Provider registered", { contextWindow, costTier });
     } catch (err) {
       logger.warn(`Failed to create ${cfg.type} provider`, { err: String(err) });
     }
@@ -286,11 +286,11 @@ export class LlmRouter implements LlmProvider {
     const h = this.getHealth(entry);
     h.consecutiveFailures++;
     h.failureCount++;
-    h.lastError = String(err).slice(0, 200);
+    h.lastError = isTransientError(err) ? "Temporary provider failure" : "Provider request failed";
     if (h.consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
       h.circuitOpenUntil = Date.now() + CIRCUIT_RESET_MS;
       logger.warn(
-        `Circuit tripped for ${entry.provider.name} (${entry.config.model}) — open for ${CIRCUIT_RESET_MS}ms`,
+        "Provider circuit opened",
         { consecutiveFailures: h.consecutiveFailures },
       );
     }
@@ -388,7 +388,7 @@ export class LlmRouter implements LlmProvider {
           const result = await entry.provider.chat(options);
           const latencyMs = Date.now() - startTs;
           this.recordSuccess(entry, latencyMs, result.tokensIn, result.tokensOut);
-          logger.debug(`Chat completed via ${entry.provider.name} (${entry.config.model})`, {
+          logger.debug("Provider chat completed", {
             tokensIn: result.tokensIn,
             tokensOut: result.tokensOut,
             costTier: entry.costTier,
@@ -402,7 +402,7 @@ export class LlmRouter implements LlmProvider {
           const transient = isTransientError(lastError);
           if (transient && attempt < MAX_RETRIES) {
             const delay = backoffDelay(attempt);
-            logger.warn(`Transient error from ${entry.provider.name}, retrying`, {
+            logger.warn("Transient provider error, retrying", {
               err: String(lastError).slice(0, 120),
               attempt: attempt + 1,
               delayMs: delay,
@@ -412,7 +412,7 @@ export class LlmRouter implements LlmProvider {
           }
           // Non-transient or retries exhausted — record failure and fall back to next provider
           this.recordFailure(entry, lastError);
-          logger.warn(`Provider ${entry.provider.name} failed, trying fallback`, {
+          logger.warn("Provider failed, trying fallback", {
             err: String(err),
             consecutiveFailures: this.getHealth(entry).consecutiveFailures,
             transient,
@@ -468,7 +468,7 @@ export class LlmRouter implements LlmProvider {
           // retrying would produce duplicate content
           if (transient && !yieldedAny && attempt < MAX_RETRIES) {
             const delay = backoffDelay(attempt);
-            logger.warn(`Transient stream error from ${entry.provider.name}, retrying`, {
+            logger.warn("Transient stream error, retrying", {
               err: String(lastError).slice(0, 120),
               attempt: attempt + 1,
               delayMs: delay,
@@ -477,7 +477,7 @@ export class LlmRouter implements LlmProvider {
             continue;
           }
           this.recordFailure(entry, lastError);
-          logger.warn(`Streaming via ${entry.provider.name} failed, trying fallback`, {
+          logger.warn("Streaming failed, trying fallback", {
             err: String(err),
             transient,
           });
