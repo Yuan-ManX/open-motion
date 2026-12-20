@@ -12,6 +12,7 @@ export function PreviewOverlay() {
   const setOpen = useUiStore((s) => s.setPreviewOpen);
   const components = useProjectStore((s) => s.components);
   const canvasSize = useUiStore((s) => s.canvasSize);
+  const background = useProjectStore(s => s.project?.tokens.artboardBackground);
   const playbackSpeed = useUiStore((s) => s.playbackSpeed);
   const [replayKey, setReplayKey] = useState(0);
 
@@ -37,12 +38,11 @@ export function PreviewOverlay() {
 
   if (!open) return null;
 
-  const maxDim = Math.min(window.innerWidth - 80, window.innerHeight - 120);
-  const scale = Math.min(1, maxDim / Math.max(canvasSize.width, canvasSize.height));
+  const scale = Math.min((window.innerWidth - 40) / canvasSize.width, (window.innerHeight - 120) / canvasSize.height);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-sm fade-in-up"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/90 backdrop-blur-sm fade-in-up"
       onClick={() => setOpen(false)}
     >
       <style>{css}</style>
@@ -74,19 +74,19 @@ export function PreviewOverlay() {
       <div
         key={replayKey}
         onClick={(e) => e.stopPropagation()}
-        className="relative"
+        className="relative shrink-0 overflow-hidden"
         style={{
           width: canvasSize.width,
           height: canvasSize.height,
           transform: `scale(${scale})`,
           transformOrigin: "center center",
-          background: "radial-gradient(120% 120% at 50% 0%, #161616 0%, #000000 60%)",
+          background: background ? String(background) : "radial-gradient(120% 120% at 50% 0%, #161616 0%, #000000 60%)",
           borderRadius: 12,
-          border: "1px solid #262626",
+          outline: "1px solid #262626",
           boxShadow: "0 20px 80px rgba(0,0,0,0.6)",
         }}
       >
-        <div className="absolute inset-0 flex items-center justify-center flex-wrap gap-4 p-8">
+        <div className="absolute inset-0">
           {nodes.map((node) => {
             const Tag = node.tag as keyof JSX.IntrinsicElements;
             return (

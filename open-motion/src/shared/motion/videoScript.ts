@@ -1,0 +1,219 @@
+import { MotionDraftSchema, trackAppearance } from "./draft.js";
+import { z } from "zod";
+import { createId } from "../ids.js";
+import { MotionComponentSchema, type Keyframe, type MotionSpec } from "./spec.js";
+
+const heading = z.string().trim().min(1).max(48).regex(/^[^\r\n]+$/);
+export const sceneTransitions=["cut","fade","wipe","curtain"] as const;
+const base = {
+  transition:z.enum(sceneTransitions).optional(),
+  title:heading, caption:z.string().max(72).regex(/^[^\r\n]*$/).default(""),
+  frames:z.number().int().min(12).max(900),
+  accent:z.string().regex(/^#[0-9a-f]{6}$/i),
+};
+export const VideoSceneSchema = z.discriminatedUnion("kind",[
+  z.strictObject({...base,kind:z.literal("signal")}),
+  z.strictObject({...base,kind:z.literal("motion"),tracks:MotionDraftSchema.shape.tracks
+    .refine(ts=>ts.every(t=>t.kind!=="target"),"Motion scenes must use independent layers")}),
+  z.strictObject({...base,kind:z.literal("code"),lineStart:z.number().int().min(1).max(999).optional(),lines:z.array(z.string().max(72).regex(/^[^\r\n]*$/)).min(1).max(8)}),
+  z.strictObject({...base,kind:z.literal("chart"),values:z.array(z.number().min(0).max(100)).min(2).max(14)}),
+]);
+export const VideoScriptSchema = z.strictObject({
+  title:heading, fps:z.union([z.literal(12),z.literal(24),z.literal(25),z.literal(30),z.literal(60)]),
+  format:z.enum(["16:9","9:16","1:1"]),
+  scenes:z.array(VideoSceneSchema).min(1).max(8),
+}).refine(v=>v.scenes.reduce((n,s)=>n+s.frames,0)<=v.fps*60,"Keep the sequence within 60 seconds");
+export type VideoScript = z.infer<typeof VideoScriptSchema>;
+export type VideoScene = VideoScript["scenes"][number];
+// Keep direct manipulation and local brief edits in sync with the visible artwork.
+export function styleScene(scene:VideoScene,title:string,accent:string):VideoScene {
+  if(scene.kind!=="motion") return {...scene,title,accent};
+  const headline=scene.tracks.filter(t=>t.kind==="text").sort((a,b)=>(b.font??0)-(a.font??0))[0];
+  const matches=(color?:string)=>color?.toLowerCase()===scene.accent.toLowerCase();
+  const tracks=scene.tracks.map(t=>({
+    ...t,
+    ...(title!==scene.title && t===headline ? {text:title} : {}),
+    ...(matches(t.color) ? {color:accent} : {}),
+    ...(matches(t.accent) ? {accent} : {}),
+  }));
+  return {...scene,title,accent,tracks,caption:!headline && title!==scene.title && (!scene.caption || scene.caption===scene.title) ? title : scene.caption};
+}
+
+export const videoSizes = {"16:9":[960,540],"9:16":[540,960],"1:1":[720,720]} as const;
+export const sampleVideo:VideoScript = {
+  title:"Signal", fps:30, format:"16:9",
+  scenes:[
+    {kind:"signal",title:"Signal",caption:"From a single line to a moving image.",accent:"#ff7948",frames:75},
+    {kind:"code",title:"In motion",caption:"A loop in three lines.",accent:"#b6a1ff",frames:90,
+      lines:["const phase = frame / fps","const x = Math.sin(phase) * 80","draw({ x, color: '#FF7948' })"]},
+    {kind:"chart",title:"Amplitude",caption:"Eight samples  /  normalized peak",accent:"#59dec5",frames:75,
+      values:[22,48,34,71,55,77,95,68]},
+  ],
+};
+
+export const videoFrames = (video:VideoScript)=>video.scenes.reduce((n,s)=>n+s.frames,0);
+export const frameMs = (frame:number,fps:number)=>Math.floor(frame*1000/fps);
+
+// Only typed data enters this compiler. Code lines become text nodes, never executable source.
+export function compileVideo(video:VideoScript,projectId:string) {
+  const [w,h]=videoSizes[video.format];
+  const portrait=h>w;
+  const pad=Math.round(w*.07);
+  const inner=w-2*pad;
+  const layers:MotionSpec["components"]=[];
+  const scenes:MotionSpec["project"]["scenes"]=[];
+  const now=new Date().toISOString();
+  let cursor=0;
+  for(const [index,scene] of video.scenes.entries()) {
+    const id=createId("s_");
+    const start=frameMs(cursor,video.fps);
+    cursor+=scene.frames;
+    const durationMs=frameMs(cursor,video.fps)-start;
+    const color=scene.accent;
+    scenes.push({id,name:scene.title,durationMs});
+    function add(name:string,style:Record<string,string|number>,keyframes:Keyframe[],linear=false) {
+      layers.push(MotionComponentSchema.parse({
+        id:createId("c_"),projectId,sceneId:id,name,orderIndex:layers.length,
+        style:{position:"absolute",opacity:0,boxSizing:"border-box",_content:" ",...style},
+        keyframes,delayMs:start,durationMs,fillMode:index===video.scenes.length-1?"forwards":"none",
+        easing:{type:"preset",name:linear?"linear":"ease-out-cubic"},createdAt:now,updatedAt:now,
+      }));
+    }
+    const key=(offset:number,opacity:number,x=0,y=0,scale=1,rotate=0):Keyframe=>
+      ({offset,properties:{opacity,translateX:x,translateY:y,scale,rotate}});
+    const rise=(offset=0)=>[key(offset,0,0,26),key(offset+.28,1),key(.91,1),key(1,index===video.scenes.length-1?1:0,0,-6)];
+    const text=(name:string,value:string,top:number,size:number,fg:string,mono=false,width=inner,left=pad,delay=0)=>{
+      const units=Array.from(value).reduce((n,c)=>n+(c.charCodeAt(0)>255?1:mono?.61:.7),0);
+      const fontSize=Math.min(size,width/Math.max(1,units));
+      add(name,{_content:value || " ",left,top,width,color:fg,fontSize,
+        fontWeight:mono?"500":"700",fontFamily:mono?"ui-monospace, Menlo, monospace":"Arial, sans-serif",
+        whiteSpace:"pre",lineHeight:"1.18",letterSpacing:mono?"0":"-0.05em"},rise(delay));
+    };
+    // Cover the two sides of a cut with matching poses, leaving the edit points intact.
+    function transitions() {
+      const fraction=Math.min(.24,.32*video.fps/scene.frames);
+      for(const incoming of [true,false]) {
+        const next=incoming ? scene : video.scenes[index+1];
+        if(!next?.transition || next.transition==="cut") continue;
+        const style={left:0,top:0,width:w,height:h,pointerEvents:"none"};
+        // Clip boundaries use integer milliseconds, while the renderer samples fractional frames.
+        // Hold the first pose through the remainder of that millisecond.
+        const hold=Math.max(.0002,1.2/durationMs);
+        const at=incoming ? hold : 1-fraction;
+        const end=incoming ? fraction : 1;
+        const label=incoming ? "Transition in":"Transition out";
+        if(next.transition==="fade") {
+          add(label,{...style,background:"#09090f"},[
+            ...(incoming?[key(0,1)]:[]),key(at,incoming?1:0),key(end,incoming?0:1),...(incoming?[key(1,0)]:[]),
+          ],true);
+        } else {
+          const curtain=next.transition==="curtain";
+          const count=curtain ? 2:1;
+          for(let side=0;side<count;side++){
+            const distance=curtain ? (side===0?-1:1)*(w/2+2) : (incoming?1:-1)*(w+2);
+            add(label+(curtain ? " "+(side+1):""),{
+              ...style,left:side*w/count,width:w/count+1,
+              background:curtain ? `linear-gradient(${side?270:90}deg,#0d0d19 5%,${next.accent} 100%)`
+                : `linear-gradient(110deg,${next.accent},#15121f 80%)`,
+            },[key(0,1,incoming?0:distance),
+              key(at,1,incoming?0:distance),key(end,1,incoming?distance:0),
+              ...(incoming?[key(1,1,distance)]:[])]);
+          }
+        }
+      }
+    }
+    add("Backdrop",{left:0,top:0,width:w,height:h,background:
+      `radial-gradient(ellipse at 83% 24%,${color}38,transparent 63%),linear-gradient(140deg,#101017,#07070d)`},
+      [key(0,1),key(1,1)]);
+    if (scene.kind==="motion") {
+      // Normalize each track to the entire scene, holding its first and last poses.
+      for(const t of scene.tracks) {
+        const poses=t.frames.map(([at,x,y,scale,angle,alpha])=>key(at/100,alpha,x*w/640,y*h/360,scale,angle));
+        if(poses[0].offset>0) poses.unshift({...poses[0],offset:0});
+        if(poses.at(-1)!.offset<1) poses.push({...poses.at(-1)!,offset:1});
+        add(t.name,trackAppearance(t,w/640,h/360),poses);
+        layers.at(-1)!.easing={type:"preset",name:t.ease};
+      }
+      if(scene.caption) text("Caption",scene.caption,h*.81,18,"#e2dde8",true);
+      transitions();
+      continue;
+    }
+    text("Scene number",String(index+1).padStart(2,"0")+"    /    "+scene.kind.toUpperCase(),h*.09,15,color,true);
+    add("Progress",{left:pad,top:h*.89,width:inner,height:2,transformOrigin:"left",background:color},
+      [{offset:0,properties:{scaleX:0,opacity:.9}},{offset:1,properties:{scaleX:1,opacity:.9}}],true);
+    text("Caption",scene.caption,h*.81,18,"#e2dde8",true);
+    if(scene.kind==="signal") {
+      const size=Math.min(w*.54,h*.84);
+      const cx=portrait?w*.5:w*.73,cy=portrait?h*.55:h*.46;
+      for(let i=0;i<19;i++) {
+        const a=i/18;
+        const diameter=size*(1-a*.24);
+        add("Wave "+(i+1),{left:cx-diameter/2,top:cy-diameter*.29,width:diameter,height:diameter*.58,
+          borderRadius:"50%",border:"1.5px solid "+color,borderTopColor:"#fff4dd",
+          boxShadow:`0 0 12px ${color}28`},
+          [key(0,.12,0,0,.48,65*a),key(.45,.86,0,0,1,155*a+45),key(1,.58,0,0,.88,245*a+95)],true);
+      }
+      text("Headline",scene.title,portrait?h*.18:h*.34,portrait?86:112,"#fff8f0",false,portrait?inner:w*.42);
+    } else {
+      text("Headline",scene.title,h*.155,Math.min(h*.11,72),"#fff8f0");
+      if(scene.kind==="code") {
+        const step=Math.min(44,.35*h/scene.lines.length);
+        const font=Math.min(step*.69,(inner-88)/Math.max(1,...scene.lines.map(line=>Array.from(line).reduce((n,c)=>n+(c.charCodeAt(0)>255?1:.61),0))));
+        add("Code panel",{left:pad,top:h*.325,width:inner,height:h*.435,borderRadius:16,background:"#090910c9",border:"1px solid #ffffff21"},rise());
+        scene.lines.forEach((line,i)=>{
+          const y=h*.54+step*(i-scene.lines.length/2);
+          text("Line "+(i+1),String((scene.lineStart??1)+i).padStart(2,"0")+"   "+line,y,font,i%2?color:"#fafafa",true,inner-40,pad+20,.06+i*.065);
+        });
+      } else {
+        const step=inner/scene.values.length;
+        scene.values.forEach((value,i)=>{
+          const height=Math.max(2,h*.32*value/100),x=pad+step*i;
+          const delay=.05+i*.025;
+          add("Value "+(i+1),{left:x,top:.73*h-height,width:step*.78,height,transformOrigin:"bottom",
+            background:`linear-gradient(${color},${color}55)`,borderRadius:"7px 7px 0 0"},
+            [{offset:delay,properties:{scaleY:0,opacity:0}},{offset:delay+.34,properties:{scaleY:1,opacity:1}},key(1,1)]);
+          text("Label "+(i+1),String(value),.73*h-height-26,16,"#fff",true,step*.9,x,delay+.18);
+        });
+      }
+    }
+    transitions();
+  }
+  return {components:layers,scenes,width:w,height:h,durationMs:frameMs(cursor,video.fps)};
+}
+
+// Compare authored values independently of generated database IDs and timestamps.
+export function matchesVideoSource(spec:MotionSpec,script:VideoScript) {
+  const {project,components}=spec;
+  const compiled=compileVideo(script,project.id);
+  const {tokens,scenes}=project;
+  if(tokens.artboardWidth!==compiled.width || tokens.artboardHeight!==compiled.height ||
+    tokens.videoFps!==script.fps || components.length!==compiled.components.length ||
+    scenes.length!==compiled.scenes.length || project.globalTiming.totalDurationMs!==compiled.durationMs) return false;
+  const shape=({id,sceneId,createdAt,updatedAt,...rest}:MotionSpec["components"][number])=>JSON.stringify(rest);
+  const ids=new Map(compiled.scenes.map((s,i)=>[s.id,scenes[i].id]));
+  if(!components.every((c,i)=>{
+    const layer=compiled.components[i];
+    return c.sceneId===ids.get(layer.sceneId!) && shape(layer)===shape(MotionComponentSchema.parse(c));
+  })) return false;
+  let start=0;
+  const clips=scenes.map((s,i)=>{
+    const startMs=start;
+    start+=s.durationMs??0;
+    return {id:s.id,name:s.name,startMs,endMs:start,color:script.scenes[i].accent};
+  });
+  return scenes.every((s,i)=>s.name===compiled.scenes[i].name && s.durationMs===compiled.scenes[i].durationMs)
+    && tokens.clips===JSON.stringify(clips);
+}
+
+// Re-time boundaries cumulatively so rounding never drifts across cuts.
+export function retimeVideo(script:VideoScript,fps:VideoScript["fps"]):VideoScript {
+  let original=0, converted=0;
+  const scenes=script.scenes.map(scene=>{
+    original+=scene.frames;
+    const end=Math.round(original*fps/script.fps);
+    const frames=end-converted;
+    converted=end;
+    return {...scene,frames};
+  });
+  return {...script,fps,scenes};
+}

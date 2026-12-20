@@ -1,3 +1,5 @@
+import { openVideo, openVideoScene } from "./VideoStudio.js";
+import { openDraft } from "./DraftStudio.js";
 import { useUiStore } from "../../store/uiStore.js";
 import { useState, useRef, useEffect, useMemo, useCallback, useLayoutEffect } from "react";
 import { QUEUE_LIMIT, useChatStore, type GoalNode } from "../../store/chatStore.js";
@@ -177,6 +179,7 @@ function buildSuggestions(components: MotionComponent[], hasProject: boolean): s
 
 export function ChatPanel() {
   const projectId = useProjectStore((s) => s.projectId);
+  const sceneCount=useProjectStore(s=>s.project?.tokens.videoSource ? s.project.scenes.length : 0);
   const components = useProjectStore((s) => s.components);
   const selectedComponentId = useUiStore((s) => s.selectedComponentId);
   const selectedLayer = components.find(({ id }) => id === selectedComponentId);
@@ -416,6 +419,11 @@ export function ChatPanel() {
     if (latest?.role === "user") lastUserTextRef.current = latest.content;
     if (!messages.length) lastUserTextRef.current = null;
   }, [messages]);
+
+  const sceneRequest=input.match(/(?:\bscene\s*#?\s*|分镜\s*)([1-8])(?!\d)|第\s*([1-8])\s*(?:个)?(?:分镜|镜头|幕|场景)/i);
+  const sceneNumber=Number(sceneRequest?.[1] || sceneRequest?.[2]);
+  const targetScene=sceneNumber<=sceneCount ? sceneNumber : null;
+  const videoRequest=targetScene || /video|影片|视频|分镜|短片|mp4|(?:^|\n)(?:code|chart|代码|图表)[:：]/i.test(input);
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -1100,6 +1108,16 @@ export function ChatPanel() {
         )}
         {/* Unified input box — textarea + model selector + send button */}
         <div className="agent-compose bg-panel2 border border-edge rounded-xl focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20 transition-all">
+          {!isStreaming && input.trim() && !review && (videoRequest ?
+            <button type="button" disabled={busy} className="agent-draft" onClick={()=>{
+              if(targetScene) openVideoScene(targetScene-1,input.replace(sceneRequest![0],"").replace(/^\s*[:：,，]\s*/,"").trim(),clearInput);
+              else openVideo(input,undefined,clearInput);
+            }}>
+              <span>{targetScene?"Edit scene "+targetScene:"</> Code to video"}</span><span>↗</span>
+            </button> : <button type="button" disabled={busy}
+            className="agent-draft" onClick={()=>openDraft({prompt:input,onApplied:clearInput})}>
+            <span>✦ Preview as motion draft</span><span>↗</span>
+          </button>)}
           {selectedLayer && (
             <div className="agent-target" title="Refer to this as the selected layer">
               <span className="truncate">{selectedLayer.name}</span>
