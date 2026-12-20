@@ -1,3 +1,4 @@
+import { authHeaders } from "../../api/auth.js";
 import { useState, useCallback, useEffect } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -864,7 +865,7 @@ export function MotionIntelligencePanel() {
     setLoading("critique");
     try {
       const resp = await fetch(`/api/projects/${projectId}/critique`, {
-        headers: { ...getAuthHeaders() },
+        headers: { ...authHeaders() },
       });
       if (resp.ok) {
         const data = await resp.json();
@@ -882,7 +883,7 @@ export function MotionIntelligencePanel() {
     setLoading("dna");
     try {
       const resp = await fetch(`/api/projects/${projectId}/components/${componentId}/dna`, {
-        headers: { ...getAuthHeaders() },
+        headers: { ...authHeaders() },
       });
       if (resp.ok) {
         const data = await resp.json();
@@ -901,7 +902,7 @@ export function MotionIntelligencePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/variations`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ componentId, countPerAxis: 3 }),
       });
       if (resp.ok) {
@@ -921,7 +922,7 @@ export function MotionIntelligencePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/style-transfer`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ sourceComponentId: sourceId, targetComponentId: targetId }),
       });
       if (resp.ok) {
@@ -941,7 +942,7 @@ export function MotionIntelligencePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/story`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ intent }),
       });
       if (resp.ok) {
@@ -968,7 +969,7 @@ export function MotionIntelligencePanel() {
     setLoading("lineage");
     try {
       const resp = await fetch(`/api/projects/${projectId}/lineage/summary`, {
-        headers: { ...getAuthHeaders() },
+        headers: { ...authHeaders() },
       });
       if (resp.ok) {
         const data = await resp.json();
@@ -986,7 +987,7 @@ export function MotionIntelligencePanel() {
     setLoading("lineage-report");
     try {
       const resp = await fetch(`/api/projects/${projectId}/lineage/${componentId}`, {
-        headers: { ...getAuthHeaders() },
+        headers: { ...authHeaders() },
       });
       if (resp.ok) {
         const data = await resp.json();
@@ -1005,7 +1006,7 @@ export function MotionIntelligencePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/synthesize`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ componentIds: [sourceA, sourceB], strategy }),
       });
       if (resp.ok) {
@@ -1032,7 +1033,7 @@ export function MotionIntelligencePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/auto-fix`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ apply }),
       });
       if (resp.ok) {
@@ -1063,7 +1064,7 @@ export function MotionIntelligencePanel() {
   const loadPersonaList = useCallback(async () => {
     setLoading("persona");
     try {
-      const resp = await fetch(`/api/personas`, { headers: { ...getAuthHeaders() } });
+      const resp = await fetch(`/api/personas`, { headers: { ...authHeaders() } });
       if (resp.ok) {
         const data = await resp.json();
         setPersonaList(data.personas);
@@ -1079,7 +1080,7 @@ export function MotionIntelligencePanel() {
     if (!projectId) return;
     setLoading("persona");
     try {
-      const resp = await fetch(`/api/projects/${projectId}/persona-detection`, { headers: { ...getAuthHeaders() } });
+      const resp = await fetch(`/api/projects/${projectId}/persona-detection`, { headers: { ...authHeaders() } });
       if (resp.ok) {
         const data = await resp.json();
         setPersonaDetection({
@@ -1101,7 +1102,7 @@ export function MotionIntelligencePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/apply-persona`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ personaId, apply: true }),
       });
       if (resp.ok) {
@@ -1132,7 +1133,7 @@ export function MotionIntelligencePanel() {
     if (!projectId) return;
     setLoading("coach");
     try {
-      const resp = await fetch(`/api/projects/${projectId}/coach`, { headers: { ...getAuthHeaders() } });
+      const resp = await fetch(`/api/projects/${projectId}/coach`, { headers: { ...authHeaders() } });
       if (resp.ok) {
         const data = await resp.json();
         setCoach({
@@ -1155,7 +1156,7 @@ export function MotionIntelligencePanel() {
     if (!projectId) return;
     setLoading("genome");
     try {
-      const resp = await fetch(`/api/projects/${projectId}/genome`, { headers: { ...getAuthHeaders() } });
+      const resp = await fetch(`/api/projects/${projectId}/genome`, { headers: { ...authHeaders() } });
       if (resp.ok) {
         const data = await resp.json();
         setGenome({
@@ -1182,7 +1183,7 @@ export function MotionIntelligencePanel() {
     if (!projectId) return;
     setLoading("forecast");
     try {
-      const resp = await fetch(`/api/projects/${projectId}/forecast`, { headers: { ...getAuthHeaders() } });
+      const resp = await fetch(`/api/projects/${projectId}/forecast`, { headers: { ...authHeaders() } });
       if (resp.ok) {
         const data = await resp.json();
         setForecast({
@@ -1209,7 +1210,7 @@ export function MotionIntelligencePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/negotiate`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({
           intent: negotiationIntent,
           profile: negotiationProfile,
@@ -1253,7 +1254,7 @@ export function MotionIntelligencePanel() {
       }
       const resp = await fetch(`/api/projects/${projectId}/remix`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify(body),
       });
       if (resp.ok) {
@@ -1287,7 +1288,7 @@ export function MotionIntelligencePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/translate-dialect`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({
           sourceDialect: "web",
           targetDialect: dialectTarget,
@@ -1323,7 +1324,7 @@ export function MotionIntelligencePanel() {
     setLoading("profiler");
     try {
       const resp = await fetch(`/api/projects/${projectId}/profile`, {
-        headers: getAuthHeaders(),
+        headers: authHeaders(),
       });
       if (resp.ok) {
         const data = await resp.json();
@@ -1341,7 +1342,7 @@ export function MotionIntelligencePanel() {
     setLoading("curator");
     try {
       const resp = await fetch(`/api/projects/${projectId}/curator`, {
-        headers: getAuthHeaders(),
+        headers: authHeaders(),
       });
       if (resp.ok) {
         const data = await resp.json();
@@ -1359,7 +1360,7 @@ export function MotionIntelligencePanel() {
     setLoading("strategist");
     try {
       const resp = await fetch(`/api/projects/${projectId}/strategy`, {
-        headers: getAuthHeaders(),
+        headers: authHeaders(),
       });
       if (resp.ok) {
         const data = await resp.json();
@@ -1376,7 +1377,7 @@ export function MotionIntelligencePanel() {
     if (!projectId) return;
     setLoading("auditor");
     try {
-      const resp = await fetch(`/api/projects/${projectId}/audit`, { headers: getAuthHeaders() });
+      const resp = await fetch(`/api/projects/${projectId}/audit`, { headers: authHeaders() });
       if (resp.ok) {
         const data = await resp.json();
         setAuditor(data);
@@ -1394,7 +1395,7 @@ export function MotionIntelligencePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/choreograph`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ mode: choreoMode, apply: false }),
       });
       if (resp.ok) {
@@ -1414,7 +1415,7 @@ export function MotionIntelligencePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/optimize-export`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ target: exportTarget }),
       });
       if (resp.ok) {
@@ -1434,7 +1435,7 @@ export function MotionIntelligencePanel() {
     setLoading("cohesion");
     try {
       const resp = await fetch(`/api/projects/${projectId}/cohesion`, {
-        headers: { ...getAuthHeaders() },
+        headers: { ...authHeaders() },
       });
       if (resp.ok) {
         const data = await resp.json();
@@ -1453,7 +1454,7 @@ export function MotionIntelligencePanel() {
     setLoading("conflicts");
     try {
       const resp = await fetch(`/api/projects/${projectId}/conflicts`, {
-        headers: { ...getAuthHeaders() },
+        headers: { ...authHeaders() },
       });
       if (resp.ok) {
         const data = await resp.json();
@@ -1473,7 +1474,7 @@ export function MotionIntelligencePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/compare`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({}),
       });
       if (resp.ok) {
@@ -1493,7 +1494,7 @@ export function MotionIntelligencePanel() {
     try {
       const resp = await fetch(`/api/projects/${projectId}/chat?stream=false`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ message: `Analyze the ${type} of this motion composition` }),
       });
       const data = await resp.json();
@@ -4438,9 +4439,4 @@ function DnaRow({ label, value }: { label: string; value: string }) {
       <span className="text-gray-200">{value}</span>
     </div>
   );
-}
-
-function getAuthHeaders(): Record<string, string> {
-  const key = typeof localStorage !== "undefined" ? localStorage.getItem("openmotion_api_key") : null;
-  return key ? { "X-API-Key": key } : {};
 }

@@ -156,9 +156,11 @@ function percent(offset: number): string {
   return `${(offset * 100).toFixed(2).replace(/\.?0+$/, "")}%`;
 }
 
+const UNITLESS = new Set(["fontWeight", "opacity", "zIndex", "flexGrow", "flexShrink", "order", "lineHeight"]);
+
 function styleToCss(style: Record<string, string | number>): string {
   return Object.entries(style)
-    .map(([k, v]) => `${camelToKebab(k)}: ${typeof v === "number" ? `${v}px` : v};`)
+    .map(([k, v]) => `${camelToKebab(k)}: ${typeof v === "number" && !UNITLESS.has(k) ? `${v}px` : v};`)
     .join(" ");
 }
 

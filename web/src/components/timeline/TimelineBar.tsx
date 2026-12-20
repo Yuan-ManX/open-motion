@@ -1,3 +1,5 @@
+import { openVideoScene } from "../chat/VideoStudio.js";
+import { useChatStore } from "../../store/chatStore.js";
 import { LayerIcon, useLayerSelection } from "../common/LayerControls.js";
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
@@ -79,8 +81,8 @@ export function TimelineBar({ onReplay }: Props) {
   const currentTime = useUiStore(s => s.playheadMs);
   const [fps, setFps] = useState(60);
   useEffect(() => {
-    useUiStore.setState({ playheadMs: 0, timelineActive: false, loopPlayback: false, isPlaying: false, playbackRange: null });
-  }, [projectId]);
+    setFps(Number(project?.tokens.videoFps) || 60);
+  }, [projectId, project?.tokens.videoFps]);
   const loop = useUiStore(s => s.loopPlayback);
   const [zoom, setZoom] = useState(1);
   const [timeFormat, setTimeFormat] = useState<TimeFormat>("ms");
@@ -221,6 +223,8 @@ export function TimelineBar({ onReplay }: Props) {
     }
   }, [project?.tokens?.clips]);
 
+  const videoLocked=useProjectStore(s=>s.loading || s.historyBusy);
+  const streaming=useChatStore(s=>s.isStreaming);
   const handlePlayClip = useCallback((clipId: string) => {
     const clip = clips.find((c) => c.id === clipId);
     if (!clip) return;
@@ -1163,7 +1167,7 @@ export function TimelineBar({ onReplay }: Props) {
           ))}
           <select aria-label="Timeline frame rate" className="bg-panel2 text-gray-300 text-xs rounded p-1"
             value={fps} onChange={event => setFps(Number(event.target.value))}>
-            {[24, 25, 30, 50, 60].map(rate => <option key={rate} value={rate}>{rate} fps</option>)}
+            {[12, 24, 25, 30, 50, 60].map(rate => <option key={rate} value={rate}>{rate} fps</option>)}
           </select>
           <button
             onClick={() => setTimeFormat((f) => f === "ms" ? "s" : f === "s" ? "frames" : "ms")}
@@ -1300,32 +1304,34 @@ export function TimelineBar({ onReplay }: Props) {
               <div className="w-[120px] flex-shrink-0 text-[8px] text-gray-600 uppercase tracking-wide">Clips</div>
               <div className="flex-1 h-5 relative">
                 {clips.map((clip) => {
+                  const index=project?.tokens.videoSource ? project.scenes.findIndex(s=>s.id===clip.id) : -1;
                   const leftPct = maxSpan > 0 ? (clip.startMs / maxSpan) * 100 : 0;
                   const widthPct = maxSpan > 0 ? ((clip.endMs - clip.startMs) / maxSpan) * 100 : 0;
                   return (
                     <div
                       key={clip.id}
                       className="group absolute top-0 bottom-0 rounded-sm border border-white/30 bg-white/15 hover:bg-white/25 cursor-pointer flex items-center justify-center overflow-hidden transition-colors"
-                      style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handlePlayClip(clip.id);
-                      }}
-                      title={`${clip.name} (${clip.startMs}ms–${clip.endMs}ms) — click to play`}
+                      style={{ left: `${leftPct}%`, width: `${widthPct}%`, borderTopColor:clip.color }}
                     >
-                      <span className="text-[8px] text-white/80 font-mono truncate px-1">
+                      <button type="button" className="flex-1 min-w-0 truncate text-[10px] text-white/80 font-mono px-1"
+                        aria-label={`Play clip ${clip.name}`}
+                        title={`${clip.name} (${clip.startMs}ms–${clip.endMs}ms) — click to play`}
+                        onClick={e=>{e.stopPropagation();handlePlayClip(clip.id);}}>
                         {clip.name}
-                      </span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleRemoveClip(clip.id);
-                        }}
-                        className="absolute top-0 right-0 w-3 h-3 flex items-center justify-center text-[8px] text-gray-400 hover:text-red-400 opacity-0 group-hover:opacity-100"
-                        aria-label={`Remove clip ${clip.name}`}
-                      >
-                        ×
                       </button>
+                      {index>=0 ? <button type="button" disabled={videoLocked||streaming}
+                        aria-label={`Edit scene ${index+1}`} title={`Edit scene ${index+1} · ${clip.name}`}
+                        className="h-full flex items-center justify-center w-5 text-white/60 hover:text-accent hover:bg-black/40"
+                        onClick={e=>{e.stopPropagation();setIsPlaying(false);openVideoScene(index);}}>
+                        <svg aria-hidden="true" width="11" height="11" viewBox="0 0 20 20" fill="none"
+                          stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+                          <path d="M3 17l1-4L14 3l3 3L7 16zM12 5l3 3"/>
+                        </svg>
+                      </button> : <button type="button"
+                        onClick={e=>{e.stopPropagation();void handleRemoveClip(clip.id);}}
+                        className="w-3 h-3 flex items-center justify-center text-[8px] text-gray-400 hover:text-red-400 opacity-0 group-hover:opacity-100 focus:opacity-100"
+                        aria-label={`Remove clip ${clip.name}`}
+                      >×</button>}
                     </div>
                   );
                 })}
