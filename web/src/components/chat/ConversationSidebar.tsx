@@ -1,380 +1,196 @@
-import { useState, useEffect, useCallback, useRef } from "react";
-import type { ProjectResponse } from "@openmotion/shared";
+import { HistoryDialog } from "./HistoryDialog.js";
+import { draftKey, removeDraft, useVideoDrafts } from "./videoDrafts.js";
+import { openVideo, resumeScratch } from "./VideoStudio.js";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
+import { useChatStore } from "../../store/chatStore.js";
+import { apiGet } from "../../api/client.js";
 import * as api from "../../api/endpoints.js";
+import "./projects.css";
 
-interface ConversationItem {
-  id: string;
-  name: string;
-  layerCount: number;
-  updatedAt: string;
-}
+type Item = {messageCount:number;lastMessageAt:string|null;id:string; name:string; updatedAt:string; layerCount:number; sceneCount:number; videoFps:number|null; durationMs:number|null};
+type Action = {kind:"create"} | {kind:"rename"|"delete"|"options"; item:Item};
 
-function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "now";
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d`;
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
+export function ConversationSidebar({showAgent}:{showAgent:()=>void}) {
+  const drafts=useVideoDrafts(s=>s.items);
+  const collapsed = useUiStore(s=>s.sidebarCollapsed);
+  const collapse = useUiStore(s=>s.setSidebarCollapsed);
+  const width = useUiStore(s=>s.sidebarWidth);
+  const projectId = useProjectStore(s=>s.projectId);
+  const count = useProjectStore(s=>s.components.length);
+  const name = useProjectStore(s=>s.project?.name);
+  const videoSource = useProjectStore(s=>s.project?.tokens.videoSource);
+  const locked = useProjectStore(s=>s.loading || s.historyBusy);
+  const streaming = useChatStore(s=>s.isStreaming);
+  const [items,setItems] = useState<Item[]>([]);
+  const [loading,setLoading] = useState(true);
+  const [query,setQuery] = useState("");
+  const messageCount=useChatStore(s=>s.messages.length);
+  const [view,setView]=useState<"all"|"videos"|"history">("all");
+  const [clearing,setClearing]=useState(false);
+  const [notice,setNotice]=useState("");
+  useEffect(()=>{
+    if(!notice) return;
+    const id=setTimeout(()=>setNotice(""),3500);
+    return ()=>clearTimeout(id);
+  },[notice]);
+  const [alphabetic,setAlphabetic] = useState(false);
+  const [action,setAction] = useState<Action|null>(null);
+  const [value,setValue] = useState("");
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState("");
+  const request = useRef(0);
+  const disabled = busy || locked || streaming;
 
-/**
- * ChatGPT-style leftmost sidebar for managing all conversations.
- * Each project maps to one conversation thread. Supports creating,
- * searching, renaming, and deleting conversations.
- */
-export function ConversationSidebar() {
-  const collapsed = useUiStore((s) => s.sidebarCollapsed);
-  const setSidebarCollapsed = useUiStore((s) => s.setSidebarCollapsed);
-  const sidebarWidth = useUiStore((s) => s.sidebarWidth);
-  const setRightPanelTab = useUiStore((s) => s.setRightPanelTab);
-
-  const projectId = useProjectStore((s) => s.projectId);
-  const loadProject = useProjectStore((s) => s.loadProject);
-  const reset = useProjectStore((s) => s.reset);
-
-  const [items, setItems] = useState<ConversationItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState("");
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [confirmClearAll, setConfirmClearAll] = useState(false);
-  const [clearingAll, setClearingAll] = useState(false);
-  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async ()=>{
+    const id = ++request.current;
     try {
-      const list = await api.listProjects();
-      const mapped: ConversationItem[] = list.map((p: ProjectResponse) => {
-        const spec = p.spec as { components?: unknown[] } | null;
-        return {
-          id: p.id,
-          name: p.name,
-          layerCount: spec?.components?.length ?? 0,
-          updatedAt: p.updatedAt ?? p.createdAt ?? new Date().toISOString(),
-        };
-      });
-      mapped.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-      setItems(mapped);
+      const result = await apiGet<Item[]>("/projects?view=summary");
+      if (request.current === id) setItems(result);
     } catch {
-      /* ignore */
+      if (request.current === id) setError("Could not refresh projects.");
     } finally {
-      setLoading(false);
+      if (request.current === id) setLoading(false);
     }
-  }, []);
+  },[]);
+  useEffect(()=>{
+    if (collapsed) { setAction(null); return; }
+    const timer=setTimeout(()=>void refresh(),100);
+    const focus=()=>void refresh();
+    window.addEventListener("focus",focus);
+    return ()=>{ ++request.current; clearTimeout(timer); window.removeEventListener("focus",focus); };
+  },[collapsed,projectId,count,name,videoSource,streaming,messageCount,refresh]);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  // Auto-refresh when project changes (new project may have been created)
-  useEffect(() => {
-    if (refreshTimer.current) clearTimeout(refreshTimer.current);
-    refreshTimer.current = setTimeout(() => void refresh(), 500);
-    return () => {
-      if (refreshTimer.current) clearTimeout(refreshTimer.current);
-    };
-  }, [projectId, refresh]);
-
-  const handleNew = useCallback(async () => {
-    const p = await api.createProject({ name: "Untitled motion" });
-    await loadProject(p.id);
-    if (window.innerWidth < 1300) setSidebarCollapsed(true);
-  }, [loadProject, setSidebarCollapsed]);
-
-  const handleOpen = useCallback(async (id: string) => {
-    if (id !== projectId) await loadProject(id);
-    if (window.innerWidth < 1300) setSidebarCollapsed(true);
-  }, [projectId, loadProject, setSidebarCollapsed]);
-
-  const handleStartRename = useCallback((id: string, name: string) => {
-    setRenamingId(id);
-    setRenameValue(name);
-  }, []);
-
-  const handleCommitRename = useCallback(async () => {
-    if (!renamingId) return;
-    const name = renameValue.trim();
-    const id = renamingId;
-    setRenamingId(null);
-    if (!name) return;
-    try {
-      await api.updateProject(id, { name });
-      setItems((prev) => prev.map((c) => (c.id === id ? { ...c, name } : c)));
-    } catch {
-      /* ignore */
-    }
-  }, [renamingId, renameValue]);
-
-  const handleDelete = useCallback(async (id: string) => {
-    try {
-      await api.deleteProject(id);
-      if (id === projectId) reset();
-      setItems((prev) => prev.filter((c) => c.id !== id));
-    } catch {
-      /* ignore */
-    }
-    setConfirmDeleteId(null);
-  }, [projectId, reset]);
-
-  const handleClearAll = useCallback(async () => {
-    setClearingAll(true);
-    try {
-      await Promise.all(items.map((c) => api.deleteProject(c.id).catch(() => {})));
-      reset();
-      setItems([]);
-    } catch {
-      /* ignore */
-    } finally {
-      setClearingAll(false);
-      setConfirmClearAll(false);
-    }
-  }, [items, reset]);
-
-  const handleTemplate = useCallback(() => {
-    setRightPanelTab("templates");
-  }, [setRightPanelTab]);
-
-  const handleSkills = useCallback(() => {
-    setRightPanelTab("skills");
-  }, [setRightPanelTab]);
-
-  const filtered = search.trim()
-    ? items.filter((c) => c.name.toLowerCase().includes(search.toLowerCase().trim()))
-    : items;
-
-  // Collapsed state: thin strip with expand button
-  if (collapsed) {
-    return (
-      <div className="w-12 bg-panel border-r border-edge flex flex-col items-center py-3 gap-3 flex-shrink-0">
-        <button
-          onClick={() => setSidebarCollapsed(false)}
-          className="w-8 h-8 rounded-lg bg-panel2 border border-edge hover:border-accent flex items-center justify-center text-gray-400 hover:text-gray-200 transition-colors"
-          title="Expand sidebar"
-          aria-label="Expand sidebar"
-        >
-          <span className="text-sm">≣</span>
-        </button>
-        <button
-          onClick={handleNew}
-          className="w-8 h-8 rounded-lg bg-accent hover:bg-accent2 flex items-center justify-center text-black transition-colors"
-          title="New conversation"
-          aria-label="New conversation"
-        >
-          +
-        </button>
-        <div className="flex-1" />
-      </div>
-    );
+  if (collapsed) return null;
+  const filtered=items.filter(item=>
+    (view==="all" || (view==="videos" ? item.videoFps || drafts[draftKey(item.id)] : item.messageCount)) &&
+    item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const scratch=view!=="history" && drafts.scratch?.script.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+  if(view==="history") filtered.sort((a,b)=>String(b.lastMessageAt).localeCompare(String(a.lastMessageAt)));
+  if (alphabetic) filtered.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+  const open = async (id:string)=>{
+    const state=useProjectStore.getState();
+    if (state.projectId!==id) await state.loadProject(id);
+    if (useProjectStore.getState().projectId!==id) throw new Error("Could not open project.");
+    if (window.innerWidth<1300) collapse(true);
+  };
+  async function run(work:()=>Promise<void>) {
+    if (disabled) return;
+    setBusy(true); setError("");
+    try { await work(); setAction(null); await refresh(); }
+    catch(e) { setError(e instanceof Error ? e.message : "Project update failed."); await refresh(); }
+    finally { setBusy(false); }
   }
-
-  return (
-    <div
-      className="bg-panel border-r border-edge flex flex-col flex-shrink-0"
-      style={{ width: sidebarWidth }}
-    >
-      {/* Header */}
-      <div className="px-3 py-2.5 border-b border-edge flex items-center gap-2 flex-shrink-0">
-        <span className="text-xs font-semibold text-gray-300 tracking-tight">Conversations</span>
-        <button
-          onClick={() => setSidebarCollapsed(true)}
-          className="ml-auto w-6 h-6 rounded text-gray-500 hover:text-gray-300 hover:bg-panel2 flex items-center justify-center transition-colors"
-          title="Collapse sidebar"
-          aria-label="Collapse sidebar"
-        >
-          <span className="text-xs">‹</span>
-        </button>
-      </div>
-
-      {/* New conversation + quick actions */}
-      <div className="px-2.5 py-2 space-y-1.5 flex-shrink-0 border-b border-edge">
-        <button
-          onClick={handleNew}
-          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg bg-accent hover:bg-accent2 text-black text-xs font-medium transition-colors"
-        >
-          <span className="text-sm leading-none">+</span>
-          <span>New conversation</span>
-        </button>
-        <div className="flex gap-1.5">
-          <button
-            onClick={handleTemplate}
-            className="flex-1 px-2 py-1.5 rounded-md bg-panel2 border border-edge hover:border-accent text-gray-400 hover:text-gray-200 text-[11px] transition-colors"
-          >
-            Templates
-          </button>
-          <button
-            onClick={handleSkills}
-            className="flex-1 px-2 py-1.5 rounded-md bg-panel2 border border-edge hover:border-accent text-gray-400 hover:text-gray-200 text-[11px] transition-colors"
-          >
-            Skills
-          </button>
-        </div>
-      </div>
-
-      {/* Search */}
-      <div className="px-2.5 py-2 flex-shrink-0">
-        <div className="relative">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search conversations…"
-            className="w-full bg-panel2 border border-edge rounded-md pl-7 pr-8 py-1.5 text-xs text-gray-300 placeholder:text-gray-600 focus:outline-none focus:border-accent transition-colors"
-          />
-          <span className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-600 text-xs">⌕</span>
-          {items.length > 0 && !search && (
-            <button
-              onClick={() => setConfirmClearAll(true)}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded text-gray-600 hover:text-red-400 flex items-center justify-center text-[11px] transition-colors"
-              title="Clear all conversations"
-              aria-label="Clear all conversations"
-            >
-              ✕
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Conversation list */}
-      <div className="flex-1 overflow-y-auto px-1.5 pb-2 space-y-0.5">
-        {confirmClearAll && (
-          <div className="mb-1.5 px-2.5 py-2.5 space-y-2 bg-red-500/10 border border-red-500/30 rounded-lg">
-            <p className="text-[11px] text-gray-300">
-              Clear all <span className="text-red-400 font-medium">{items.length}</span> conversations? This cannot be undone.
-            </p>
-            <div className="flex gap-1.5">
-              <button
-                onClick={handleClearAll}
-                disabled={clearingAll}
-                className="flex-1 px-2 py-1.5 rounded text-[10px] bg-red-500 hover:bg-red-600 disabled:opacity-50 text-white font-medium transition-colors"
-              >
-                {clearingAll ? "Clearing…" : "Clear all"}
-              </button>
-              <button
-                onClick={() => setConfirmClearAll(false)}
-                disabled={clearingAll}
-                className="flex-1 px-2 py-1.5 rounded text-[10px] bg-panel2 border border-edge text-gray-400 hover:text-gray-200 disabled:opacity-50 transition-colors"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-        {loading && (
-          <div className="text-center text-gray-600 text-xs py-6">Loading…</div>
-        )}
-        {!loading && filtered.length === 0 && (
-          <div className="text-center text-gray-600 text-xs py-6 px-3">
-            {search ? "No matches found." : "No conversations yet."}
-          </div>
-        )}
-        {filtered.map((c) => {
-          const isActive = c.id === projectId;
-          const isRenaming = renamingId === c.id;
-          const isConfirming = confirmDeleteId === c.id;
-          return (
-            <div
-              key={c.id}
-              className={`group relative rounded-lg transition-colors ${
-                isActive
-                  ? "bg-panel2 border border-edge"
-                  : "border border-transparent hover:bg-panel2/60"
-              }`}
-            >
-              {isRenaming ? (
-                <div className="px-2 py-1.5">
-                  <input
-                    type="text"
-                    value={renameValue}
-                    onChange={(e) => setRenameValue(e.target.value)}
-                    onBlur={handleCommitRename}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") handleCommitRename();
-                      if (e.key === "Escape") setRenamingId(null);
-                    }}
-                    autoFocus
-                    className="w-full bg-ink border border-accent rounded px-1.5 py-1 text-xs text-gray-200 focus:outline-none"
-                  />
-                </div>
-              ) : isConfirming ? (
-                <div className="px-2 py-2 space-y-1.5">
-                  <p className="text-[10px] text-gray-500">Delete this conversation?</p>
-                  <div className="flex gap-1.5">
-                    <button
-                      onClick={() => handleDelete(c.id)}
-                      className="flex-1 px-2 py-1 rounded text-[10px] bg-red-500 hover:bg-red-600 text-white transition-colors"
-                    >
-                      Delete
-                    </button>
-                    <button
-                      onClick={() => setConfirmDeleteId(null)}
-                      className="flex-1 px-2 py-1 rounded text-[10px] bg-panel2 border border-edge text-gray-400 hover:text-gray-200 transition-colors"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <button
-                    onClick={() => handleOpen(c.id)}
-                    className="w-full text-left px-2.5 py-2"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`text-xs truncate flex-1 ${
-                          isActive ? "text-gray-100 font-medium" : "text-gray-400"
-                        }`}
-                      >
-                        {c.name}
-                      </span>
-                      {c.layerCount > 0 && (
-                        <span className="text-[9px] text-gray-600 font-mono flex-shrink-0">
-                          {c.layerCount}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[10px] text-gray-600">
-                      {timeAgo(c.updatedAt)}
-                    </span>
-                  </button>
-                  {/* Hover actions */}
-                  <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity bg-panel2/90 rounded px-0.5">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleStartRename(c.id, c.name);
-                      }}
-                      className="w-5 h-5 rounded text-gray-500 hover:text-gray-200 flex items-center justify-center text-[10px]"
-                      title="Rename"
-                      aria-label="Rename conversation"
-                    >
-                      ✎
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setConfirmDeleteId(c.id);
-                      }}
-                      className="w-5 h-5 rounded text-gray-500 hover:text-red-400 flex items-center justify-center text-[10px]"
-                      title="Delete"
-                      aria-label="Delete conversation"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          );
-        })}
-      </div>
+  async function submit() {
+    const next=value.trim();
+    if (!next || !action) return;
+    if (action.kind==="create") {
+      const added=await api.createProject({name:next});
+      setView("all");setQuery(""); await open(added.id);
+    } else if (action.kind==="rename") {
+      const saved=await api.updateProject(action.item.id,{name:next});
+      const state=useProjectStore.getState();
+      if (state.projectId===saved.id && state.project) {
+        state.applySpecUpdate(state.components,{...state.project,name:saved.name,updatedAt:saved.updatedAt});
+      }
+      setQuery("");
+    }
+  }
+  const cancel=<button type="button" disabled={busy} onClick={()=>{setAction(null);setError("");}}>Cancel</button>;
+  const form=<form className="library-edit" onSubmit={e=>{e.preventDefault();void run(submit);}}>
+    <input aria-label="Project name" autoFocus value={value} onFocus={e=>e.target.select()}
+      placeholder="Project name" maxLength={120} disabled={busy} onChange={e=>setValue(e.target.value)}/>
+    <div>{cancel}<button className="primary" disabled={disabled || !value.trim()}>{action?.kind==="create"?"Create":"Save"}</button></div>
+  </form>;
+  return <aside aria-label="Projects" className="library bg-panel border-r border-edge" style={{width}}
+    onKeyDown={e=>{
+      if(e.key==="Escape" && !busy) {
+        e.stopPropagation();
+        if(action) setAction(null); else if(query) setQuery(""); else collapse(true);
+      }
+    }}>
+    <header><strong>Projects</strong><small>{filtered.length}</small>
+      <button aria-label="Refresh projects" title="Refresh" disabled={busy} onClick={()=>{setError("");void refresh();}}>↻</button>
+      <button aria-label="Close projects" onClick={()=>collapse(true)}>×</button>
+    </header>
+    {action?.kind==="create" ? form : <button className="primary" disabled={disabled}
+      onClick={()=>{setValue("");setAction({kind:"create"});}}>＋ New project</button>}
+    <div className="library-filter">
+      <input type="search" aria-label="Search projects" placeholder="Search projects" value={query}
+        onChange={e=>{setQuery(e.target.value);setAction(null);}}/>
+      <button title="Sort projects" onClick={()=>setAlphabetic(!alphabetic)}>{alphabetic?"A–Z":"Recent"}</button>
     </div>
-  );
+    <div className="library-kinds" role="group" aria-label="Project views">
+      {(["all","videos","history"] as const).map(key=><button key={key} aria-pressed={view===key}
+        onClick={()=>{setView(key);setAction(null);}}>{key==="all"?"All":key==="videos"?"Videos":"History"}</button>)}
+    </div>
+    {error && <p role="alert">{error}</p>}
+    <div className="library-list">
+      {scratch && <button className="resume-draft" disabled={disabled} onClick={resumeScratch}>
+        <b>{drafts.scratch.script.title}</b><span>Resume draft ↗</span>
+      </button>}
+      {!scratch && !filtered.length && <p>{loading?"Loading…":query?"No matches":view==="videos"?"No videos yet":view==="history"?"No chat history":"No projects yet"}</p>}
+      {filtered.map(item=>{
+        const pending=drafts[draftKey(item.id)];
+        const current=item.id===projectId;
+        const mode=action && "item" in action && action.item.id===item.id ? action.kind : null;
+        return <article key={item.id} data-current={current}>
+          {mode==="rename" ? form : <>
+            <div className="library-item">
+              <button disabled={disabled} onClick={()=>void run(async()=>{
+                await open(item.id);
+                if(view==="history") {
+                  if(current) await useChatStore.getState().loadMessages(item.id);
+                  showAgent();
+                }
+              })} aria-current={current?"page":undefined} title={item.name}>
+                <b>{item.name}</b>
+                {view==="history" ? <small>{item.messageCount} {item.messageCount===1?"message":"messages"} · {new Date(item.lastMessageAt!).toLocaleDateString()}</small> : item.videoFps ? <small className="library-video">▶ {(Number(item.durationMs)/1000).toFixed(2)}s · {item.videoFps} fps · {item.sceneCount} {item.sceneCount===1?"scene":"scenes"}</small> :
+                <small>{item.layerCount} {item.layerCount===1?"layer":"layers"} · {item.sceneCount>0 && item.sceneCount+" scenes · "}
+                  {new Date(item.updatedAt).toLocaleDateString(undefined,{month:"short",day:"numeric"})}</small>}
+              </button>
+              <button aria-label={"Options for "+item.name} aria-expanded={!!mode} disabled={disabled}
+                onClick={()=>setAction(mode?null:{kind:"options",item})}>•••</button>
+            </div>
+            {pending && view!=="history" && <button className="resume-draft" disabled={disabled}
+              onClick={()=>void run(async()=>{await open(item.id);openVideo();})}>
+              <span>Resume draft ↗</span>
+              <small>{new Date(pending.updated).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})}</small>
+            </button>}
+            {mode==="options" && <div className="library-actions">
+              {!pending && !!item.videoFps && <button className="library-script" disabled={disabled}
+                onClick={()=>void run(async()=>{await open(item.id);openVideo();})}>Edit video script ↗</button>}
+              <button disabled={disabled} onClick={()=>{setValue(item.name);setAction({kind:"rename",item});}}>Rename</button>
+              <button disabled={disabled} onClick={()=>void run(async()=>{const copy=await api.duplicateProject(item.id);setQuery("");if(view==="history") setView("all");await open(copy.id);})}>Duplicate</button>
+              <button disabled={disabled} className="danger" onClick={()=>setAction({kind:"delete",item})}>Delete</button>
+            </div>}
+            {mode==="delete" && <div className="library-edit"><p>Delete project, layers{pending?", draft":""} and chat permanently?</p>
+              <div>{cancel}<button disabled={disabled} className="danger" onClick={()=>void run(async()=>{
+                await api.deleteProject(item.id);
+                removeDraft(draftKey(item.id));
+                const state=useProjectStore.getState();
+                if(state.projectId===item.id) state.reset();
+              })}>Delete project</button></div>
+            </div>}
+          </>}
+        </article>;
+      })}
+    </div>
+    <footer>
+      {notice && <span role="status">{notice}</span>}
+      <button className="clear-history" disabled={disabled || loading || !items.some(item=>item.messageCount)} onClick={()=>{setAction(null);setClearing(true);}}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+          <path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7"/>
+        </svg>Clear all history
+      </button>
+    </footer>
+    {clearing && <HistoryDialog close={cleared=>{
+      setClearing(false);
+      if(cleared) {
+        setItems(list=>list.map(item=>({...item,messageCount:0,lastMessageAt:null})));
+        setNotice("All chat history cleared");void refresh();
+      }
+    }}/>}
+  </aside>;
 }
