@@ -8,6 +8,7 @@ let loadRequestId = 0;
 const HISTORY_LIMIT = 50;
 
 interface Snapshot {
+  selection?: string[];
   components: MotionComponent[];
   project: MotionProject | null;
 }
@@ -39,7 +40,7 @@ interface ProjectState {
 }
 
 function snapshot(state: ProjectState): Snapshot {
-  return { components: state.components, project: state.project };
+  return { components: state.components, project: state.project, selection: [...useUiStore.getState().selectedIds] };
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
@@ -193,9 +194,13 @@ useProjectStore.subscribe((current, previous) => {
   if (current.projectId !== previous.projectId) {
     ui.clearSelection();
     ui.setSoloedId(null);
+    useUiStore.setState({
+      playheadMs:0, timelineActive:!!current.project?.tokens.videoSource,
+      loopPlayback:false, isPlaying:false, playbackRange:null, playbackSpeed:1,
+    });
     return;
   }
-  if (current.components === previous.components || current.components.length > previous.components.length) return;
+  if (current.components === previous.components) return;
   if (!ui.selectedIds.size && !ui.soloedId) return;
   const existing = new Set(current.components.map(layer => layer.id));
   if (ui.soloedId && !existing.has(ui.soloedId)) ui.setSoloedId(null);
@@ -226,6 +231,10 @@ async function moveHistory(direction: "undo" | "redo") {
       past: undo ? past.slice(0, -1) : [...past, snapshot(state)],
       future: undo ? [snapshot(state), ...future] : future.slice(1),
     });
+    if (target.selection) {
+      const ids = new Set(restored.components.map(layer => layer.id));
+      useUiStore.getState().setSelectedIds(target.selection.filter(id => ids.has(id)));
+    }
     const tokens = restored.project.tokens;
     useUiStore.getState().setCanvasSize({
       width: Number(tokens.artboardWidth) || 640,
@@ -266,7 +275,7 @@ export async function commitCanvasEdit(before: MotionComponent[], ids: string[])
     const byId = new Map(saved.map(layer => [layer.id, layer]));
     useProjectStore.setState({
       components: state.components.map(layer => byId.get(layer.id) ?? layer),
-      past: [...state.past, { components: previous, project: state.project }].slice(-HISTORY_LIMIT),
+      past: [...state.past, { ...snapshot(state), components: previous }].slice(-HISTORY_LIMIT),
       future: [],
     });
   } catch (error) {

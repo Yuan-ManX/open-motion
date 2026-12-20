@@ -1,3 +1,5 @@
+import { VideoStudio, openVideo } from "../components/chat/VideoStudio.js";
+import { DraftStudio, openDraft } from "../components/chat/DraftStudio.js";
 import { useProjectStore } from "../store/projectStore.js";
 import { useUiStore } from "../store/uiStore.js";
 import { useChatStore } from "../store/chatStore.js";
@@ -16,7 +18,7 @@ import { useKeyboard } from "../hooks/useKeyboard.js";
 
 import { useState } from "react";
 
-export function Editor({agent, timeline}: {agent: boolean; timeline: boolean}) {
+export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: boolean; showAgent:()=>void}) {
   const [height, setHeight] = useState(204);
   const hasLayers = useProjectStore(s => s.components.length > 0);
   const projectId = useProjectStore((s) => s.projectId);
@@ -28,12 +30,12 @@ export function Editor({agent, timeline}: {agent: boolean; timeline: boolean}) {
   const historyError = useProjectStore((s) => s.historyError);
   const canUndo = useProjectStore((s) => s.past.length > 0);
   const canRedo = useProjectStore((s) => s.future.length > 0);
+  const triggerReplay = useUiStore(s=>s.triggerReplay);
   const setExportOpen = useUiStore((s) => s.setExportOpen);
-  const setRightPanelTab = useUiStore((s) => s.setRightPanelTab);
+  const loading = useProjectStore(s=>s.loading);
   const setShortcutsOpen = useUiStore((s) => s.setShortcutsOpen);
   const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
-  const triggerReplay = useUiStore((s) => s.triggerReplay);
   const chatWidth = useUiStore((s) => s.chatWidth);
   const setChatWidth = useUiStore((s) => s.setChatWidth);
   const chatMessages = useChatStore((s) => s.messages);
@@ -44,8 +46,10 @@ export function Editor({agent, timeline}: {agent: boolean; timeline: boolean}) {
 
   return (
     <div className="editor-layout flex h-full">
-      {/* Far left: Conversation sidebar (ChatGPT-style) */}
-      <ConversationSidebar />
+      <DraftStudio />
+      <VideoStudio />
+      {/* Project library */}
+      <ConversationSidebar showAgent={showAgent} />
 
       {/* Agent Chat (resizable) */}
       <aside
@@ -117,6 +121,12 @@ export function Editor({agent, timeline}: {agent: boolean; timeline: boolean}) {
             <span className="text-[9px] font-mono text-gray-600 border border-edge rounded px-1 py-0.5">⌘K</span>
           </button>
 
+          <button className="draft-trigger" disabled={chatStreaming || historyBusy} onClick={()=>openDraft()}>
+            <span aria-hidden="true">✦</span> Motion drafts
+          </button>
+          <button className="video-trigger" disabled={loading || historyBusy || chatStreaming} onClick={()=>openVideo()}>
+            <span aria-hidden="true">&lt;/&gt; </span>Code to video
+          </button>
           {historyError && <span role="alert" className="text-xs text-red-400">{historyError}</span>}
           {historyBusy && <span role="status" className="text-xs text-gray-400">Saving…</span>}
           {projectId && (
@@ -142,26 +152,7 @@ export function Editor({agent, timeline}: {agent: boolean; timeline: boolean}) {
             </div>
           )}
 
-          {projectId && (
-            <button
-              onClick={() => triggerReplay()}
-              className="px-2.5 py-1 rounded-md text-xs text-gray-300 bg-panel2 border border-edge hover:border-accent transition-colors"
-              title="Replay (Shift+R)"
-              aria-label="Replay"
-            >
-              ↻
-            </button>
-          )}
-
           <div className="ml-auto flex items-center gap-2">
-            {!projectId && (
-              <button
-                onClick={() => setRightPanelTab("templates")}
-                className="px-2.5 py-1 rounded-md text-xs text-gray-400 bg-panel2 border border-edge hover:border-accent hover:text-gray-300 transition-colors"
-              >
-                Templates
-              </button>
-            )}
             <button
               onClick={() => setExportOpen(true)}
               disabled={!projectId}

@@ -888,30 +888,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return;
     }
     if (streamId !== activeStreamId || useProjectStore.getState().projectId !== projectId) return;
-    set({
-      messages: [],
-      toolActivity: [],
-      streamingTokens: "",
-      plan: null,
-      completedStepIndices: [],
-      activeStepIndex: -1,
-      planProgress: null,
-      reasoningText: "",
-      thinking: null,
-      reflection: null,
-      goal: null,
-      sessionSummary: null,
-  qualityReport: null,
-      parallelBatches: [],
-      tokensIn: 0,
-      tokensOut: 0,
-      lastCheckpoint: null,
-      subagentActivity: [],
-      budgetRemaining: null,
-      error: null,
-      abortController: null,
-      isStreaming: false,
-    });
+    resetConversationView();
   },
 }));
 
@@ -922,3 +899,11 @@ useProjectStore.subscribe((current, previous) => {
   useChatStore.getState().abort();
   useChatStore.setState({ messages: [], toolActivity: [], error: null, planProgress: null, provider: null });
 });
+
+// Invalidate in-flight history reads before clearing Agent-derived UI state.
+export function resetConversationView() {
+  if(useChatStore.getState().isStreaming) return;
+  historyRequestId++;
+  activeStreamId++;
+  useChatStore.setState(useChatStore.getInitialState());
+}

@@ -165,9 +165,6 @@ button, a, [role="button"] {
 .agent-panel {background:linear-gradient(180deg,#1c1b20,var(--panel) 35%)}
 .agent-panel textarea:focus {outline:1px solid #ff956f99;outline-offset:3px}
 .motion-start {position:absolute;inset:0;z-index:2;display:flex;overflow:auto;overscroll-behavior:contain;cursor:default;background:radial-gradient(ellipse at 50% 34%,#3923278a,transparent 64%);container-type:inline-size}
-.motion-start section {margin:auto;text-align:center;width:min(470px,94%);padding:16px 0}
-.orbit-mark {height:clamp(70px,15vh,145px);max-width:100%;margin:auto;stroke-width:.72;filter:drop-shadow(0 0 10px #ff734936)}
-.motion-start h2 {font-size:clamp(19px,5cqw,26px);font-weight:550;letter-spacing:-.04em;margin:10px 0 22px}
 .motion-presets {display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .motion-presets button {display:flex;align-items:center;justify-content:center;gap:9px;min-height:52px;border:1px solid #ffffff1a;background:linear-gradient(#26262ddd,#1b1b21ed);border-radius:11px;font-size:12px;font-weight:500;padding:6px;color:#eee}
 .motion-presets button span {font-size:20px;color:#ffad87}
@@ -179,7 +176,6 @@ button, a, [role="button"] {
 @keyframes ripple {to {translate:0 -9px;rotate:12deg}}
 @keyframes enter {from {opacity:.1;translate:var(--shift,0 0);scale:var(--size,1);rotate:var(--turn,0deg)}}
 @media(prefers-reduced-motion:no-preference){
-  .orbit-mark ellipse {animation:ripple 2.3s ease-in-out infinite alternate}
   .motion-presets button:is(:hover,:focus-visible) span {animation:enter 1.15s infinite}
   .sample-1 {--shift:0 -12px;animation-timing-function:cubic-bezier(.3,1.9,.45,1) !important}
   .sample-2 {--shift:0 12px}
