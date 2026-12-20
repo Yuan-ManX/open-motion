@@ -1,3 +1,4 @@
+import { videoExportDefaults } from "@openmotion/shared";
 import { useState, useEffect, useRef } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
@@ -13,6 +14,14 @@ export function ExportDialog() {
   const health = useUiStore((s) => s.health);
   const projectId = useProjectStore((s) => s.projectId);
 
+  useEffect(() => {
+    if (!open) return;
+    const defaults=videoExportDefaults(useProjectStore.getState().project?.tokens);
+    setWidth(defaults.width);
+    setHeight(defaults.height);
+    setFps(defaults.fps);
+  },[open,projectId]);
+
   const [htmlResult, setHtmlResult] = useState<{ url: string; filename: string } | null>(null);
   const [htmlBusy, setHtmlBusy] = useState(false);
   const [htmlError, setHtmlError] = useState<string | null>(null);
@@ -22,7 +31,7 @@ export function ExportDialog() {
   const [width, setWidth] = useState(640);
   const [height, setHeight] = useState(360);
   const [videoStatus, setVideoStatus] = useState<VideoStatus>("idle");
-  const [videoJobId, setVideoJobId] = useState<string | null>(null);
+
   const [videoError, setVideoError] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -54,7 +63,7 @@ export function ExportDialog() {
       setHtmlError(null);
       setHtmlBusy(false);
       setVideoStatus("idle");
-      setVideoJobId(null);
+
       setVideoError(null);
       setVideoUrl(null);
       setCodeResult(null);
@@ -107,14 +116,14 @@ export function ExportDialog() {
     setVideoStatus("pending");
     setVideoError(null);
     setVideoUrl(null);
-    setVideoJobId(null);
+
     if (pollRef.current) {
       clearInterval(pollRef.current);
       pollRef.current = null;
     }
     try {
       const { jobId } = await api.exportVideo(projectId, { format, fps, width, height });
-      setVideoJobId(jobId);
+
       pollRef.current = setInterval(async () => {
         try {
           const job = await api.getVideoJob(jobId);
@@ -135,7 +144,9 @@ export function ExportDialog() {
             }
           }
         } catch {
-          /* keep polling */
+          if (pollRef.current) clearInterval(pollRef.current);
+          setVideoStatus("failed");
+          setVideoError("Could not check video job. Check your connection.");
         }
       }, 1500);
     } catch (e) {
@@ -295,6 +306,95 @@ export function ExportDialog() {
         </div>
 
         <div className="px-4 py-4 space-y-5 overflow-y-auto">
+          {/* Video export */}
+          <section>
+            <div className="flex items-center justify-between mb-2">
+              <div className="text-xs uppercase tracking-wide text-gray-500">Video</div>
+              {!videoAvailable && (
+                <span className="text-[10px] text-gray-500">requires puppeteer + ffmpeg</span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-4 gap-2 mb-2">
+              <div>
+                <label className="text-[10px] text-gray-500">Format</label>
+                <select
+                  className={inputCls}
+                  value={format}
+                  onChange={(e) => setFormat(e.target.value as Format)}
+                  disabled={!videoAvailable}
+                >
+                  <option value="mp4">mp4</option>
+                  <option value="webm">webm</option>
+                  <option value="gif">gif</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] text-gray-500">FPS</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  className={inputCls}
+                  value={fps}
+                  onChange={(e) => setFps(Number(e.target.value))}
+                  disabled={!videoAvailable}
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-gray-500">Width</label>
+                <input
+                  type="number"
+                  min={64}
+                  step={16}
+                  className={inputCls}
+                  value={width}
+                  onChange={(e) => setWidth(Number(e.target.value))}
+                  disabled={!videoAvailable}
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-gray-500">Height</label>
+                <input
+                  type="number"
+                  min={64}
+                  step={16}
+                  className={inputCls}
+                  value={height}
+                  onChange={(e) => setHeight(Number(e.target.value))}
+                  disabled={!videoAvailable}
+                />
+              </div>
+            </div>
+
+            <button
+              onClick={exportVideo}
+              disabled={
+                !projectId ||
+                !videoAvailable ||
+                videoStatus === "pending" ||
+                videoStatus === "running"
+              }
+              className="w-full px-3 py-2 rounded-lg bg-panel2 border border-edge hover:border-accent disabled:opacity-40 text-gray-200 text-sm font-medium transition-colors"
+            >
+              {videoStatus === "pending" || videoStatus === "running"
+                ? `Exporting… (${videoStatus})`
+                : "Export Video"}
+            </button>
+
+            {videoError && <p className="text-xs text-red-400 mt-2">{videoError}</p>}
+            {videoStatus === "done" && videoUrl && (
+              <div className="mt-2 text-xs text-gray-400">
+                Ready:{" "}
+                <a href={videoUrl} download className="text-accent2 underline">
+                  download
+                </a>
+              </div>
+            )}
+          </section>
+
+          <div className="border-t border-edge" />
+
           {/* HTML export */}
           <section>
             <div className="text-xs uppercase tracking-wide text-gray-500 mb-2">Standalone HTML</div>
@@ -430,98 +530,6 @@ export function ExportDialog() {
                 <pre className="bg-black/40 border border-edge rounded p-2 text-[10px] leading-relaxed text-gray-300 font-mono max-h-40 overflow-auto whitespace-pre">
                   {lottieResult.code.slice(0, 500)}{lottieResult.code.length > 500 ? "\n…" : ""}
                 </pre>
-              </div>
-            )}
-          </section>
-
-          <div className="border-t border-edge" />
-
-          {/* Video export */}
-          <section>
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-xs uppercase tracking-wide text-gray-500">Video</div>
-              {!videoAvailable && (
-                <span className="text-[10px] text-gray-500">requires puppeteer + ffmpeg</span>
-              )}
-            </div>
-
-            <div className="grid grid-cols-4 gap-2 mb-2">
-              <div>
-                <label className="text-[10px] text-gray-500">Format</label>
-                <select
-                  className={inputCls}
-                  value={format}
-                  onChange={(e) => setFormat(e.target.value as Format)}
-                  disabled={!videoAvailable}
-                >
-                  <option value="mp4">mp4</option>
-                  <option value="webm">webm</option>
-                  <option value="gif">gif</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[10px] text-gray-500">FPS</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={60}
-                  className={inputCls}
-                  value={fps}
-                  onChange={(e) => setFps(Number(e.target.value))}
-                  disabled={!videoAvailable}
-                />
-              </div>
-              <div>
-                <label className="text-[10px] text-gray-500">Width</label>
-                <input
-                  type="number"
-                  min={64}
-                  step={16}
-                  className={inputCls}
-                  value={width}
-                  onChange={(e) => setWidth(Number(e.target.value))}
-                  disabled={!videoAvailable}
-                />
-              </div>
-              <div>
-                <label className="text-[10px] text-gray-500">Height</label>
-                <input
-                  type="number"
-                  min={64}
-                  step={16}
-                  className={inputCls}
-                  value={height}
-                  onChange={(e) => setHeight(Number(e.target.value))}
-                  disabled={!videoAvailable}
-                />
-              </div>
-            </div>
-
-            <button
-              onClick={exportVideo}
-              disabled={
-                !projectId ||
-                !videoAvailable ||
-                videoStatus === "pending" ||
-                videoStatus === "running"
-              }
-              className="w-full px-3 py-2 rounded-lg bg-panel2 border border-edge hover:border-accent disabled:opacity-40 text-gray-200 text-sm font-medium transition-colors"
-            >
-              {videoStatus === "pending" || videoStatus === "running"
-                ? `Exporting… (${videoStatus})`
-                : "Export Video"}
-            </button>
-
-            {videoJobId && (
-              <div className="mt-2 text-[10px] text-gray-600 font-mono">job: {videoJobId}</div>
-            )}
-            {videoError && <p className="text-xs text-red-400 mt-2">{videoError}</p>}
-            {videoStatus === "done" && videoUrl && (
-              <div className="mt-2 text-xs text-gray-400">
-                Ready:{" "}
-                <a href={videoUrl} download className="text-accent2 underline">
-                  download
-                </a>
               </div>
             )}
           </section>
