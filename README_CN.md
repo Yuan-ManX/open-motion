@@ -69,7 +69,7 @@ npm ci
 npm run dev
 ```
 
-打开[编辑器](http://localhost:4000/)。如需接入模型，将 [`.env.example`](./.env.example) 复制为 `.env`，填写服务配置后重启。请勿提交密钥。
+打开[编辑器](http://localhost:6001/)。前端监听 6000，浏览器通过 6001 访问。如需接入模型，将 [`.env.example`](./.env.example) 复制为 `.env`，填写服务配置后重启。请勿提交密钥。
 
 视频渲染需要 Chrome 或 Chromium 及 FFmpeg。渲染过程离线运行，请先内嵌远程媒体。
 

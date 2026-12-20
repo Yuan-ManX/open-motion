@@ -69,7 +69,7 @@ npm ci
 npm run dev
 ```
 
-Open the [editor](http://localhost:4000/). To connect a model, copy [`.env.example`](./.env.example) to `.env`, enter your provider settings and restart. Keep your keys private.
+Open the [editor](http://localhost:6001/). The dev server listens on port 6000 and provides port 6001 for browsers. To connect a model, copy [`.env.example`](./.env.example) to `.env`, enter your provider settings and restart. Keep your keys private.
 
 Video rendering runs offline with Chrome or Chromium and FFmpeg. Embed remote media first.
 
