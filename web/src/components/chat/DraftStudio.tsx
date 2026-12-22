@@ -1,6 +1,8 @@
+import { useT } from "../../i18n/locale.js";
 import { openVideo } from "./videoSession.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
+import { requestedPreset } from "../timeline/timingLibrary.js";
 import { MotionSequence } from "./MotionSequence.js";
 import { movingTrack, compileVideo, frameMs, videoSizes, type VideoScript, EASING_PRESETS, type DraftTrack, type Pose, compileDraft, studies, study, type DraftResult, type MotionDraft, type MotionSpec } from "@openmotion/shared";
 import { apiPost } from "../../api/client.js";
@@ -46,6 +48,7 @@ type Point={draft:MotionDraft;focus:number;frame:number};
 type Take = { number:number; previous?:MotionDraft; past?:Point[]; future?:Point[]; draft:MotionDraft; prompt:string; source:"model"|"local"|"study"; repaired?:boolean };
 
 function Workspace({entry}: {entry: Entry}) {
+  const tr = useT();
   const clip=entry.clip;
   const dialog = useRef<HTMLDialogElement>(null);
   const playback = useRef<DraftPlayback>(null);
@@ -261,12 +264,12 @@ function Workspace({entry}: {entry: Entry}) {
   const animated=draft?.tracks.filter(movingTrack).length??0;
   const still=draft && !animated;
   const directsSequence=animated>=2 && scope==="take" && prompt.length<=1200 &&
-    /stagger|cascade|center out|edges in|one by one|依次|错峰|错开|逐个|从中心向外|从两侧向内/i.test(prompt);
+    (!!requestedPreset(prompt) || /stagger|cascade|center out|edges in|one by one|依次|错峰|错开|逐个|从中心向外|从两侧向内|順番に|時間差|中央から外へ|両端から|순차|차례로|시차|중앙에서 바깥으로|escalonad[ao]|en cascada|uno por uno|desde el centro/i.test(prompt));
   const invalid=invalidText||still;
   const previewDuration = preview.reduce((n,c)=>Math.max(n,c.delayMs+c.durationMs*(c.iterationCount==="infinite" ? 1 : c.iterationCount)),
     original || !draft ? 500 : draft.durationMs);
   const tooMany = targetIds.length>16;
-  return <dialog ref={dialog} role="dialog" className="draft-studio motion-workspace" aria-label={sequencing?"Sequence motion":clip?"Scene motion":"Motion drafts"}
+  return <dialog ref={dialog} role="dialog" className="draft-studio motion-workspace" aria-label={sequencing?tr("Sequence motion"):clip?tr("Scene motion"):tr("Motion drafts")}
     onKeyDown={e=>{
       e.stopPropagation();
       if(!sequencing && (e.metaKey || e.ctrlKey) && e.key.toLowerCase()==="z" &&
@@ -284,24 +287,24 @@ function Workspace({entry}: {entry: Entry}) {
         if(directsSequence) setPrompt("");
       }}/> : <>
     <header>
-      <strong><span>✦</span> {clip?"Scene "+(clip.index+1)+" · Motion":"Motion drafts"}</strong>
+      <strong><span>✦</span> {clip?tr("Scene")+" "+(clip.index+1)+" · "+tr("Motion"):tr("Motion drafts")}</strong>
       {clip ? <small>{clip.script.format} · {clip.script.fps} fps</small> : !!ids.length && <div className="draft-modes">
-        <button aria-pressed={!selection} disabled={!!busy} onClick={()=>changeScope(false)}>{snapshot.components.length ? "New project" : "New scene"}</button>
-        {!!ids.length && <button aria-pressed={selection} disabled={!!busy} onClick={()=>changeScope(true)}>Selection · {ids.length}</button>}
+        <button aria-pressed={!selection} disabled={!!busy} onClick={()=>changeScope(false)}>{snapshot.components.length ? tr("New project") : tr("New scene")}</button>
+        {!!ids.length && <button aria-pressed={selection} disabled={!!busy} onClick={()=>changeScope(true)}>{tr("Selection ·")} {ids.length}</button>}
       </div>}
-      <button className="draft-close" aria-label="Close draft" disabled={busy==="save"} onClick={close}>×</button>
+      <button className="draft-close" aria-label={tr("Close draft")} disabled={busy==="save"} onClick={close}>×</button>
     </header>
     <div className="draft-body">
       <section>
         <div className="take-strip" ref={strip}>
           {takes.map((t,i)=><button key={t.number} title={t.prompt} aria-pressed={index===i && !original}
-            disabled={!!busy} onClick={()=>{resetTools();setOriginal(false);setIndex(i);setFocus(mainTrack(t.draft));setError("");}}>Take {t.number}</button>)}
-          {selection && <button disabled={!!busy} onClick={()=>{resetTools();setOriginal(true);}} aria-pressed={original || !draft}>Original</button>}
-          {!selection && !draft && <span>Choose a starting point</span>}
+            disabled={!!busy} onClick={()=>{resetTools();setOriginal(false);setIndex(i);setFocus(mainTrack(t.draft));setError("");}}>{tr("Take")} {t.number}</button>)}
+          {selection && <button disabled={!!busy} onClick={()=>{resetTools();setOriginal(true);}} aria-pressed={original || !draft}>{tr("Original")}</button>}
+          {!selection && !draft && <span>{tr("Choose a starting point")}</span>}
           {animated>=2 && !original && <button className="sequence-launch" disabled={!!busy || invalid}
-            title="Arrange start times across tracks" onClick={()=>setSequencing(true)}>≋ Sequence</button>}
-          {take && !original && <button type="button" disabled={!!busy} title="Keep this take and edit a copy"
-            onClick={()=>{addTake({...take});setFocus(focus);}}>+ Duplicate</button>}
+            title={tr("Arrange start times across tracks")} onClick={()=>setSequencing(true)}>{tr("≋ Sequence")}</button>}
+          {take && !original && <button type="button" disabled={!!busy} title={tr("Keep this take and edit a copy")}
+            onClick={()=>{addTake({...take});setFocus(focus);}}>{tr("+ Duplicate")}</button>}
         </div>
         {preview.length ? <DraftPlayer layers={preview} fps={clip?.script.fps} compareLayers={reference}
           overlay={path && !compare && !selection && track && !original && !busy ?
@@ -310,90 +313,90 @@ function Workspace({entry}: {entry: Entry}) {
           playback={playback} duration={previewDuration}/> :
           <div className="draft-choices">{studies.map(name=>
             <button key={name} data-study={name} disabled={!!busy} onClick={()=>addTake({draft:study(name),prompt:"Create the "+name+" motion study",source:"study"})}>
-              <span>{name}</span>↗
+              <span>{tr(name)}</span>↗
             </button>)}</div>}
         {draft && track && !original && <fieldset className="pose-panel" disabled={!!busy}>
           <div className="pose-actions">
             <strong title={track.name}>{track.name}</strong>
             {!selection && <button type="button" aria-pressed={path && !compare} onClick={()=>{
               setPath(!path||compare);setCompare(false);if(!path||compare) selectPose(active);
-            }}>Path</button>}
+            }}>{tr("Path")}</button>}
             {take.previous && <button type="button" aria-pressed={compare}
-              onClick={()=>{setCompare(!compare);setPath(false);}}>Compare</button>}
-            <button type="button" aria-label="Undo motion edit" title="Undo" disabled={!take.past?.length} onClick={()=>travel(false)}>↶</button>
-            <button type="button" aria-label="Redo motion edit" title="Redo" disabled={!take.future?.length} onClick={()=>travel(true)}>↷</button>
+              onClick={()=>{setCompare(!compare);setPath(false);}}>{tr("Compare")}</button>}
+            <button type="button" aria-label={tr("Undo motion edit")} title={tr("Undo")} disabled={!take.past?.length} onClick={()=>travel(false)}>↶</button>
+            <button type="button" aria-label={tr("Redo motion edit")} title={tr("Redo")} disabled={!take.future?.length} onClick={()=>travel(true)}>↷</button>
           </div>
           <DraftTiming key={String(selection)+"-"+take.number+"-"+focus} track={track} duration={draft.durationMs}
             active={active} setActive={setFrame} onSeek={ms=>playback.current?.seek(ms)}
             onChange={value=>updateTrack(value,"time")}/>
           <PoseControls track={track} active={active} onEdit={updatePose}/>
           <div className="pose-actions">
-            <button disabled={active===0} aria-label="Previous keyframe" onClick={()=>selectPose(active-1)}>‹</button>
-            <small>Keyframe {active+1} / {track.frames.length}</small>
-            <button disabled={active===track.frames.length-1} aria-label="Next keyframe" onClick={()=>selectPose(active+1)}>›</button>
-            <button className="pose-insert" disabled={track.frames.length>=16} onClick={()=>alterFrames(true)}>＋ Insert</button>
-            <button disabled={track.frames.length<=2} onClick={()=>alterFrames(false)}>Remove</button>
+            <button disabled={active===0} aria-label={tr("Previous keyframe")} onClick={()=>selectPose(active-1)}>‹</button>
+            <small>{tr("Keyframe")} {active+1} / {track.frames.length}</small>
+            <button disabled={active===track.frames.length-1} aria-label={tr("Next keyframe")} onClick={()=>selectPose(active+1)}>›</button>
+            <button className="pose-insert" disabled={track.frames.length>=16} onClick={()=>alterFrames(true)}>{tr("＋ Insert")}</button>
+            <button disabled={track.frames.length<=2} onClick={()=>alterFrames(false)}>{tr("Remove")}</button>
           </div>
         </fieldset>}
         <div className="draft-foot">
           <span>{width} × {height}</span>
-          <span>{preview.length} {preview.length===1 ? "layer" : "layers"}</span>
-          <span>{preview.reduce((n,c)=>n+c.keyframes.length,0)} keyframes</span>
+          <span>{preview.length} {preview.length===1 ? tr("layer") : tr("layers")}</span>
+          <span>{preview.reduce((n,c)=>n+c.keyframes.length,0)} {tr("keyframes")}</span>
         </div>
       </section>
       <aside>
         <form onSubmit={e=>{ e.preventDefault(); void generate(); }}>
-          <label htmlFor="draft-prompt">{take ? "Direct motion" : "Creative direction"}</label>
-          {take && <div className="motion-scope" role="group" aria-label="Agent edit scope">
+          <label htmlFor="draft-prompt">{take ? tr("Direct motion") : tr("Creative direction")}</label>
+          {take && <div className="motion-scope" role="group" aria-label={tr("Agent edit scope")}>
             {(["take","track","pose"] as const).filter(key=>!clip || key!=="take").map(key=><button key={key} type="button" disabled={!!busy||original}
               aria-pressed={scope===key} onClick={()=>{setScope(key);if(key==="pose")selectPose(active);}}>
-              {key==="take"?"Full take":key==="track"?"Track":"Key "+(active+1)}
+              {key==="take"?tr("Full take"):key==="track"?tr("Track"):tr("Key")+" "+(active+1)}
             </button>)}
           </div>}
           <textarea autoFocus id="draft-prompt" maxLength={2400} value={prompt} disabled={!!busy||original}
             onChange={e=>setPrompt(e.target.value)}
             onKeyDown={e=>{if(e.key==="Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();void generate();}}}
-            placeholder={scope==="pose"?"X 24, Y -18, scale 1.1, opacity 90%":scope==="track"?
-              (selection?"Reverse and smooth this motion…":'Pulse with a smooth ease, #73cfff'):selection ? "Stagger a soft rise across the selection…" : draft ? "Make it slower with a blue glow…" : 'A 4s orange orbital title, “NOVA”'}/>
+            placeholder={scope==="pose"?tr("X 24, Y -18, scale 1.1, opacity 90%"):scope==="track"?
+              (selection?tr("Reverse and smooth this motion…"):tr("Pulse with a smooth ease, #73cfff")):selection ? tr("Stagger a soft rise across the selection…") : draft ? tr("Make it slower with a blue glow…") : tr("A 4s orange orbital title, “NOVA”")}/>
           <div className="draft-presets">{(scope==="pose"?["Y -32","Scale 1.2","Opacity 60%"]:scope==="track"?["Pulse","Reverse","Smooth"]:selection ? ["Bounce","Spin","Pulse"] : draft ? ["Faster","Slower","Blue"] : studies).map(label=>
-            <button type="button" key={label} disabled={!!busy || original} onClick={()=>{setPrompt(label);dialog.current?.querySelector("textarea")?.focus();}}>{label}</button>)}</div>
+            <button type="button" key={label} disabled={!!busy || original} onClick={()=>{setPrompt(label);dialog.current?.querySelector("textarea")?.focus();}}>{tr(label)}</button>)}</div>
           <div className="draft-submit">
-            <small>{take?.source==="model" ? (take.repaired ? "AI · repaired" : "AI model") : source==="mock" || take?.source==="local" ? "Local studies" : getSelectedModel() || "Auto model"}</small>
-            {busy==="design" ? <button key="cancel" type="button" onClick={e=>{ e.preventDefault(); request.current?.abort(); }}>Cancel</button> :
-              <button key="generate" type="submit" disabled={!!busy || !prompt.trim() || tooMany || invalid || original}>{directsSequence?"Sequence":take ? "Refine" : "Generate"} ↵</button>}
+            <small>{take?.source==="model" ? (take.repaired ? tr("AI · repaired") : tr("AI model")) : source==="mock" || take?.source==="local" ? tr("Local studies") : getSelectedModel() || tr("Auto model")}</small>
+            {busy==="design" ? <button key="cancel" type="button" onClick={e=>{ e.preventDefault(); request.current?.abort(); }}>{tr("Cancel")}</button> :
+              <button key="generate" type="submit" disabled={!!busy || !prompt.trim() || tooMany || invalid || original}>{directsSequence?tr("Sequence"):take ? tr("Refine") : tr("Generate")} ↵</button>}
           </div>
         </form>
-        {!take && source==="mock" && <small>{selection ? "Local motion presets with editable timing." : "Local mode · Choose a study, title in quotes, color and duration. Connect a model in Settings for custom scenes."}</small>}
-        {busy==="design" && <div role="status" className="draft-running">Composing and checking motion…</div>}
-        {still && <p role="alert">Keep at least one track moving.</p>}
-        {invalidText && <p role="alert">Enter text for the empty text layer.</p>}
-        {tooMany && <p role="alert">Select up to 16 unlocked layers.</p>}
+        {!take && source==="mock" && <small>{selection ? tr("Local motion presets with editable timing.") : tr("Local mode · Choose a study, title in quotes, color and duration. Connect a model in Settings for custom scenes.")}</small>}
+        {busy==="design" && <div role="status" className="draft-running">{tr("Composing and checking motion…")}</div>}
+        {still && <p role="alert">{tr("Keep at least one track moving.")}</p>}
+        {invalidText && <p role="alert">{tr("Enter text for the empty text layer.")}</p>}
+        {tooMany && <p role="alert">{tr("Select up to 16 unlocked layers.")}</p>}
         {error && <p role="alert">{error}</p>}
         {draft && track && <fieldset disabled={!!busy || original}>
           <legend>{draft.title}</legend>
-          <label>Duration <output>{(draft.durationMs/1000).toFixed(2)}s</output></label>
-          {!clip && <input type="range" min={500} max={Math.max(10000,draft.durationMs)} step={50} value={draft.durationMs} aria-label="Draft duration"
+          <label>{tr("Duration")} <output>{(draft.durationMs/1000).toFixed(2)}s</output></label>
+          {!clip && <input type="range" min={500} max={Math.max(10000,draft.durationMs)} step={50} value={draft.durationMs} aria-label={tr("Draft duration")}
             onChange={e=>edit({...draft,durationMs:e.target.valueAsNumber},"duration")}/>}
-          <label>Track <select aria-label="Draft track" value={focus} onChange={e=>{setFocus(Number(e.target.value));setFrame(0);if(scope==="pose"||path)selectPose(0,draft.tracks[Number(e.target.value)].frames);}}>
+          <label>{tr("Track")} <select aria-label={tr("Draft track")} value={focus} onChange={e=>{setFocus(Number(e.target.value));setFrame(0);if(scope==="pose"||path)selectPose(0,draft.tracks[Number(e.target.value)].frames);}}>
             {draft.tracks.map((t,i)=><option key={i} value={i}>{t.name}</option>)}
           </select></label>
-          {track.kind==="text" && <label>Text <input className="track-text" aria-label="Track text" value={track.text} maxLength={84}
+          {track.kind==="text" && <label>{tr("Text")} <input className="track-text" aria-label={tr("Track text")} value={track.text} maxLength={84}
             onChange={e=>updateTrack({...track,text:e.target.value},"text")}/></label>}
-          <label>Easing <select aria-label="Draft easing" value={track.ease} onChange={e=>{
+          <label>{tr("Easing")} <select aria-label={tr("Draft easing")} value={track.ease} onChange={e=>{
             const ease = e.target.value as typeof track.ease;
             updateTrack({...track,ease});
           }}>{EASING_PRESETS.map(value=>
             <option key={value}>{value}</option>)}</select></label>
-          {!selection && track.color && <label>Color <input aria-label="Track color" type="color" value={track.color}
+          {!selection && track.color && <label>{tr("Color")} <input aria-label={tr("Track color")} type="color" value={track.color}
             onChange={e=>updateTrack({...track,color:e.target.value},"color")}/></label>}
         </fieldset>}
         <div className="draft-commit">
-          {selection && <small>Replaces timing and keyframes on {ids.length} unlocked layer{ids.length===1 ? "" : "s"}.</small>}
+          {selection && <small>{tr("Replaces timing on {n} unlocked layers.",{n:ids.length})}</small>}
           <button disabled={!draft || !!busy || original || invalid} onClick={()=>void apply()}>
-            {busy==="save" ? "Saving…" : clip ? "Apply to scene" : selection ? "Apply motion" : projectId ? "Add to canvas" : "Create project"} →
+            {busy==="save" ? tr("Saving…") : clip ? tr("Apply to scene") : selection ? tr("Apply motion") : projectId ? tr("Add to canvas") : tr("Create project")} →
           </button>
           {!clip && !selection && draft && <button className="send-video" disabled={!!busy || invalid}
-            onClick={()=>openVideo("",draft,()=>{entry.onApplied?.();studio.setState({entry:null});})}>Use in video ↗</button>}
+            onClick={()=>openVideo("",draft,()=>{entry.onApplied?.();studio.setState({entry:null});})}>{tr("Use in video ↗")}</button>}
         </div>
       </aside>
     </div>

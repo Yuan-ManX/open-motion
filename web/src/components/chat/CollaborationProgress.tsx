@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useCallback, useRef } from "react";
 import { streamCollaboration, type CollaborationStreamEvent } from "../../api/endpoints.js";
 import type { CollaborationPlan, CollaborationResult } from "../../api/endpoints.js";
@@ -23,6 +24,7 @@ interface CollaborationProgressProps {
  * status during a multi-module motion synthesis run.
  */
 export function CollaborationProgress({ onComplete, onError }: CollaborationProgressProps) {
+  const tr = useT();
   const [active, setActive] = useState(false);
   const [plan, setPlan] = useState<CollaborationPlan | null>(null);
   const [modules, setModules] = useState<ModuleProgress[]>([]);
@@ -185,7 +187,7 @@ export function CollaborationProgress({ onComplete, onError }: CollaborationProg
             onClick={cancel}
             className="text-xs text-gray-500 hover:text-gray-300 transition-colors"
           >
-            Cancel
+            {tr("Cancel")}
           </button>
         )}
       </div>

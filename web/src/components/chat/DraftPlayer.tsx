@@ -1,16 +1,20 @@
+import { useT } from "../../i18n/locale.js";
+import { SpatialCanvas } from "../canvas/SpatialCanvas.js";
 import { useId, useImperativeHandle, type Ref, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type MotionComponent } from "@openmotion/shared";
 import { renderSpec } from "../../motion/cssRenderer.js";
 
 export interface DraftPlayback { position:()=>number; seek: (ms:number)=>void; playFrom: (ms:number)=>void }
 
-export function DraftPlayer({layers,overlay,compareLayers,width,height,duration,compact=false,background,playback,fps,onFrame,onTime,loopStart=0,loopEnd=duration}: {
+export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,height,duration,compact=false,background,playback,fps,onFrame,onTime,loopStart=0,loopEnd=duration}: {
   overlay?:React.ReactNode;
+  stillMs?:number; speed?:number;
   compareLayers?:MotionComponent[];
   loopStart?:number; loopEnd?:number;
   playback?: Ref<DraftPlayback>; fps?:number; onFrame?:(frame:number)=>void; onTime?:(ms:number)=>void;
   layers: MotionComponent[]; width: number; height: number; duration: number; compact?: boolean; background?: string;
 }) {
+  const tr = useT();
   const viewport = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const slider = useRef<HTMLInputElement>(null);
@@ -21,8 +25,9 @@ export function DraftPlayer({layers,overlay,compareLayers,width,height,duration,
   useLayoutEffect(()=>{frameListener.current=onFrame;},[onFrame]);
   const time = useRef(fps ? 0 : duration*.35);
   const previousDuration = useRef(duration);
+  const clips = useRef<HTMLVideoElement[]>([]);
   const animations = useRef<Animation[]>([]);
-  const [playing,setPlaying] = useState(() => !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [playing,setPlaying] = useState(() => stillMs===undefined && !matchMedia("(prefers-reduced-motion: reduce)").matches);
   // Preview IDs must never collide with the live canvas animation names.
   const prefix="player_"+useId().replace(/[^a-z0-9_-]/gi,"")+"_";
   const rendered = useMemo(() => renderSpec(layers.map((layer,i) =>
@@ -34,10 +39,17 @@ export function DraftPlayer({layers,overlay,compareLayers,width,height,duration,
 
   const seek = (ms: number) => {
     time.current = ms;
-    const frame=fps ? Math.min(Math.round(duration*fps/1000)-1,Math.ceil((ms+1)*fps/1000)-1) : 0;
+    const frame=fps ? Math.max(0,Math.min(Math.round(duration*fps/1000)-1,Math.ceil((ms+1)*fps/1000)-1)) : 0;
     const sampled=fps ? frame*1000/fps : ms;
     timeListener.current?.(sampled);
     for (const animation of animations.current) animation.currentTime = sampled;
+    for (const video of clips.current) {
+      if (!Number.isFinite(video.duration) || video.duration <= 0) continue;
+      const offset = parseFloat(getComputedStyle(video).animationDelay) || 0;
+      const seconds = Math.max(0, sampled / 1000 - offset);
+      const target = video.loop ? seconds % video.duration : Math.min(seconds, video.duration);
+      if (Math.abs(video.currentTime - target) > .0001) video.currentTime = target;
+    }
     if(fps) frameListener.current?.(frame);
     if (slider.current) slider.current.value = String(fps ? frame : ms);
     if (clock.current) clock.current.value = fps ? "F"+String(frame).padStart(3,"0") : (ms/1000).toFixed(2)+"s";
@@ -65,28 +77,29 @@ export function DraftPlayer({layers,overlay,compareLayers,width,height,duration,
     let disposed=false;
     queueMicrotask(()=>{
       if(disposed) return;
+      clips.current=Array.from(stageEl.querySelectorAll("video"));
       animations.current=stageEl.getAnimations({subtree:true}).filter(a=>a instanceof CSSAnimation);
       for(const animation of animations.current) animation.pause();
-      seek(time.current);
+      seek(stillMs===undefined ? time.current : Math.floor(stillMs));
     });
     seek(time.current * duration / previousDuration.current);
     previousDuration.current = duration;
-    return ()=>{disposed=true;animations.current=[];};
-  },[layers,compareLayers,duration,fps]);
+    return ()=>{disposed=true;animations.current=[];clips.current=[];};
+  },[layers,compareLayers,duration,fps,stillMs]);
   useLayoutEffect(() => {
-    if (!playing) return;
+    if (!playing || stillMs!==undefined) return;
     let frame = 0;
     let last = performance.now();
     const tick = (now: number) => {
       const current=time.current<loopStart || time.current>=loopEnd ? loopStart : time.current;
       const elapsed=Math.max(0,Math.min(100,now-last));
-      seek(loopStart+(current-loopStart+elapsed)%(loopEnd-loopStart));
+      seek(loopStart+(current-loopStart+elapsed*speed)%(loopEnd-loopStart));
       last = now;
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  },[playing,duration,fps,loopStart,loopEnd]);
+  },[playing,duration,fps,loopStart,loopEnd,speed,stillMs]);
   function artwork(view:typeof rendered) {
     return <>
       <style>{view.css}</style>
@@ -94,8 +107,10 @@ export function DraftPlayer({layers,overlay,compareLayers,width,height,duration,
           const Tag = n.tag as keyof JSX.IntrinsicElements;
           const media = ["img","video","audio"].includes(n.tag);
           return <Tag key={n.componentId} className={n.className} src={n.src ?? undefined}
+            loop={n.tag==="video" && n.loop || undefined}
+            onLoadedMetadata={n.tag==="video" ? ()=>seek(time.current) : undefined}
             poster={n.poster ?? undefined} muted={media || undefined} data-draft-layer={n.name}>
-            {media ? undefined : n.content}
+            {media ? undefined : n.spatial ? <SpatialCanvas value={n.spatial}/> : n.content}
           </Tag>;
         })}
     </>;
@@ -111,29 +126,36 @@ export function DraftPlayer({layers,overlay,compareLayers,width,height,duration,
           <div className="review-reference" style={{background:backdrop,clipPath:"inset(0 "+(100-split)+"% 0 0)"}}>
             {comparison}
           </div>
-          {split>0 && split<100 && <div className="review-divider" style={{left:split+"%"}}>
-            <span aria-hidden="true">‹ ›</span>
-          </div>}
-          <input type="range" className="review-slider" aria-label="Compare versions" aria-valuetext={split+"% original"}
-            min={0} max={100} value={split} onChange={e=>setSplit(e.target.valueAsNumber)}/>
+          <ReviewDivider split={split} setSplit={setSplit}/>
         </>}
       </div>
     </div>
     {reference && <div className="review-wipe">
-      <button type="button" aria-pressed={split===100} onClick={()=>setSplit(100)}>Before</button>
-      <button type="button" aria-label="Reset comparison" title="Center the divider" onClick={()=>setSplit(50)}>
-        ↔ Drag to compare
+      <button type="button" aria-pressed={split===100} onClick={()=>setSplit(100)}>{tr("Before")}</button>
+      <button type="button" aria-label={tr("Reset comparison")} title={tr("Center the divider")} onClick={()=>setSplit(50)}>
+        {tr("↔ Drag to compare")}
       </button>
-      <button type="button" aria-pressed={split===0} onClick={()=>setSplit(0)}>After</button>
+      <button type="button" aria-pressed={split===0} onClick={()=>setSplit(0)}>{tr("After")}</button>
     </div>}
-    <div className="shot-transport">
-      <button type="button" aria-label={playing ? "Pause draft" : "Play draft"} onClick={()=>setPlaying(v=>!v)}>
+    {stillMs===undefined && <div className="shot-transport">
+      <button type="button" aria-label={playing ? tr("Pause draft") : tr("Play draft")} onClick={()=>setPlaying(v=>!v)}>
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d={playing ? "M3 2h4v12H3zm6 0h4v12H9z" : "M3 2v12l11-6z"}/></svg>
       </button>
       {!compact && <output ref={clock}/>}
-      <input ref={slider} aria-label="Scrub draft" type="range" min={fps ? Math.round(loopStart*fps/1000) : 0} max={fps ? Math.round(loopEnd*fps/1000)-1 : duration} step={1}
+      <input ref={slider} aria-label={tr("Scrub draft")} type="range" min={fps ? Math.round(loopStart*fps/1000) : 0} max={fps ? Math.round(loopEnd*fps/1000)-1 : duration} step={1}
         onChange={e=>{setPlaying(false);seek(fps ? Math.floor(e.target.valueAsNumber*1000/fps) : e.target.valueAsNumber);}}/>
       <span>{(duration/1000).toFixed(2)}s</span>
-    </div>
+    </div>}
   </div>;
+}
+
+export function ReviewDivider({split,setSplit}:{split:number;setSplit:(value:number)=>void}) {
+  const tr=useT();
+  return <>
+    {split>0 && split<100 && <div className="review-divider" style={{left:split+"%"}}>
+      <span aria-hidden="true">‹ ›</span>
+    </div>}
+    <input type="range" className="review-slider" aria-label={tr("Compare versions")} aria-valuetext={split+"%"}
+      min={0} max={100} value={split} onChange={e=>setSplit(e.target.valueAsNumber)}/>
+  </>;
 }
