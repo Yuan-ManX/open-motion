@@ -1,3 +1,5 @@
+import { minimumSpan, movingTrack, sequenceFraction, sequenceSteps, sequenceTracks, SequencePlanSchema, type SequencePlan } from "./sequence.js";
+import { SpatialSchema, spatialDefaults } from "./spatial.js";
 import { MotionDraftSchema, trackAppearance } from "./draft.js";
 import { z } from "zod";
 import { createId } from "../ids.js";
@@ -11,20 +13,62 @@ const base = {
   frames:z.number().int().min(12).max(900),
   accent:z.string().regex(/^#[0-9a-f]{6}$/i),
 };
+// Store a fraction of the shot so cuts and frame-rate changes preserve its rhythm.
+const stagger = SequencePlanSchema.pick({origin:true,curve:true}).extend({
+  spread:z.number().min(0).max(.55),
+}).optional();
 export const VideoSceneSchema = z.discriminatedUnion("kind",[
-  z.strictObject({...base,kind:z.literal("signal")}),
+  z.strictObject({...base,stagger,kind:z.literal("signal")}),
+  z.strictObject({...base,kind:z.literal("spatial"),model:SpatialSchema}),
   z.strictObject({...base,kind:z.literal("motion"),tracks:MotionDraftSchema.shape.tracks
     .refine(ts=>ts.every(t=>t.kind!=="target"),"Motion scenes must use independent layers")}),
-  z.strictObject({...base,kind:z.literal("code"),lineStart:z.number().int().min(1).max(999).optional(),lines:z.array(z.string().max(72).regex(/^[^\r\n]*$/)).min(1).max(8)}),
-  z.strictObject({...base,kind:z.literal("chart"),values:z.array(z.number().min(0).max(100)).min(2).max(14)}),
+  z.strictObject({...base,stagger,kind:z.literal("code"),lineStart:z.number().int().min(1).max(999).optional(),lines:z.array(z.string().max(72).regex(/^[^\r\n]*$/)).min(1).max(8)}),
+  z.strictObject({...base,stagger,kind:z.literal("chart"),values:z.array(z.number().min(0).max(100)).min(2).max(14)}),
 ]);
 export const VideoScriptSchema = z.strictObject({
   title:heading, fps:z.union([z.literal(12),z.literal(24),z.literal(25),z.literal(30),z.literal(60)]),
   format:z.enum(["16:9","9:16","1:1"]),
   scenes:z.array(VideoSceneSchema).min(1).max(8),
-}).refine(v=>v.scenes.reduce((n,s)=>n+s.frames,0)<=v.fps*60,"Keep the sequence within 60 seconds");
+}).refine(v=>v.scenes.reduce((n,s)=>n+s.frames,0)<=v.fps*60,"Keep the sequence within 60 seconds")
+.refine(v=>v.scenes.reduce((n,s)=>n+(s.kind==="spatial"?(s.model.mesh?.length??0):0),0)<=360000,
+  "Keep imported geometry below 360 KB per video.");
 export type VideoScript = z.infer<typeof VideoScriptSchema>;
 export type VideoScene = VideoScript["scenes"][number];
+export function sceneTrackCount(scene:VideoScene) {
+  switch(scene.kind) {
+    case "signal": return 19;
+    case "chart": return scene.values.length;
+    case "code": return scene.lines.length;
+    case "motion": return scene.tracks.filter(movingTrack).length;
+    case "spatial": return 0;
+  }
+}
+
+// Apply each pattern to the original scene, preserving static poses and cut points.
+export function timeScene(scene:VideoScene, fps:number,
+  pattern:Pick<SequencePlan,"origin"|"curve"> & {gap:number}) {
+  const count=sceneTrackCount(scene);
+  const {origin,curve,gap}=pattern;
+  const steps=sequenceSteps(origin,count);
+  if(scene.kind==="spatial" || steps<1 || !Number.isFinite(gap) || gap<0) return null;
+  const durationMs=frameMs(scene.frames,fps);
+  const requested=Math.round(gap*steps);
+  // Leave enough time for entrances, label reveals and the original keyframe spacing.
+  const limit=Math.floor(durationMs*.55);
+  if(scene.kind==="motion") {
+    const draft={title:scene.title,durationMs,tracks:scene.tracks};
+    const indices=scene.tracks.flatMap((track,i)=>movingTrack(track)?[i]:[]);
+    const available=durationMs-minimumSpan(draft,indices);
+    if(available<0 || (available===0 && requested>0)) return null;
+    const spreadMs=Math.min(requested,limit,available);
+    const plan={origin,curve,startMs:0,finishMs:durationMs,spreadMs};
+    const {tracks}=sequenceTracks(draft,indices,plan);
+    return {scene:{...scene,tracks},spreadMs,fit:spreadMs<requested};
+  }
+  const spreadMs=Math.min(requested,limit);
+  return {scene:{...scene,stagger:{origin,curve,spread:spreadMs/durationMs}},spreadMs,fit:spreadMs<requested};
+}
+
 // Keep direct manipulation and local brief edits in sync with the visible artwork.
 export function styleScene(scene:VideoScene,title:string,accent:string):VideoScene {
   if(scene.kind!=="motion") return {...scene,title,accent};
@@ -40,6 +84,12 @@ export function styleScene(scene:VideoScene,title:string,accent:string):VideoSce
 }
 
 export const videoSizes = {"16:9":[960,540],"9:16":[540,960],"1:1":[720,720]} as const;
+export const spatialStudy:VideoScript = {
+  title:"Helix",fps:30,format:"16:9",scenes:[{
+    title:"Helix",caption:"FORM STUDY     /     01",kind:"spatial",frames:150,accent:"#ff723d",model:spatialDefaults,
+  }],
+};
+
 export const sampleVideo:VideoScript = {
   title:"Signal", fps:30, format:"16:9",
   scenes:[
@@ -125,6 +175,22 @@ export function compileVideo(video:VideoScript,projectId:string) {
     add("Backdrop",{left:0,top:0,width:w,height:h,background:
       `radial-gradient(ellipse at 83% 24%,${color}38,transparent 63%),linear-gradient(140deg,#101017,#07070d)`},
       [key(0,1),key(1,1)]);
+    if (scene.kind==="spatial") {
+      const stacked=w<=h;
+      const size=Math.round(Math.min(w*(stacked?.91:.59),h*(stacked?.71:.97)));
+      const cx=stacked?w*.5:w*.682,cy=stacked?h*.56:h*.5;
+      add("Stage",{left:0,top:0,width:w,height:h,
+        background:`radial-gradient(ellipse at ${cx}px ${cy}px,${color}36,transparent 58%),linear-gradient(125deg,#15151d,#05060a 64%)`},
+        [key(0,1),key(1,1)]);
+      add("Contact shadow",{left:cx-size*.42,top:cy+size*.385,width:size*.84,height:size*.11,
+        background:"radial-gradient(ellipse,#000c,transparent 69%)"},[key(0,1),key(1,1)]);
+      add("3D · "+scene.model.shape,{left:cx-size/2,top:cy-size/2,width:size,height:size,
+        _spatial:JSON.stringify({model:scene.model,accent:color,...(scene.model.path?.length?{frames:scene.frames}:{})})},[key(0,1),key(1,1)],true);
+      text("Headline",scene.title,stacked?h*.085:h*.365,stacked?78:100,"#faf5ec",false,stacked?inner:w*.35);
+      if(scene.caption) text("Caption",scene.caption,stacked?h*.84:h*.615,15,color,true,stacked?inner:w*.35);
+      transitions();
+      continue;
+    }
     if (scene.kind==="motion") {
       // Normalize each track to the entire scene, holding its first and last poses.
       for(const t of scene.tracks) {
@@ -142,16 +208,21 @@ export function compileVideo(video:VideoScript,projectId:string) {
     add("Progress",{left:pad,top:h*.89,width:inner,height:2,transformOrigin:"left",background:color},
       [{offset:0,properties:{scaleX:0,opacity:.9}},{offset:1,properties:{scaleX:1,opacity:.9}}],true);
     text("Caption",scene.caption,h*.81,18,"#e2dde8",true);
+    const rhythm=scene.stagger;
+    const groups=sceneTrackCount(scene);
+    const lag=(i:number)=>rhythm?rhythm.spread*sequenceFraction(i,groups,rhythm):0;
     if(scene.kind==="signal") {
       const size=Math.min(w*.54,h*.84);
       const cx=portrait?w*.5:w*.73,cy=portrait?h*.55:h*.46;
-      for(let i=0;i<19;i++) {
+      for(let i=0;i<groups;i++) {
         const a=i/18;
         const diameter=size*(1-a*.24);
+        const delay=lag(i);
         add("Wave "+(i+1),{left:cx-diameter/2,top:cy-diameter*.29,width:diameter,height:diameter*.58,
           borderRadius:"50%",border:"1.5px solid "+color,borderTopColor:"#fff4dd",
           boxShadow:`0 0 12px ${color}28`},
-          [key(0,.12,0,0,.48,65*a),key(.45,.86,0,0,1,155*a+45),key(1,.58,0,0,.88,245*a+95)],true);
+          [...(delay>0?[key(0,0,0,0,.48,65*a)]:[]),
+           key(delay,delay>0?0:.12,0,0,.48,65*a),key(delay+.45*(1-delay),.86,0,0,1,155*a+45),key(1,.58,0,0,.88,245*a+95)],true);
       }
       text("Headline",scene.title,portrait?h*.18:h*.34,portrait?86:112,"#fff8f0",false,portrait?inner:w*.42);
     } else {
@@ -162,17 +233,17 @@ export function compileVideo(video:VideoScript,projectId:string) {
         add("Code panel",{left:pad,top:h*.325,width:inner,height:h*.435,borderRadius:16,background:"#090910c9",border:"1px solid #ffffff21"},rise());
         scene.lines.forEach((line,i)=>{
           const y=h*.54+step*(i-scene.lines.length/2);
-          text("Line "+(i+1),String((scene.lineStart??1)+i).padStart(2,"0")+"   "+line,y,font,i%2?color:"#fafafa",true,inner-40,pad+20,.06+i*.065);
+          text("Line "+(i+1),String((scene.lineStart??1)+i).padStart(2,"0")+"   "+line,y,font,i%2?color:"#fafafa",true,inner-40,pad+20,rhythm?lag(i):.06+i*.065);
         });
       } else {
         const step=inner/scene.values.length;
         scene.values.forEach((value,i)=>{
           const height=Math.max(2,h*.32*value/100),x=pad+step*i;
-          const delay=.05+i*.025;
+          const delay=rhythm?lag(i):.05+i*.025;
           add("Value "+(i+1),{left:x,top:.73*h-height,width:step*.78,height,transformOrigin:"bottom",
             background:`linear-gradient(${color},${color}55)`,borderRadius:"7px 7px 0 0"},
             [{offset:delay,properties:{scaleY:0,opacity:0}},{offset:delay+.34,properties:{scaleY:1,opacity:1}},key(1,1)]);
-          text("Label "+(i+1),String(value),.73*h-height-26,16,"#fff",true,step*.9,x,delay+.18);
+          text("Label "+(i+1),String(value),.73*h-height-26,16,"#fff",true,step*.9,x,delay+(rhythm ? .07 : .18));
         });
       }
     }
