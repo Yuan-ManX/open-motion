@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useEffect, useRef } from "react";
 import { useUiStore } from "../../store/uiStore.js";
 import { useProjectStore } from "../../store/projectStore.js";
@@ -159,6 +160,7 @@ function categoryOfTab(tabId: TabId): CategoryId {
  * and Memory require an open project.
  */
 export function RightPanel() {
+  const tr = useT();
   const tab = useUiStore((s) => s.rightPanelTab);
   const strip = useRef<HTMLDivElement>(null);
   const setTab = useUiStore((s) => s.setRightPanelTab);
@@ -201,8 +203,8 @@ export function RightPanel() {
         <button
           onClick={() => setCollapsed(false)}
           className="text-gray-500 hover:text-gray-200 transition-colors text-sm mb-2"
-          title="Show panel"
-          aria-label="Show right panel"
+          title={tr("Show panel")}
+          aria-label={tr("Show right panel")}
           aria-expanded={false}
         >
           ◀
@@ -223,8 +225,8 @@ export function RightPanel() {
                     ? "text-gray-100 bg-panel3"
                     : "text-gray-700 hover:text-gray-300 hover:bg-panel2"
                 }`}
-                title={c.label}
-                aria-label={`Open ${c.label}`}
+                title={tr(c.label)}
+                aria-label={tr(c.label)}
               >
                 {c.icon}
               </button>
@@ -254,10 +256,10 @@ export function RightPanel() {
                     : "text-gray-500 hover:text-gray-300"
                 }`}
                 aria-pressed={isActive}
-                title={t.label}
+                title={tr(t.label)}
               >
                 <span className="text-sm">{t.icon}</span>
-                <span>{t.label}</span>
+                <span>{tr(t.label)}</span>
                 {showBadge && (
                   <span className="text-[9px] text-gray-600 font-mono bg-panel2 rounded px-1">{componentCount}</span>
                 )}
@@ -271,19 +273,19 @@ export function RightPanel() {
             );
           })}
         </div>
-        <label className="tool-picker" title="All tools">
+        <label className="tool-picker" title={tr("All tools")}>
           <span aria-hidden="true">⌄</span>
-          <select aria-label="All tools" value={tab} onChange={e => setTab(e.target.value as TabId)}>
-            {CATEGORIES.map(group => <optgroup key={group.id} label={group.label}>
-              {group.tabs.map(tool => <option key={tool.id} value={tool.id}>{tool.label}</option>)}
+          <select aria-label={tr("All tools")} value={tab} onChange={e => setTab(e.target.value as TabId)}>
+            {CATEGORIES.map(group => <optgroup key={group.id} label={tr(group.label)}>
+              {group.tabs.map(tool => <option key={tool.id} value={tool.id}>{tr(tool.label)}</option>)}
             </optgroup>)}
           </select>
         </label>
         <button
           onClick={() => setCollapsed(true)}
           className="flex-shrink-0 w-8 flex items-center justify-center text-gray-500 hover:text-gray-100 hover:bg-panel3 transition-colors border-l border-edge"
-          title="Hide panel"
-          aria-label="Hide right panel"
+          title={tr("Hide panel")}
+          aria-label={tr("Hide right panel")}
           aria-expanded={true}
         >
           ▶
@@ -309,10 +311,10 @@ export function RightPanel() {
                   : "text-gray-600 hover:text-gray-400"
               }`}
               aria-pressed={isActive}
-              title={c.label}
+              title={tr(c.label)}
             >
               <span className="text-base">{c.icon}</span>
-              <span className="text-[10px] font-medium tracking-wide">{c.label}</span>
+              <span className="text-[10px] font-medium tracking-wide">{tr(c.label)}</span>
               {isActive && (
                 <span className="absolute top-0 left-3 right-3 h-0.5 bg-accent rounded-full" />
               )}
@@ -397,15 +399,15 @@ export function RightPanel() {
             ).map(tool => (
               <button key={tool.id} onClick={() => setTab(tool.id)}>
                 <span aria-hidden="true" className={`swatch-${tool.id}`} />
-                {tool.label}
+                {tr(tool.label)}
               </button>
             ))}
           </div>
         ) : !projectId ? (
           <div className="px-4 py-8 text-center text-xs text-gray-600">
             {tab === "states" || tab === "memory" || tab === "versions" || tab === "graph" || tab === "effects"
-              ? "No project loaded."
-              : "Open a project to inspect layers."}
+              ? tr("No project loaded.")
+              : tr("Open a project to inspect layers.")}
           </div>
         ) : tab === "layers" ? (
           <LayersPanel />

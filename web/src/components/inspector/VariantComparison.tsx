@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useMemo, useState } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -17,6 +18,7 @@ interface VariantEntry {
  * their Motion DNA signatures segment by segment.
  */
 export function VariantComparison() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const components = useProjectStore((s) => s.components);
   const [leftId, setLeftId] = useState<string>("");
@@ -52,7 +54,7 @@ export function VariantComparison() {
   if (!projectId) {
     return (
       <div className="px-4 py-6 text-center text-xs text-gray-600">
-        No project loaded.
+        {tr("No project loaded.")}
       </div>
     );
   }
@@ -208,6 +210,7 @@ export function VariantComparison() {
 }
 
 function VariantDetail({ entry, sideLabel }: { entry: VariantEntry; sideLabel: string }) {
+  const tr = useT();
   const { component } = entry;
   const easingName =
     component.easing.type === "preset"
@@ -225,7 +228,7 @@ function VariantDetail({ entry, sideLabel }: { entry: VariantEntry; sideLabel: s
       <div className="text-[10px] text-gray-200 mb-1.5 truncate">{component.name}</div>
       <div className="space-y-0.5 text-[9px] font-mono text-gray-500">
         <div className="flex justify-between">
-          <span>easing</span>
+          <span>{tr("easing")}</span>
           <span className="text-gray-400 truncate ml-2 max-w-[90px]">{easingName}</span>
         </div>
         <div className="flex justify-between">
@@ -245,7 +248,7 @@ function VariantDetail({ entry, sideLabel }: { entry: VariantEntry; sideLabel: s
           <span className="text-gray-400">{component.direction}</span>
         </div>
         <div className="flex justify-between">
-          <span>keyframes</span>
+          <span>{tr("keyframes")}</span>
           <span className="text-gray-400">{component.keyframes.length}</span>
         </div>
         <div className="flex justify-between">

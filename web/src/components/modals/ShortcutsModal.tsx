@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useUiStore } from "../../store/uiStore.js";
 
 interface Shortcut {
@@ -59,6 +60,7 @@ const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
 ];
 
 export function ShortcutsModal() {
+  const tr = useT();
   const open = useUiStore((s) => s.shortcutsOpen);
   const setOpen = useUiStore((s) => s.setShortcutsOpen);
 
@@ -74,11 +76,11 @@ export function ShortcutsModal() {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-edge">
-          <h2 className="text-sm font-semibold text-gray-200">Keyboard Shortcuts</h2>
+          <h2 className="text-sm font-semibold text-gray-200">{tr("Keyboard Shortcuts")}</h2>
           <button
             onClick={() => setOpen(false)}
             className="text-gray-500 hover:text-gray-300 text-lg leading-none"
-            aria-label="Close shortcuts"
+            aria-label={tr("Close shortcuts")}
           >
             ×
           </button>
@@ -86,11 +88,11 @@ export function ShortcutsModal() {
         <div className="px-4 py-4 space-y-4">
           {SHORTCUTS.map((section) => (
             <div key={section.group}>
-              <div className="text-[10px] uppercase tracking-wide text-gray-500 mb-2">{section.group}</div>
+              <div className="text-[10px] uppercase tracking-wide text-gray-500 mb-2">{tr(section.group)}</div>
               <div className="space-y-1.5">
                 {section.items.map((item) => (
                   <div key={item.keys} className="flex items-center justify-between">
-                    <span className="text-xs text-gray-400">{item.action}</span>
+                    <span className="text-xs text-gray-400">{tr(item.action)}</span>
                     <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-panel2 border border-edge text-gray-300">
                       {item.keys}
                     </kbd>

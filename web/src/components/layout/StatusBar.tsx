@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useEffect, useState, useMemo } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
@@ -8,6 +9,7 @@ import * as api from "../../api/endpoints.js";
  * Surfaces project info, zoom, FPS, selection, playback and provider mode.
  */
 export function StatusBar() {
+  const tr = useT();
   const project = useProjectStore((s) => s.project);
   const videoFps=Number(project?.tokens.videoFps);
   const components = useProjectStore((s) => s.components);
@@ -69,16 +71,16 @@ export function StatusBar() {
 
   return (
     <div className="h-6 bg-panel border-t border-edge text-[10px] text-gray-500 font-mono flex items-center gap-2 px-3 flex-shrink-0 whitespace-nowrap overflow-hidden">
-      <span>{components.length} {components.length===1?"layer":"layers"}</span>
-      {hidden>0 && <span>{hidden} hidden</span>}
-      {locked>0 && <span>{locked} locked</span>}
+      <span>{components.length} {components.length===1?tr("layer"):tr("layers")}</span>
+      {hidden>0 && <span>{hidden} {tr("hidden")}</span>}
+      {locked>0 && <span>{locked} {tr("locked")}</span>}
       <Sep />
       <span>{Math.round(canvasZoom * 100)}%</span>
       <Sep />
-      <span title={videoFps?"Video frame rate":"Display refresh rate"}>{videoFps||fps} fps</span>
+      <span title={videoFps?tr("Video frame rate"):tr("Display refresh rate")}>{videoFps||fps} fps</span>
       <Sep />
       <span className={isPlaying ? "text-accent" : "text-gray-500"}>
-        {isPlaying ? "▶ playing" : "⏸ paused"}
+        {isPlaying ? tr("▶ playing") : tr("⏸ paused")}
       </span>
       {speed!==1 && <span>{speed}×</span>}
       {playheadMs != null && (
@@ -96,7 +98,7 @@ export function StatusBar() {
       {selectedIds.size > 1 && (
         <>
           <Sep />
-          <span className="text-accent">{selectedIds.size} selected</span>
+          <span className="text-accent">{selectedIds.size} {tr("selected")}</span>
         </>
       )}
       {selectedComponent && (

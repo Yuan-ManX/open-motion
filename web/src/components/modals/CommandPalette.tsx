@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useUiStore } from "../../store/uiStore.js";
 import { useProjectStore } from "../../store/projectStore.js";
@@ -16,6 +17,7 @@ interface Command {
 
 /** Quick-access command palette opened with Cmd/Ctrl+K. */
 export function CommandPalette() {
+  const tr = useT();
   const open = useUiStore((s) => s.commandPaletteOpen);
   const setOpen = useUiStore((s) => s.setCommandPaletteOpen);
   const setExportOpen = useUiStore((s) => s.setExportOpen);
@@ -126,6 +128,8 @@ export function CommandPalette() {
       { id: "reset-canvas", label: "Reset Canvas View", hint: "Reset zoom and pan to default", group: "View", action: () => resetCanvasView() },
 
       // --- Playback ---
+      { id:"compare-motion", label:"Compare reduced motion", hint:"Use current frame", group:"Playback",
+        action:()=>{const ui=useUiStore.getState();ui.setPreviewOpen(true,ui.playheadMs);}, disabled:!hasProject || !components.length },
       { id: "replay", label: "Replay Animation", hint: "Replay the current motion", group: "Playback", shortcut: "⇧R", action: () => triggerReplay(), disabled: !hasProject },
       { id: "play-pause", label: "Play / Pause", hint: "Toggle timeline playback", group: "Playback", shortcut: "P", action: () => setTimelineCommand("togglePlay"), disabled: !hasProject },
       { id: "step-forward", label: "Step Forward", hint: "Advance one frame", group: "Playback", shortcut: ".", action: () => setTimelineCommand("stepForward"), disabled: !hasProject },
@@ -160,15 +164,15 @@ export function CommandPalette() {
       // --- Help ---
       { id: "shortcuts", label: "Keyboard Shortcuts", hint: "Show the shortcut reference", group: "Help", shortcut: "⌘/", action: () => setShortcutsOpen(true) },
     ];
-  }, [projectId, selectedId, canUndo, canRedo, handleNewProject, handleAgentPrompt, setRightPanelTab, setRightPanelCategory, setExportOpen, triggerReplay, undo, redo, handleDuplicate, handleDelete, selectComponent, reset, setShortcutsOpen, sidebarCollapsed, setSidebarCollapsed, rightPanelCollapsed, setRightPanelCollapsed, setTemplatesBrowseMode, snapToGrid, setSnapToGrid, autoKeyframe, setAutoKeyframe, showMotionPaths, setShowMotionPaths, resetCanvasView, setTimelineCommand]);
+  }, [projectId, selectedId, components.length, canUndo, canRedo, handleNewProject, handleAgentPrompt, setRightPanelTab, setRightPanelCategory, setExportOpen, triggerReplay, undo, redo, handleDuplicate, handleDelete, selectComponent, reset, setShortcutsOpen, sidebarCollapsed, setSidebarCollapsed, rightPanelCollapsed, setRightPanelCollapsed, setTemplatesBrowseMode, snapToGrid, setSnapToGrid, autoKeyframe, setAutoKeyframe, showMotionPaths, setShowMotionPaths, resetCanvasView, setTimelineCommand]);
 
   const filtered = useMemo(() => {
     if (!query.trim()) return commands;
     const q = query.toLowerCase();
     return commands.filter(
-      (c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q) || c.group.toLowerCase().includes(q),
+      (c) => [c.label,c.hint,c.group].some(text => text.toLowerCase().includes(q) || tr(text).toLowerCase().includes(q)),
     );
-  }, [commands, query]);
+  }, [commands, query, tr]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -221,13 +225,13 @@ export function CommandPalette() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Type a command…"
+          placeholder={tr("Type a command…")}
           className="w-full px-4 py-3 bg-transparent border-b border-edge text-sm text-gray-100 placeholder-gray-600 focus:outline-none"
-          aria-label="Command palette search"
+          aria-label={tr("Command palette search")}
         />
         <div className="max-h-80 overflow-y-auto py-1">
           {filtered.length === 0 && (
-            <div className="px-4 py-6 text-center text-xs text-gray-600">No commands found.</div>
+            <div className="px-4 py-6 text-center text-xs text-gray-600">{tr("No commands found.")}</div>
           )}
           {filtered.map((cmd, i) => {
             const showGroup = cmd.group !== lastGroup;
@@ -236,7 +240,7 @@ export function CommandPalette() {
               <div key={cmd.id}>
                 {showGroup && (
                   <div className="px-3 pt-2 pb-0.5 text-[9px] uppercase tracking-wide text-gray-600">
-                    {cmd.group}
+                    {tr(cmd.group)}
                   </div>
                 )}
                 <button
@@ -256,8 +260,8 @@ export function CommandPalette() {
                   }`}
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm">{cmd.label}</div>
-                    <div className="text-[10px] text-gray-600 truncate">{cmd.hint}</div>
+                    <div className="text-sm">{tr(cmd.label)}</div>
+                    <div className="text-[10px] text-gray-600 truncate">{tr(cmd.hint)}</div>
                   </div>
                   {cmd.shortcut && (
                     <span className="text-[10px] text-gray-600 font-mono bg-panel2 px-1.5 py-0.5 rounded border border-edge">
@@ -270,9 +274,9 @@ export function CommandPalette() {
           })}
         </div>
         <div className="px-4 py-1.5 border-t border-edge flex items-center gap-3 text-[9px] text-gray-600">
-          <span>↑↓ navigate</span>
-          <span>↵ select</span>
-          <span>esc close</span>
+          <span>{tr("↑↓ navigate")}</span>
+          <span>{tr("↵ select")}</span>
+          <span>{tr("esc close")}</span>
         </div>
       </div>
     </div>

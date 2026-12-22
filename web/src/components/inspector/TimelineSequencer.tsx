@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useMemo, useState, useCallback } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
@@ -21,6 +22,7 @@ const EASING_COLORS: Record<string, string> = {
  * drag-to-reorder, and one-click Agent actions for timing adjustments.
  */
 export function TimelineSequencer() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const components = useProjectStore((s) => s.components);
   const selectedId = useUiStore((s) => s.selectedComponentId);
@@ -64,7 +66,7 @@ export function TimelineSequencer() {
   if (!projectId) {
     return (
       <div className="px-4 py-6 text-center text-xs text-gray-600">
-        No project loaded.
+        {tr("No project loaded.")}
       </div>
     );
   }
@@ -190,6 +192,7 @@ function TimelineTrack({
   onDragOver: (e: React.DragEvent) => void;
   onDrop: () => void;
 }) {
+  const tr = useT();
   const dna = buildMotionDna(component);
   const easingToken = dna.split("|")[0] ?? "LINEAR";
   const barColor = EASING_COLORS[easingToken] ?? "bg-gray-500";
@@ -210,7 +213,7 @@ function TimelineTrack({
     >
       {/* Track label */}
       <div className="w-20 flex-shrink-0 px-1.5 flex items-center gap-1">
-        <span className="text-[8px] font-mono text-gray-700 cursor-grab active:cursor-grabbing" title="Drag to reorder">⠿</span>
+        <span className="text-[8px] font-mono text-gray-700 cursor-grab active:cursor-grabbing" title={tr("Drag to reorder")}>⠿</span>
         <span className={`text-[9px] truncate flex-1 ${isSelected ? "text-gray-200" : "text-gray-500"}`}>
           {component.name}
         </span>

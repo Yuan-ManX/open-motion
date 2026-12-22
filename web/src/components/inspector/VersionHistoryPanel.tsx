@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useUiStore } from "../../store/uiStore.js";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -35,6 +36,7 @@ function formatRelative(iso: string): string {
  * Each snapshot serializes the full MotionSpec (project + components) for time-travel.
  */
 export function VersionHistoryPanel({ projectId }: { projectId: string }) {
+  const tr = useT();
   const [versions, setVersions] = useState<VersionSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -151,13 +153,13 @@ export function VersionHistoryPanel({ projectId }: { projectId: string }) {
               disabled={busy}
               className="flex-1 px-2 py-1 rounded bg-accent hover:bg-accent2 disabled:opacity-40 text-black text-[10px] font-medium"
             >
-              {busy ? "Capturing…" : "Capture"}
+              {busy ? "Capturing…" : tr("Capture")}
             </button>
             <button
               onClick={() => setShowForm(false)}
               className="px-2 py-1 rounded border border-edge text-gray-500 hover:text-gray-300 text-[10px]"
             >
-              Cancel
+              {tr("Cancel")}
             </button>
           </div>
         </div>
@@ -198,13 +200,13 @@ export function VersionHistoryPanel({ projectId }: { projectId: string }) {
                       onClick={() => void handleDelete(v.id)}
                       className="flex-1 px-2 py-1 rounded bg-red-600 hover:bg-red-500 text-white text-[10px] font-medium"
                     >
-                      Delete
+                      {tr("Delete")}
                     </button>
                     <button
                       onClick={() => setDeleteId(null)}
                       className="flex-1 px-2 py-1 rounded border border-edge text-gray-400 hover:text-gray-200 text-[10px]"
                     >
-                      Cancel
+                      {tr("Cancel")}
                     </button>
                   </div>
                 </div>
@@ -261,7 +263,7 @@ export function VersionHistoryPanel({ projectId }: { projectId: string }) {
                           onClick={() => setRestore(null)}
                           className="flex-1 px-2 py-1 rounded border border-edge text-gray-400 hover:text-gray-200 text-[10px]"
                         >
-                          Cancel
+                          {tr("Cancel")}
                         </button>
                       </div>
                     </div>
