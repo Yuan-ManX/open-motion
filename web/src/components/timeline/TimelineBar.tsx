@@ -1,8 +1,10 @@
+import { useT } from "../../i18n/locale.js";
 import { openVideoScene } from "../chat/VideoStudio.js";
 import { useChatStore } from "../../store/chatStore.js";
 import { LayerIcon, useLayerSelection } from "../common/LayerControls.js";
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
-import { useProjectStore } from "../../store/projectStore.js";
+import { TrackTiming } from "./TrackTiming.js";
+import { commitTrackTiming, useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
 import { pasteLayers, useClipboardStore } from "../../store/clipboardStore.js";
 import { buildMotionDna } from "../../motion/dna.js";
@@ -49,6 +51,7 @@ interface Props {
 }
 
 export function TimelineBar({ onReplay }: Props) {
+  const tr = useT();
   const components = useProjectStore((s) => s.components);
   const projectId = useProjectStore((s) => s.projectId);
   const loadProject = useProjectStore((s) => s.loadProject);
@@ -101,7 +104,10 @@ export function TimelineBar({ onReplay }: Props) {
     trackWidth: number;
     origDelayMs: number;
     origDurationMs: number;
-    preview?: { delayMs: number; durationMs: number };
+    before: MotionComponent[];
+    members: Set<string>;
+    minDelay: number;
+    preview?: Map<string, {delayMs:number;durationMs:number}>;
   } | null>(null);
   // Right-click context menu on component bars
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; compId: string } | null>(null);
@@ -171,7 +177,8 @@ export function TimelineBar({ onReplay }: Props) {
     return {
       maxSpan: max,
       rows: sorted.map(layer => {
-        const c = draggingBar?.compId === layer.id && draggingBar.preview ? { ...layer, ...draggingBar.preview } : layer;
+        const preview = draggingBar?.preview?.get(layer.id);
+        const c = preview ? {...layer,...preview} : layer;
         const span = componentSpan(c.durationMs, c.delayMs, c.iterationCount);
         const leftPct = (c.delayMs / max) * 100;
         const widthPct = ((span - c.delayMs) / max) * 100;
@@ -731,11 +738,18 @@ export function TimelineBar({ onReplay }: Props) {
       if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey || useProjectStore.getState().historyBusy) return;
       e.preventDefault();
       const comp = components.find((c) => c.id === compId);
-      if (!comp) return;
+      if (!comp || lockedIds.has(compId) || videoLocked || streaming) return;
       const trackEl = trackInnerRef.current;
       if (!trackEl) return;
       const rect = trackEl.getBoundingClientRect();
+      if (!rect.width) return;
+      stop();
+      const moveGroup = mode === "move" && selectedIds.has(compId);
+      const targets = moveGroup ? components.filter(c => selectedIds.has(c.id) && !lockedIds.has(c.id)) : [comp];
       setDraggingBar({
+        before:components,
+        members:new Set(targets.map(c => c.id)),
+        minDelay:Math.min(...targets.map(c => c.delayMs)),
         compId,
         mode,
         startClientX: e.clientX,
@@ -746,16 +760,16 @@ export function TimelineBar({ onReplay }: Props) {
         origDurationMs: comp.durationMs,
       });
     },
-    [components, maxSpan],
+    [components, maxSpan, lockedIds, selectedIds, videoLocked, streaming, stop],
   );
 
   /** Snap a millisecond value to nearby edges when snap-to-grid is on. */
   const snapMs = useCallback(
-    (ms: number, excludeId: string, thresholdMs = 80): number => {
+    (ms: number, excluded: Set<string>, thresholdMs = 80): number => {
       if (!snapToGrid) return ms;
       const snapPoints: number[] = [0, currentTime, maxSpan];
       for (const c of components) {
-        if (c.id === excludeId) continue;
+        if (excluded.has(c.id)) continue;
         const span = componentSpan(c.durationMs, c.delayMs, c.iterationCount);
         snapPoints.push(c.delayMs, span);
       }
@@ -777,57 +791,55 @@ export function TimelineBar({ onReplay }: Props) {
   /** Handle component bar drag — move, trim-left, trim-right with snap. */
   useEffect(() => {
     if (!draggingBar) return;
-    const { compId, mode, startClientX, span, iterations, trackWidth, origDelayMs, origDurationMs } = draggingBar;
+    const { compId, mode, startClientX, span, iterations, trackWidth, origDelayMs, origDurationMs,
+      members, minDelay, before } = draggingBar;
     const end = origDelayMs + origDurationMs * iterations;
     const timing = (event: MouseEvent) => {
       const delta = (event.clientX - startClientX) * span / trackWidth;
-      const snap = (value: number) => Math.round(event.altKey ? value : snapMs(value, compId, 7 * span / trackWidth));
+      const snap = (value: number) => Math.round(event.altKey ? value : snapMs(value, members, 7 * span / trackWidth));
       if (Math.abs(event.clientX - startClientX) < 2) return { delayMs: origDelayMs, durationMs: origDurationMs };
-      if (mode === "move") return { delayMs: Math.max(0, snap(origDelayMs + delta)), durationMs: origDurationMs };
+      if (mode === "move") return { delayMs: Math.max(origDelayMs - minDelay, snap(origDelayMs + delta)), durationMs: origDurationMs };
       if (mode === "trim-right") {
         return { delayMs: origDelayMs, durationMs: Math.max(1, Math.round((snap(end + delta) - origDelayMs) / iterations)) };
       }
-      const delayMs = Math.min(end - iterations, Math.max(0, snap(origDelayMs + delta)));
+      const delayMs = Math.min(end - iterations, Math.max(origDelayMs - minDelay, snap(origDelayMs + delta)));
       return { delayMs, durationMs: Math.max(1, Math.round((end - delayMs) / iterations)) };
     };
+    const changes = (event: MouseEvent) => {
+      const patch = timing(event);
+      const delta = patch.delayMs - origDelayMs;
+      const preview = new Map<string, {delayMs:number;durationMs:number}>();
+      for (const c of before) {
+        if (members.has(c.id)) preview.set(c.id, c.id === compId ? patch
+          : {delayMs:c.delayMs + delta,durationMs:c.durationMs});
+      }
+      return preview;
+    };
     const onMouseMove = (event: MouseEvent) => {
-      setDraggingBar({ ...draggingBar, preview: timing(event) });
+      setDraggingBar({ ...draggingBar, preview: changes(event) });
     };
     const cancel = () => setDraggingBar(null);
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") cancel(); };
-    const onMouseUp = async (event: MouseEvent) => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
       cancel();
-      const store = useProjectStore.getState();
-      const layer = store.components.find(c => c.id === compId);
-      if (!projectId || !store.project || projectId !== store.projectId || store.historyBusy ||
-          layer?.delayMs !== origDelayMs || layer.durationMs !== origDurationMs) return;
-      const patch = timing(event);
-      if (patch.durationMs === origDurationMs && patch.delayMs === origDelayMs) return;
-      const next = store.components.map(c => c.id === compId ? { ...c, ...patch } : c);
-      useProjectStore.setState({ historyBusy: true, historyError: "" });
-      try {
-        const saved = await api.restoreHistory(projectId,
-          { project: store.project, components: store.components },
-          { project: store.project, components: next });
-        const latest = useProjectStore.getState();
-        if (latest.projectId === projectId && latest.components === store.components) latest.applySpecUpdate(saved.components, saved.project);
-      } catch (error) {
-        if (useProjectStore.getState().projectId === projectId) {
-          useProjectStore.setState({ historyError: error instanceof Error ? error.message : "Timing edit failed" });
-        }
-      } finally {
-        if (useProjectStore.getState().projectId === projectId) useProjectStore.setState({ historyBusy: false });
-      }
+    };
+    const onMouseUp = (event: MouseEvent) => {
+      cancel();
+      if (useChatStore.getState().isStreaming || [...members].some(id => useUiStore.getState().lockedIds.has(id))) return;
+      const patches = changes(event);
+      void commitTrackTiming(before,before.map(c => patches.has(c.id) ? {...c,...patches.get(c.id)} : c));
     };
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
     window.addEventListener("blur", cancel);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
       window.removeEventListener("blur", cancel);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [draggingBar, snapMs, projectId]);
 
@@ -911,11 +923,11 @@ export function TimelineBar({ onReplay }: Props) {
         {/* Toolbar — transport controls grouped with separators */}
         <div className="px-3 py-1.5 border-b border-edge flex items-center gap-2 overflow-x-auto [&>*]:shrink-0">
           <div className="flex items-center gap-1">
-            <button className="w-7 h-7 flex items-center justify-center rounded-md bg-panel2 text-gray-700 text-xs" disabled title="Play">▶</button>
-            <button className="w-7 h-7 flex items-center justify-center rounded-md bg-panel2 text-gray-700 text-xs" disabled title="Loop">⟲</button>
+            <button className="w-7 h-7 flex items-center justify-center rounded-md bg-panel2 text-gray-700 text-xs" disabled title={tr("Play")}>▶</button>
+            <button className="w-7 h-7 flex items-center justify-center rounded-md bg-panel2 text-gray-700 text-xs" disabled title={tr("Loop")}>⟲</button>
           </div>
           <div className="w-0.5 h-5 bg-white/20" />
-          <div className="flex bg-panel2 rounded-md border border-edge overflow-hidden">
+          <div className="hidden sm:flex bg-panel2 rounded-md border border-edge overflow-hidden">
             {SPEEDS.map((s) => (
               <span key={s} className={`px-2 py-0.5 text-[10px] ${s === 1 ? "text-gray-400" : "text-gray-700"}`}>{s}×</span>
             ))}
@@ -923,13 +935,13 @@ export function TimelineBar({ onReplay }: Props) {
           <div className="w-0.5 h-5 bg-white/20" />
           <span className="text-[9px] text-gray-700 font-mono w-7 text-center">1×</span>
           <div className="ml-auto flex items-center gap-2">
-            <span className="text-[10px] uppercase tracking-wide text-gray-600">Timeline</span>
-            <span className="text-[10px] text-gray-700 bg-panel2 px-1.5 py-0.5 rounded font-mono">0 layers</span>
+            <span className="text-[10px] uppercase tracking-wide text-gray-600">{tr("Timeline")}</span>
+            <span className="text-[10px] text-gray-700 bg-panel2 px-1.5 py-0.5 rounded font-mono">{tr("0 layers")}</span>
             <button
               onClick={onReplay}
               className="px-2.5 py-1 rounded-md text-xs text-gray-400 bg-panel2 border border-edge hover:border-accent hover:text-gray-300 transition-colors"
-              title="Replay (Shift+R)"
-              aria-label="Replay"
+              title={tr("Replay (Shift+R)")}
+              aria-label={tr("Replay")}
             >
               ↻
             </button>
@@ -958,15 +970,15 @@ export function TimelineBar({ onReplay }: Props) {
           <button
             onClick={isPlaying ? pause : play}
             className="w-7 h-7 flex items-center justify-center rounded-md bg-accent hover:bg-accent2 text-black text-xs"
-            title={isPlaying ? "Pause" : "Play"}
-            aria-label={isPlaying ? "Pause animation" : "Play animation"}
+            title={isPlaying ? tr("Pause") : tr("Play")}
+            aria-label={isPlaying ? tr("Pause animation") : tr("Play animation")}
           >
             {isPlaying ? "⏸" : "▶"}
           </button>
           {[previousKey, nextKey].map((ms, index) => (
             <button key={index} disabled={!Number.isFinite(ms)}
-              aria-label={index ? "Next keyframe" : "Previous keyframe"}
-              title={index ? "Next keyframe" : "Previous keyframe"}
+              aria-label={index ? tr("Next keyframe") : tr("Previous keyframe")}
+              title={index ? tr("Next keyframe") : tr("Previous keyframe")}
               className="px-1.5 py-1 text-xs text-amber-300 rounded hover:bg-panel2 disabled:opacity-30"
               onClick={() => { stop(); setPlayheadMs(ms); }}>
               {index ? "◆›" : "‹◆"}
@@ -977,8 +989,8 @@ export function TimelineBar({ onReplay }: Props) {
             className={`w-7 h-7 flex items-center justify-center rounded-md text-xs ${
               loop ? "bg-accent2/30 text-accent2" : "bg-panel2 text-gray-500 hover:text-gray-300"
             }`}
-            title="Loop"
-            aria-label="Toggle loop"
+            title={tr("Loop")}
+            aria-label={tr("Toggle loop")}
             aria-pressed={loop}
           >
             ⟲
@@ -989,13 +1001,15 @@ export function TimelineBar({ onReplay }: Props) {
               autoKeyframe ? "bg-accent2/30 text-accent2" : "bg-panel2 text-gray-500 hover:text-gray-300"
             }`}
             title={autoKeyframe ? "Auto-keyframe ON — style changes at playhead create keyframes" : "Auto-keyframe OFF"}
-            aria-label="Toggle auto-keyframe mode"
+            aria-label={tr("Toggle auto-keyframe mode")}
             aria-pressed={autoKeyframe}
           >
             ●
           </button>
         </div>
         <div className="w-0.5 h-5 bg-white/20" />
+        {selectedIds.size > 1 && <TrackTiming layers={components} selected={selectedIds} locked={lockedIds}
+          disabled={videoLocked || streaming || !!draggingBar} stop={stop} />}
         {/* Speed group */}
         <div className="flex bg-panel2 rounded-md border border-edge overflow-hidden">
           {SPEEDS.map((s) => (
@@ -1022,8 +1036,8 @@ export function TimelineBar({ onReplay }: Props) {
             onClick={() => setZoom(ZOOM_LEVELS[Math.max(0, zoomIndex - 1)])}
             disabled={zoomIndex <= 0}
             className="w-5 h-5 flex items-center justify-center text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded disabled:opacity-30"
-            title="Zoom out timeline"
-            aria-label="Zoom out timeline"
+            title={tr("Zoom out timeline")}
+            aria-label={tr("Zoom out timeline")}
           >
             −
           </button>
@@ -1032,8 +1046,8 @@ export function TimelineBar({ onReplay }: Props) {
             onClick={() => setZoom(ZOOM_LEVELS[Math.min(ZOOM_LEVELS.length - 1, zoomIndex + 1)])}
             disabled={zoomIndex >= ZOOM_LEVELS.length - 1}
             className="w-5 h-5 flex items-center justify-center text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded disabled:opacity-30"
-            title="Zoom in timeline"
-            aria-label="Zoom in timeline"
+            title={tr("Zoom in timeline")}
+            aria-label={tr("Zoom in timeline")}
           >
             +
           </button>
@@ -1041,8 +1055,8 @@ export function TimelineBar({ onReplay }: Props) {
             onClick={() => setZoom(1)}
             disabled={zoom === 1}
             className="w-5 h-5 flex items-center justify-center text-[9px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded disabled:opacity-30"
-            title="Fit to view (F)"
-            aria-label="Fit timeline to view"
+            title={tr("Fit to view (F)")}
+            aria-label={tr("Fit timeline to view")}
           >
             ⤢
           </button>
@@ -1053,7 +1067,7 @@ export function TimelineBar({ onReplay }: Props) {
           onClick={() => setGraphMode((v) => !v)}
           className={`px-1.5 py-0.5 text-[10px] rounded ${graphMode ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300 bg-panel2 border border-edge"}`}
           title="Toggle graph editor (value vs time curve view)"
-          aria-label="Toggle graph editor"
+          aria-label={tr("Toggle graph editor")}
           aria-pressed={graphMode}
         >
           ◜
@@ -1062,7 +1076,7 @@ export function TimelineBar({ onReplay }: Props) {
           onClick={() => setSnapToGrid(!snapToGrid)}
           className={`px-1.5 py-0.5 text-[10px] rounded ${snapToGrid ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300 bg-panel2 border border-edge"}`}
           title="Toggle snap-to-grid — aligns drags to playhead, marker, and component edges"
-          aria-label="Toggle snap to grid"
+          aria-label={tr("Toggle snap to grid")}
           aria-pressed={snapToGrid}
         >
           ⊞
@@ -1073,8 +1087,8 @@ export function TimelineBar({ onReplay }: Props) {
             onClick={handleSplitAtPlayhead}
             disabled={!selectedId}
             className="px-1.5 py-0.5 text-[9px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded disabled:opacity-30 disabled:cursor-not-allowed"
-            title="Split at playhead (S)"
-            aria-label="Split at playhead"
+            title={tr("Split at playhead (S)")}
+            aria-label={tr("Split at playhead")}
           >
             ⫼
           </button>
@@ -1082,8 +1096,8 @@ export function TimelineBar({ onReplay }: Props) {
             onClick={handleRippleDelete}
             disabled={!selectedId}
             className="px-1.5 py-0.5 text-[9px] text-gray-500 hover:text-red-400 bg-panel2 border border-edge rounded disabled:opacity-30 disabled:cursor-not-allowed"
-            title="Ripple delete (Shift+Del)"
-            aria-label="Ripple delete selected component"
+            title={tr("Ripple delete (Shift+Del)")}
+            aria-label={tr("Ripple delete selected component")}
           >
             ✕
           </button>
@@ -1091,8 +1105,8 @@ export function TimelineBar({ onReplay }: Props) {
             onClick={handleDuplicate}
             disabled={!selectedId}
             className="px-1.5 py-0.5 text-[9px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded disabled:opacity-30 disabled:cursor-not-allowed"
-            title="Duplicate (Cmd+D)"
-            aria-label="Duplicate selected component"
+            title={tr("Duplicate (Cmd+D)")}
+            aria-label={tr("Duplicate selected component")}
           >
             ⧉
           </button>
@@ -1104,8 +1118,8 @@ export function TimelineBar({ onReplay }: Props) {
               setPlaybackRange({ startMs: Math.min(currentTime, endMs - 1), endMs });
             }}
             className="px-1.5 py-0.5 text-[9px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded"
-            title="Set in point at playhead"
-            aria-label="Set in point at playhead"
+            title={tr("Set in point at playhead")}
+            aria-label={tr("Set in point at playhead")}
           >
             {`[`}
           </button>
@@ -1115,8 +1129,8 @@ export function TimelineBar({ onReplay }: Props) {
               setPlaybackRange({ startMs, endMs: Math.max(currentTime, startMs + 1) });
             }}
             className="px-1.5 py-0.5 text-[9px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded"
-            title="Set out point at playhead"
-            aria-label="Set out point at playhead"
+            title={tr("Set out point at playhead")}
+            aria-label={tr("Set out point at playhead")}
           >
             {`]`}
           </button>
@@ -1124,8 +1138,8 @@ export function TimelineBar({ onReplay }: Props) {
             <button
               onClick={() => setPlaybackRange(null)}
               className="px-1.5 py-0.5 text-[9px] text-gray-500 hover:text-red-400 bg-panel2 border border-edge rounded"
-              title="Clear playback range"
-              aria-label="Clear playback range"
+              title={tr("Clear playback range")}
+              aria-label={tr("Clear playback range")}
             >
               ×
             </button>
@@ -1134,8 +1148,8 @@ export function TimelineBar({ onReplay }: Props) {
         <button
           onClick={handleAddMarker}
           className="px-1.5 py-0.5 text-[9px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded"
-          title="Add marker at playhead"
-          aria-label="Add marker at playhead"
+          title={tr("Add marker at playhead")}
+          aria-label={tr("Add marker at playhead")}
         >
           ⚑
         </button>
@@ -1146,26 +1160,21 @@ export function TimelineBar({ onReplay }: Props) {
               className="text-[9px] text-accent bg-accent/10 border border-accent/30 px-1 py-0.5 rounded font-mono uppercase tracking-wide"
               title="Snap to grid is enabled"
             >
-              Snap
+              {tr("Snap")}
             </span>
           )}
-          <span className="text-[10px] uppercase tracking-wide text-gray-500">Timeline</span>
+          <span className="text-[10px] uppercase tracking-wide text-gray-500">{tr("Timeline")}</span>
           <span className="text-[10px] text-gray-600 bg-panel2 px-1.5 py-0.5 rounded font-mono">
-            {rows.length} {rows.length === 1 ? "layer" : "layers"}
+            {rows.length} {rows.length === 1 ? tr("layer") : tr("layers")}
           </span>
-          {selectedIds.size > 1 && (
-            <span className="text-[10px] text-accent bg-accent/10 border border-accent/30 px-1.5 py-0.5 rounded font-mono">
-              {selectedIds.size} selected
-            </span>
-          )}
           {(["stepBackward", "stepForward"] as const).map((action, index) => (
             <button key={action} className="px-1.5 py-1 rounded hover:bg-panel2 text-xs"
-              aria-label={index ? "Next frame" : "Previous frame"}
+              aria-label={index ? tr("Next frame") : tr("Previous frame")}
               onClick={e => useUiStore.getState().setTimelineCommand(e.shiftKey ? action.replace("step", "skip") : action)}>
               {index ? "▸|" : "|◂"}
             </button>
           ))}
-          <select aria-label="Timeline frame rate" className="bg-panel2 text-gray-300 text-xs rounded p-1"
+          <select aria-label={tr("Timeline frame rate")} className="bg-panel2 text-gray-300 text-xs rounded p-1"
             value={fps} onChange={event => setFps(Number(event.target.value))}>
             {[12, 24, 25, 30, 50, 60].map(rate => <option key={rate} value={rate}>{rate} fps</option>)}
           </select>
@@ -1173,7 +1182,7 @@ export function TimelineBar({ onReplay }: Props) {
             onClick={() => setTimeFormat((f) => f === "ms" ? "s" : f === "s" ? "frames" : "ms")}
             className="text-[10px] text-gray-600 font-mono hover:text-gray-300 transition-colors bg-panel2 px-1.5 py-0.5 rounded"
             title={`Time format: ${timeFormat} — click to toggle (ms → s → frames)`}
-            aria-label="Toggle time format"
+            aria-label={tr("Toggle time format")}
           >
             <span className="text-gray-300">{formatTime(currentTime, timeFormat, fps)}</span>
             <span className="text-gray-700"> / {formatTime(maxSpan, timeFormat, fps)}</span>
@@ -1262,7 +1271,7 @@ export function TimelineBar({ onReplay }: Props) {
                       void handleRemoveMarker(m.id);
                     }}
                     className="block mx-auto text-[8px] text-gray-600 hover:text-red-400 opacity-0 group-hover:opacity-100"
-                    aria-label="Remove marker"
+                    aria-label={tr("Remove marker")}
                   >
                     ×
                   </button>
@@ -1301,7 +1310,7 @@ export function TimelineBar({ onReplay }: Props) {
           {clips.length > 0 && !graphMode && (
             <div className="flex items-center gap-1 px-3 py-0.5 border-b border-edge/30">
               <div className="w-4 flex-shrink-0" />
-              <div className="w-[120px] flex-shrink-0 text-[8px] text-gray-600 uppercase tracking-wide">Clips</div>
+              <div className="w-[120px] flex-shrink-0 text-[8px] text-gray-600 uppercase tracking-wide">{tr("Clips")}</div>
               <div className="flex-1 h-5 relative">
                 {clips.map((clip) => {
                   const index=project?.tokens.videoSource ? project.scenes.findIndex(s=>s.id===clip.id) : -1;
@@ -1361,17 +1370,19 @@ export function TimelineBar({ onReplay }: Props) {
                   onDragEnd={() => { setDraggingId(null); setDragOverId(null); }}
                   onClick={(e) => {
                     e.stopPropagation();
+                    if (selectedIds.size > 1 && selectedIds.has(component.id) && !e.shiftKey && !e.metaKey &&
+                        !e.ctrlKey && (e.target as Element).closest("[data-track-bar]")) return;
                     selectLayer(e, component.id, rows.map(row => row.component.id));
                   }}
                   onContextMenu={(e) => openContextMenu(e, component.id)}
                 >
                   {/* Drag handle for reordering tracks */}
-                  <span className="w-2 text-[10px] text-gray-600 hover:text-gray-400 cursor-grab active:cursor-grabbing flex-shrink-0 select-none" title="Drag to reorder">⠿</span>
+                  <span className="w-2 text-[10px] text-gray-600 hover:text-gray-400 cursor-grab active:cursor-grabbing flex-shrink-0 select-none" title={tr("Drag to reorder")}>⠿</span>
                   <button
                     onClick={(e) => { e.stopPropagation(); toggleExpand(component.id); }}
                     className={`w-3 flex items-center justify-center text-[10px] text-gray-500 hover:text-accent flex-shrink-0 ${hasKeyframes ? "" : "opacity-30"}`}
-                    title={hasKeyframes ? (isExpanded ? "Collapse tracks" : "Expand tracks") : "No keyframes"}
-                    aria-label={isExpanded ? "Collapse tracks" : "Expand tracks"}
+                    title={hasKeyframes ? (isExpanded ? "Collapse tracks" : "Expand tracks") : tr("No keyframes")}
+                    aria-label={isExpanded ? tr("Collapse tracks") : tr("Expand tracks")}
                   >
                     {hasKeyframes ? (isExpanded ? "▾" : "▸") : ""}
                   </button>
@@ -1379,8 +1390,8 @@ export function TimelineBar({ onReplay }: Props) {
                   <button
                     onClick={(e) => { e.stopPropagation(); setSoloedId(isSoloed ? null : component.id); }}
                     className={`w-3.5 flex items-center justify-center text-[9px] flex-shrink-0 ${isSoloed ? "text-accent" : "text-gray-700 hover:text-gray-400"}`}
-                    title={isSoloed ? "Un-solo" : "Solo this layer"}
-                    aria-label="Solo layer"
+                    title={isSoloed ? tr("Un-solo") : tr("Solo this layer")}
+                    aria-label={tr("Solo layer")}
                     aria-pressed={isSoloed}
                   >
                     {/* eye icon — use a filled circle when soloed */}
@@ -1389,8 +1400,8 @@ export function TimelineBar({ onReplay }: Props) {
                   <button
                     onClick={(e) => { e.stopPropagation(); toggleHidden(component.id); }}
                     className={`w-3.5 flex items-center justify-center text-[9px] flex-shrink-0 ${isHidden ? "text-gray-600" : "text-gray-500 hover:text-gray-300"}`}
-                    title={isHidden ? "Show layer" : "Hide layer"}
-                    aria-label={isHidden ? "Show layer" : "Hide layer"}
+                    title={isHidden ? tr("Show layer") : tr("Hide layer")}
+                    aria-label={isHidden ? tr("Show layer") : tr("Hide layer")}
                     aria-pressed={isHidden}
                   >
                     <LayerIcon kind="hide" active={isHidden} />
@@ -1398,8 +1409,8 @@ export function TimelineBar({ onReplay }: Props) {
                   <button
                     onClick={(e) => { e.stopPropagation(); toggleLock(component.id); }}
                     className={`w-3.5 flex items-center justify-center text-[9px] flex-shrink-0 ${isLocked ? "text-accent" : "text-gray-700 hover:text-gray-400"}`}
-                    title={isLocked ? "Unlock layer" : "Lock layer"}
-                    aria-label={isLocked ? "Unlock layer" : "Lock layer"}
+                    title={isLocked ? tr("Unlock layer") : tr("Lock layer")}
+                    aria-label={isLocked ? tr("Unlock layer") : tr("Lock layer")}
                     aria-pressed={isLocked}
                   >
                     <LayerIcon kind="lock" active={isLocked} />
@@ -1424,7 +1435,7 @@ export function TimelineBar({ onReplay }: Props) {
                           e.stopPropagation();
                           startRename(component.id);
                         }}
-                        title="Double-click to rename"
+                        title={tr("Double-click to rename")}
                       >
                         {component.name}
                       </span>
@@ -1449,7 +1460,7 @@ export function TimelineBar({ onReplay }: Props) {
                         <div
                           className="absolute top-0 bottom-0 left-0 w-1.5 cursor-ew-resize bg-white/0 hover:bg-white/40 transition-colors z-20"
                           onMouseDown={(e) => startBarDrag(e, component.id, "trim-left")}
-                          title="Drag to trim start"
+                          title={tr("Drag to trim start")}
                         />
                       )}
                       {/* Right trim handle — drag to adjust duration from the end */}
@@ -1457,11 +1468,11 @@ export function TimelineBar({ onReplay }: Props) {
                         <div
                           className="absolute top-0 bottom-0 right-0 w-1.5 cursor-ew-resize bg-white/0 hover:bg-white/40 transition-colors z-20"
                           onMouseDown={(e) => startBarDrag(e, component.id, "trim-right")}
-                          title="Drag to trim end"
+                          title={tr("Drag to trim end")}
                         />
                       )}
                     </div>
-                    {draggingBar?.compId === component.id && draggingBar.preview && (
+                    {draggingBar?.preview?.has(component.id) && (
                       <span className="trim-readout">{component.delayMs}ms → {componentSpan(component.durationMs, component.delayMs, component.iterationCount)}ms</span>
                     )}
                     {keyframes.map((kf, i) => (
@@ -1528,21 +1539,21 @@ export function TimelineBar({ onReplay }: Props) {
             onClick={() => runMenuAction(() => void handleSplitAtPlayhead())}
             role="menuitem"
           >
-            <span className="inline-block w-4 text-gray-600">S</span> Split at playhead
+            <span className="inline-block w-4 text-gray-600">S</span> {tr("Split at playhead")}
           </button>
           <button
             className="w-full text-left px-3 py-1 hover:bg-panel2 text-gray-300"
             onClick={() => runMenuAction(() => void handleDuplicate())}
             role="menuitem"
           >
-            <span className="inline-block w-4 text-gray-600">D</span> Duplicate
+            <span className="inline-block w-4 text-gray-600">D</span> {tr("Duplicate")}
           </button>
           <button
             className="w-full text-left px-3 py-1 hover:bg-panel2 text-gray-300"
             onClick={() => runMenuAction(handleCopy)}
             role="menuitem"
           >
-            <span className="inline-block w-4 text-gray-600">C</span> Copy
+            <span className="inline-block w-4 text-gray-600">C</span> {tr("Copy")}
           </button>
           <button
             className="w-full text-left px-3 py-1 hover:bg-panel2 text-gray-300 disabled:opacity-30 disabled:cursor-not-allowed"
@@ -1550,14 +1561,14 @@ export function TimelineBar({ onReplay }: Props) {
             disabled={!canPaste}
             role="menuitem"
           >
-            <span className="inline-block w-4 text-gray-600">V</span> Paste
+            <span className="inline-block w-4 text-gray-600">V</span> {tr("Paste")}
           </button>
           <button
             className="w-full text-left px-3 py-1 hover:bg-panel2 text-gray-300"
             onClick={() => runMenuAction(() => startRename(contextMenu.compId))}
             role="menuitem"
           >
-            <span className="inline-block w-4 text-gray-600">R</span> Rename
+            <span className="inline-block w-4 text-gray-600">R</span> {tr("Rename")}
           </button>
           <div className="my-1 border-t border-edge" />
           <button
@@ -1565,14 +1576,14 @@ export function TimelineBar({ onReplay }: Props) {
             onClick={() => runMenuAction(() => toggleLock(contextMenu.compId))}
             role="menuitem"
           >
-            <span className="inline-block w-4 text-gray-600">L</span> {lockedIds.has(contextMenu.compId) ? "Unlock" : "Lock"}
+            <span className="inline-block w-4 text-gray-600">L</span> {lockedIds.has(contextMenu.compId) ? tr("Unlock") : tr("Lock")}
           </button>
           <button
             className="w-full text-left px-3 py-1 hover:bg-panel2 text-gray-300"
             onClick={() => runMenuAction(() => toggleHidden(contextMenu.compId))}
             role="menuitem"
           >
-            <span className="inline-block w-4 text-gray-600">H</span> {hiddenIds.has(contextMenu.compId) ? "Show" : "Hide"}
+            <span className="inline-block w-4 text-gray-600">H</span> {hiddenIds.has(contextMenu.compId) ? tr("Show") : tr("Hide")}
           </button>
           <div className="my-1 border-t border-edge" />
           <button
@@ -1580,14 +1591,14 @@ export function TimelineBar({ onReplay }: Props) {
             onClick={() => runMenuAction(() => void handleRippleDelete())}
             role="menuitem"
           >
-            <span className="inline-block w-4 text-gray-600">⌫</span> Ripple delete
+            <span className="inline-block w-4 text-gray-600">⌫</span> {tr("Ripple delete")}
           </button>
           <button
             className="w-full text-left px-3 py-1 hover:bg-panel2 hover:text-red-400 text-red-400/90"
             onClick={() => runMenuAction(() => void handleDelete(contextMenu.compId))}
             role="menuitem"
           >
-            <span className="inline-block w-4 text-red-400/60">×</span> Delete
+            <span className="inline-block w-4 text-red-400/60">×</span> {tr("Delete")}
           </button>
         </div>
       )}
