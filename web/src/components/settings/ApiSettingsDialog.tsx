@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useUiStore } from "../../store/uiStore.js";
 import * as api from "../../api/endpoints.js";
@@ -25,6 +26,7 @@ interface TestState {
 }
 
 export function ApiSettingsDialog() {
+  const tr = useT();
   const open = useUiStore((s) => s.settingsOpen);
   const setOpen = useUiStore((s) => s.setSettingsOpen);
 
@@ -341,20 +343,20 @@ export function ApiSettingsDialog() {
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-edge flex-shrink-0">
           <div className="flex items-center gap-3">
-            <h2 className="text-sm font-semibold text-gray-200">API Settings</h2>
+            <h2 className="text-sm font-semibold text-gray-200">{tr("API Settings")}</h2>
             <span className="text-[10px] text-gray-500 font-mono uppercase tracking-wide">
-              mode: {mode}
+              {tr("mode:")} {mode}
             </span>
             {configuredCount > 0 && (
               <span className="text-[10px] text-accent2 font-mono">
-                {configuredCount} configured
+                {configuredCount} {tr("configured")}
               </span>
             )}
           </div>
           <button
             onClick={() => setOpen(false)}
             className="text-gray-500 hover:text-gray-300 text-lg leading-none"
-            aria-label="Close settings dialog"
+            aria-label={tr("Close settings dialog")}
           >
             ×
           </button>
@@ -363,13 +365,13 @@ export function ApiSettingsDialog() {
         {/* Tabs */}
         <div className="flex gap-1 px-4 py-2 border-b border-edge flex-shrink-0">
           <button className={tabCls(tab === "providers")} onClick={() => setTab("providers")}>
-            Providers ({specs.length})
+            {tr("Providers (")}{specs.length})
           </button>
           <button className={tabCls(tab === "models")} onClick={() => setTab("models")}>
-            Models ({models.length})
+            {tr("Models (")}{models.length})
           </button>
           <button className={tabCls(tab === "health")} onClick={() => setTab("health")}>
-            Health
+            {tr("Health")}
           </button>
         </div>
 
@@ -390,25 +392,25 @@ export function ApiSettingsDialog() {
             <div className="space-y-4">
               {/* General section */}
               <section className="bg-panel2/30 border border-edge/50 rounded-lg p-3 space-y-3">
-                <div className="text-xs uppercase tracking-wide text-gray-500">General</div>
+                <div className="text-xs uppercase tracking-wide text-gray-500">{tr("General")}</div>
 
                 {/* OpenMotion API Key */}
                 <div className="flex items-center gap-2">
                   <div className="w-44 flex-shrink-0">
-                    <div className="text-xs text-gray-300">OpenMotion API Key</div>
-                    <div className="text-[9px] text-gray-600 font-mono">X-API-Key header</div>
+                    <div className="text-xs text-gray-300">{tr("OpenMotion API Key")}</div>
+                    <div className="text-[9px] text-gray-600 font-mono">{tr("X-API-Key header")}</div>
                   </div>
                   <input
                     type={showOmKey ? "text" : "password"}
                     className={inputCls}
-                    placeholder={omApiKey ? "•••••••• (enter new to replace)" : "optional — for backend auth"}
+                    placeholder={omApiKey ? tr("•••••••• (enter new to replace)") : tr("optional — for backend auth")}
                     value={omApiKey}
                     onChange={(e) => setOmApiKey(e.target.value)}
                   />
                   <button
                     onClick={() => setShowOmKey((v) => !v)}
                     className="px-2 py-1 text-[10px] rounded bg-panel2 border border-edge text-gray-400 hover:text-gray-200 transition-colors flex-shrink-0"
-                    title={showOmKey ? "Hide" : "Show"}
+                    title={showOmKey ? tr("Hide") : tr("Show")}
                   >
                     {showOmKey ? "◉" : "◯"}
                   </button>
@@ -416,15 +418,15 @@ export function ApiSettingsDialog() {
                     onClick={handleSaveOmKey}
                     className="px-2 py-1 text-[10px] rounded bg-panel2 border border-edge text-gray-300 hover:border-accent transition-colors flex-shrink-0"
                   >
-                    Save
+                    {tr("Save")}
                   </button>
                 </div>
 
                 {/* LLM Provider Mode */}
                 <div className="flex items-center gap-2">
                   <div className="w-44 flex-shrink-0">
-                    <div className="text-xs text-gray-300">Provider Mode</div>
-                    <div className="text-[9px] text-gray-600 font-mono">LLM_PROVIDER runtime</div>
+                    <div className="text-xs text-gray-300">{tr("Provider Mode")}</div>
+                    <div className="text-[9px] text-gray-600 font-mono">{tr("LLM_PROVIDER runtime")}</div>
                   </div>
                   <select
                     className="bg-panel2 border border-edge rounded px-2 py-1 text-sm text-gray-100 focus:outline-none focus:border-accent flex-1 disabled:opacity-50"
@@ -439,22 +441,22 @@ export function ApiSettingsDialog() {
                     ))}
                   </select>
                   <span className="text-[9px] text-gray-600 flex-shrink-0">
-                    effective: <span className="text-gray-400 font-mono">{mode}</span>
+                    {tr("effective:")} <span className="text-gray-400 font-mono">{mode}</span>
                   </span>
                 </div>
 
                 {/* Test all configured LLM providers */}
                 <div className="flex items-center gap-2 pt-1">
                   <div className="w-44 flex-shrink-0">
-                    <div className="text-xs text-gray-300">Connection Test</div>
-                    <div className="text-[9px] text-gray-600 font-mono">ping all configured LLMs</div>
+                    <div className="text-xs text-gray-300">{tr("Connection Test")}</div>
+                    <div className="text-[9px] text-gray-600 font-mono">{tr("ping all configured LLMs")}</div>
                   </div>
                   <button
                     onClick={handleTestAll}
                     disabled={testingAll || specs.filter((s) => s.category === "llm" && s.configured).length === 0}
                     className="px-3 py-1 text-[10px] rounded bg-panel2 border border-edge text-gray-300 hover:border-accent disabled:opacity-40 transition-colors"
                   >
-                    {testingAll ? "Testing…" : `Test all (${specs.filter((s) => s.category === "llm" && s.configured).length})`}
+                    {testingAll ? tr("Testing…") : `${tr("Test all")} (${specs.filter((s) => s.category === "llm" && s.configured).length})`}
                   </button>
                 </div>
               </section>
@@ -463,7 +465,7 @@ export function ApiSettingsDialog() {
               <div className="flex items-center gap-2">
                 <input
                   type="text"
-                  placeholder="Search providers…"
+                  placeholder={tr("Search providers…")}
                   className={inputCls}
                   value={providerSearch}
                   onChange={(e) => setProviderSearch(e.target.value)}
@@ -473,7 +475,7 @@ export function ApiSettingsDialog() {
                     onClick={() => setProviderSearch("")}
                     className="text-gray-500 hover:text-gray-300 text-xs flex-shrink-0"
                   >
-                    clear
+                    {tr("clear")}
                   </button>
                 )}
               </div>
@@ -495,7 +497,7 @@ export function ApiSettingsDialog() {
                           {isCollapsed ? "▸" : "▾"}
                         </span>
                         <span className="text-xs uppercase tracking-wide text-gray-400">
-                          {CATEGORY_LABELS[cat] ?? cat}
+                          {tr(CATEGORY_LABELS[cat] ?? cat)}
                         </span>
                       </div>
                       <span className="text-[10px] text-gray-600 font-mono">
@@ -519,7 +521,7 @@ export function ApiSettingsDialog() {
                                   <div className="text-xs text-gray-300 flex items-center gap-1.5">
                                     {spec.label}
                                     {spec.configured && (
-                                      <span className="w-1.5 h-1.5 rounded-full bg-green-400" title="configured" />
+                                      <span className="w-1.5 h-1.5 rounded-full bg-green-400" title={tr("configured")} />
                                     )}
                                   </div>
                                   <div className="text-[9px] text-gray-600 font-mono">{spec.envVar}</div>
@@ -527,7 +529,7 @@ export function ApiSettingsDialog() {
                                 <input
                                   type={isShown ? "text" : "password"}
                                   className={inputCls}
-                                  placeholder={spec.configured ? "•••••••• (enter new to replace)" : "enter API key"}
+                                  placeholder={spec.configured ? tr("•••••••• (enter new to replace)") : tr("enter API key")}
                                   value={keyInputs[spec.envVar] ?? ""}
                                   onChange={(e) =>
                                     setKeyInputs((prev) => ({ ...prev, [spec.envVar]: e.target.value }))
@@ -538,7 +540,7 @@ export function ApiSettingsDialog() {
                                 <button
                                   onClick={() => toggleKeyVisibility(spec.envVar)}
                                   className="px-1.5 py-1 text-[10px] rounded bg-panel2 border border-edge text-gray-500 hover:text-gray-300 transition-colors flex-shrink-0"
-                                  title={isShown ? "Hide" : "Show"}
+                                  title={isShown ? tr("Hide") : tr("Show")}
                                 >
                                   {isShown ? "◉" : "◯"}
                                 </button>
@@ -548,9 +550,9 @@ export function ApiSettingsDialog() {
                                     onClick={() => handleTest(configName)}
                                     disabled={testState?.loading || testingAll}
                                     className="px-2 py-1 text-[10px] rounded bg-panel2 border border-edge text-gray-300 hover:border-accent disabled:opacity-40 transition-colors flex-shrink-0"
-                                    title="Test connection"
+                                    title={tr("Test connection")}
                                   >
-                                    {testState?.loading ? "…" : "Test"}
+                                    {testState?.loading ? "…" : tr("Test")}
                                   </button>
                                 )}
                                 {/* Clear key button */}
@@ -559,7 +561,7 @@ export function ApiSettingsDialog() {
                                     onClick={() => handleClearKey(spec.envVar)}
                                     disabled={busy}
                                     className="px-1.5 py-1 text-[10px] rounded bg-panel2 border border-edge text-gray-500 hover:text-red-400 hover:border-red-500/50 disabled:opacity-40 transition-colors flex-shrink-0"
-                                    title="Clear key"
+                                    title={tr("Clear key")}
                                   >
                                     ×
                                   </button>
@@ -570,12 +572,12 @@ export function ApiSettingsDialog() {
                               {(spec.baseUrl || cfg) && (
                                 <div className="flex items-center gap-3 pl-40 text-[9px] text-gray-600 font-mono">
                                   {spec.baseUrl && (
-                                    <span title="base URL">
+                                    <span title={tr("base URL")}>
                                       <span className="text-gray-700">url:</span> {spec.baseUrl}
                                     </span>
                                   )}
                                   {(cfg?.model || spec.defaultModel) && (
-                                    <span title="default model">
+                                    <span title={tr("default model")}>
                                       <span className="text-gray-700">model:</span> {cfg?.model ?? spec.defaultModel}
                                     </span>
                                   )}
@@ -620,10 +622,10 @@ export function ApiSettingsDialog() {
                   disabled={busy}
                   className="w-full px-3 py-2 rounded-lg bg-accent hover:bg-accent2 disabled:opacity-40 text-black text-sm font-medium transition-colors"
                 >
-                  {busy ? "Saving…" : "Save Configuration"}
+                  {busy ? tr("Saving…") : tr("Save Configuration")}
                 </button>
                 <p className="text-[10px] text-gray-600 mt-2 text-center">
-                  Keys are stored in server memory at runtime. Restart the server to persist via environment variables.
+                  {tr("Keys are stored in server memory at runtime. Restart the server to persist via environment variables.")}
                 </p>
               </div>
             </div>
@@ -635,7 +637,7 @@ export function ApiSettingsDialog() {
               <div className="flex gap-2 mb-2">
                 <input
                   type="text"
-                  placeholder="Filter models…"
+                  placeholder={tr("Filter models…")}
                   className={inputCls}
                   value={modelFilter}
                   onChange={(e) => setModelFilter(e.target.value)}
@@ -645,7 +647,7 @@ export function ApiSettingsDialog() {
                   value={providerFilter}
                   onChange={(e) => setProviderFilter(e.target.value)}
                 >
-                  <option value="all">All providers</option>
+                  <option value="all">{tr("All providers")}</option>
                   {allProviders.map((p) => (
                     <option key={p} value={p}>
                       {p}
@@ -678,20 +680,20 @@ export function ApiSettingsDialog() {
                             )}
                           </div>
                           <div className="flex flex-wrap gap-1 flex-shrink-0">
-                            {m.capabilities.vision && <Cap label="vision" />}
-                            {m.capabilities.toolUse && <Cap label="tools" />}
-                            {m.capabilities.streaming && <Cap label="stream" />}
-                            {m.capabilities.reasoning && <Cap label="reason" />}
-                            {m.capabilities.imageGeneration && <Cap label="img-gen" />}
-                            {m.capabilities.videoGeneration && <Cap label="vid-gen" />}
-                            {m.capabilities.embedding && <Cap label="embed" />}
+                            {m.capabilities.vision && <Cap label={tr("vision")} />}
+                            {m.capabilities.toolUse && <Cap label={tr("tools")} />}
+                            {m.capabilities.streaming && <Cap label={tr("stream")} />}
+                            {m.capabilities.reasoning && <Cap label={tr("reason")} />}
+                            {m.capabilities.imageGeneration && <Cap label={tr("img-gen")} />}
+                            {m.capabilities.videoGeneration && <Cap label={tr("vid-gen")} />}
+                            {m.capabilities.embedding && <Cap label={tr("embed")} />}
                             {m.generationModality && <Cap label={m.generationModality} highlight />}
                           </div>
                           <div className="flex-shrink-0">
                             {m.available ? (
-                              <span className="w-1.5 h-1.5 rounded-full bg-green-400 inline-block" title="available" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-green-400 inline-block" title={tr("available")} />
                             ) : (
-                              <span className="w-1.5 h-1.5 rounded-full bg-gray-600 inline-block" title="not configured" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-gray-600 inline-block" title={tr("not configured")} />
                             )}
                           </div>
                         </div>
@@ -706,7 +708,7 @@ export function ApiSettingsDialog() {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <p className="text-[10px] text-gray-600">
-                  Runtime health metrics for circuit-breaker and latency routing. Updates on each request.
+                  {tr("Runtime health metrics for circuit-breaker and latency routing. Updates on each request.")}
                 </p>
                 <button
                   onClick={() => {
@@ -714,25 +716,25 @@ export function ApiSettingsDialog() {
                   }}
                   className="px-2 py-1 text-[10px] rounded bg-panel2 border border-edge text-gray-300 hover:border-accent transition-colors"
                 >
-                  Refresh
+                  {tr("Refresh")}
                 </button>
               </div>
 
               {health.length === 0 ? (
                 <div className="text-center text-xs text-gray-600 py-12">
-                  No health data yet. Send a chat request to populate metrics.
+                  {tr("No health data yet. Send a chat request to populate metrics.")}
                 </div>
               ) : (
                 <div className="space-y-1">
                   {/* Header row */}
                   <div className="grid grid-cols-[1fr_1fr_60px_60px_60px_70px_60px] gap-2 px-2 py-1 text-[9px] uppercase tracking-wide text-gray-600 font-mono">
-                    <span>Provider</span>
-                    <span>Model</span>
-                    <span className="text-right">Success</span>
-                    <span className="text-right">Fail</span>
-                    <span className="text-right">Consec</span>
-                    <span className="text-right">Avg ms</span>
-                    <span className="text-center">Circuit</span>
+                    <span>{tr("Provider")}</span>
+                    <span>{tr("Model")}</span>
+                    <span className="text-right">{tr("Success")}</span>
+                    <span className="text-right">{tr("Fail")}</span>
+                    <span className="text-right">{tr("Consec")}</span>
+                    <span className="text-right">{tr("Avg ms")}</span>
+                    <span className="text-center">{tr("Circuit")}</span>
                   </div>
                   {health.map((h, i) => (
                     <div
@@ -751,9 +753,9 @@ export function ApiSettingsDialog() {
                       </span>
                       <span className="text-center">
                         {h.circuitOpen ? (
-                          <span className="text-red-400" title={h.lastError}>open</span>
+                          <span className="text-red-400" title={h.lastError}>{tr("open")}</span>
                         ) : (
-                          <span className="text-green-400">closed</span>
+                          <span className="text-green-400">{tr("closed")}</span>
                         )}
                       </span>
                     </div>
@@ -764,7 +766,7 @@ export function ApiSettingsDialog() {
               {/* Last errors */}
               {health.some((h) => h.lastError) && (
                 <div className="mt-4">
-                  <div className="text-xs uppercase tracking-wide text-gray-500 mb-2">Recent Errors</div>
+                  <div className="text-xs uppercase tracking-wide text-gray-500 mb-2">{tr("Recent Errors")}</div>
                   <div className="space-y-1">
                     {health
                       .filter((h) => h.lastError)

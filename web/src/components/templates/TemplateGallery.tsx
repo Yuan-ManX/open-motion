@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useEffect, useState, useMemo } from "react";
 import type { Template } from "@openmotion/shared";
 import * as api from "../../api/endpoints.js";
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export function TemplateGallery({ compact = false, limit }: Props) {
+  const tr = useT();
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<string>("all");
@@ -39,7 +41,7 @@ export function TemplateGallery({ compact = false, limit }: Props) {
     await loadProject(project.id);
   };
 
-  if (loading) return <div className="p-4 text-sm text-gray-500">Loading templates…</div>;
+  if (loading) return <div className="p-4 text-sm text-gray-500">{tr("Loading templates…")}</div>;
 
   return (
     <div>
@@ -53,7 +55,7 @@ export function TemplateGallery({ compact = false, limit }: Props) {
               : "border-edge text-gray-500 hover:text-gray-300"
           }`}
         >
-          All ({templates.length})
+          {tr("All (")}{templates.length})
         </button>
         {categories.map(([cat, count]) => (
           <button

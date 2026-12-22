@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useMemo, useCallback } from "react";
 
 /**
@@ -139,6 +140,7 @@ export function MotionPreview({
   showLabel = true,
   className = "",
 }: Props) {
+  const tr = useT();
   const [playKey, setPlayKey] = useState(0);
 
   const animName = useMemo(() => uniqueAnimationName(), [playKey]);
@@ -207,7 +209,7 @@ export function MotionPreview({
           <button
             onClick={replay}
             className="absolute inset-0 flex items-center justify-center bg-black/0 hover:bg-black/30 transition-all opacity-0 group-hover:opacity-100"
-            aria-label="Replay animation"
+            aria-label={tr("Replay animation")}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polygon points="5 3 19 12 5 21 5 3" />
@@ -222,7 +224,7 @@ export function MotionPreview({
       {showLabel && (
         <div className="text-center">
           <div className="text-[10px] text-gray-400 font-medium truncate max-w-[120px]">
-            {data.name ?? data.templateId ?? "motion"}
+            {data.name ?? data.templateId ?? tr("motion")}
           </div>
           <div className="text-[9px] text-gray-600">
             {duration}ms · {easingLabel}

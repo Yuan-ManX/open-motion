@@ -1,7 +1,9 @@
+import { useT } from "../../i18n/locale.js";
 import { useState } from "react";
 import { getApiKey, setApiKey } from "../../api/auth.js";
 
 export function ApiKeyButton() {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(getApiKey() ?? "");
 
@@ -52,7 +54,7 @@ export function ApiKeyButton() {
               onClick={save}
               className="flex-1 px-2 py-1 rounded text-xs bg-accent hover:bg-accent2 text-black transition-colors"
             >
-              Save
+              {tr("Save")}
             </button>
             {hasKey && (
               <button
