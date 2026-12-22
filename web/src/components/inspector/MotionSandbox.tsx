@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useMemo } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -29,6 +30,7 @@ const QUALITY_PRESETS: { label: string; bezier: [number, number, number, number]
  * the Agent.
  */
 export function MotionSandbox() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const components = useProjectStore((s) => s.components);
   const [duration, setDuration] = useState(800);
@@ -59,7 +61,7 @@ export function MotionSandbox() {
   if (!projectId) {
     return (
       <div className="px-4 py-6 text-center text-xs text-gray-600">
-        No project loaded.
+        {tr("No project loaded.")}
       </div>
     );
   }
@@ -197,7 +199,7 @@ export function MotionSandbox() {
 
           {/* Animated preview box */}
           <div className="border border-edge p-2">
-            <div className="text-[8px] font-mono uppercase text-gray-600 mb-1.5">Live Preview</div>
+            <div className="text-[8px] font-mono uppercase text-gray-600 mb-1.5">{tr("Live Preview")}</div>
             <div className="h-12 flex items-center justify-center bg-panel2 relative overflow-hidden">
               <div
                 className="w-6 h-6 bg-gray-300"

@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useMemo, useState, useEffect } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -36,6 +37,7 @@ function sendAgentMessage(projectId: string, prompt: string) {
 type RecipeTab = "project" | "library";
 
 export function RecipePanel() {
+  const tr = useT();
   const project = useProjectStore((s) => s.project);
   const projectId = useProjectStore((s) => s.projectId);
   const loadProject = useProjectStore((s) => s.loadProject);
@@ -132,7 +134,7 @@ export function RecipePanel() {
   if (!projectId) {
     return (
       <div className="px-4 py-6 text-center text-xs text-gray-600">
-        No project loaded.
+        {tr("No project loaded.")}
       </div>
     );
   }
@@ -199,7 +201,7 @@ export function RecipePanel() {
                     libCategory === "all" ? "border-accent text-accent" : "border-edge text-gray-500 hover:text-gray-300"
                   }`}
                 >
-                  All ({libRecipes.length})
+                  {tr("All (")}{libRecipes.length})
                 </button>
                 {libCategories.map(([cat, count]) => (
                   <button
@@ -256,7 +258,7 @@ export function RecipePanel() {
                       }`}
                       title={selectedComponentId ? "Apply recipe to the selected component" : "Apply recipe to the first component"}
                     >
-                      {applyingId === r.id ? "Applying…" : appliedId === r.id ? "✓ Applied" : `Apply to ${selectedComponentId ? "selected" : "first"}`}
+                      {applyingId === r.id ? tr("Applying…") : appliedId === r.id ? "✓ Applied" : `Apply to ${selectedComponentId ? "selected" : "first"}`}
                     </button>
                     <button
                       onClick={() =>

@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useCallback } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -20,6 +21,7 @@ const SEVERITY_ICONS: Record<PerformanceIssue["severity"], string> = {
  *  and displays frame-time estimates, per-component costs, and optimization
  *  suggestions. */
 export function PerformancePanel() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const [report, setReport] = useState<PerformanceReport | null>(null);
   const [loading, setLoading] = useState(false);
@@ -42,7 +44,7 @@ export function PerformancePanel() {
   if (!projectId) {
     return (
       <div className="px-4 py-6 text-center text-xs text-gray-600">
-        No project loaded.
+        {tr("No project loaded.")}
       </div>
     );
   }

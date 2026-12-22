@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useCallback, useEffect } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { apiGet, ApiError } from "../../api/client.js";
@@ -65,6 +66,7 @@ const ALL_BEATS: NarrativeBeat[] = ["setup", "rising", "climax", "resolution"];
  * pacing imbalances, and compositions that climax without resolving.
  */
 export function NarrativePanel() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const [data, setData] = useState<NarrativeData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -113,7 +115,7 @@ export function NarrativePanel() {
           disabled={loading}
           className="px-1.5 py-0.5 text-[9px] bg-panel2 hover:bg-panel3 rounded text-gray-300 disabled:opacity-40"
         >
-          {loading ? "..." : "Refresh"}
+          {loading ? "..." : tr("Refresh")}
         </button>
       </div>
 
@@ -173,7 +175,7 @@ export function NarrativePanel() {
               })}
             </div>
             <div className="mt-1.5 text-[9px] text-gray-500">
-              Arc {data.complete ? "complete" : "incomplete"} ·{" "}
+              {tr("Arc")} {data.complete ? "complete" : "incomplete"} ·{" "}
               {data.beatsMissing.length > 0
                 ? `missing: ${data.beatsMissing.join(", ")}`
                 : "all beats present"}

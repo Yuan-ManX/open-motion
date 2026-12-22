@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import * as api from "../../api/endpoints.js";
 import type {
@@ -24,6 +25,7 @@ const VERTICALS: SceneVertical[] = [
  * materializes every slot into the open project via the apply endpoint.
  */
 export function ScenePacksPanel() {
+  const tr = useT();
   const [packs, setPacks] = useState<ScenePack[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeVertical, setActiveVertical] = useState<string>("all");
@@ -111,7 +113,7 @@ export function ScenePacksPanel() {
               : "border-edge text-gray-500 hover:text-gray-300"
           }`}
         >
-          All ({packs.length})
+          {tr("All (")}{packs.length})
         </button>
         {VERTICALS.map((v) => {
           const count = packs.filter((p) => p.vertical === v).length;
@@ -229,11 +231,11 @@ export function ScenePacksPanel() {
                     title={
                       projectId
                         ? "Materialize every slot into the current project"
-                        : "Open a project first"
+                        : tr("Open a project first")
                     }
                   >
                     {isApplying
-                      ? "Applying…"
+                      ? tr("Applying…")
                       : isApplied
                         ? "✓ Applied"
                         : `Apply ${pack.slots.length} slots to timeline`}

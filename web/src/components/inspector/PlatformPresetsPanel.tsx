@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useEffect, useState, useMemo } from "react";
 import * as api from "../../api/endpoints.js";
 import type {
@@ -25,6 +26,7 @@ const PLATFORM_GLYPH: Record<MotionPlatform, string> = {
  * resolves a natural-language hint to the closest preset.
  */
 export function PlatformPresetsPanel() {
+  const tr = useT();
   const [presets, setPresets] = useState<PlatformMotionPreset[]>([]);
   const [loading, setLoading] = useState(true);
   const [activePlatform, setActivePlatform] = useState<string>("all");
@@ -146,7 +148,7 @@ export function PlatformPresetsPanel() {
               : "border-edge text-gray-500 hover:text-gray-300"
           }`}
         >
-          All ({presets.length})
+          {tr("All (")}{presets.length})
         </button>
         {PLATFORMS.map((p) => {
           const count = presets.filter((x) => x.platform === p).length;
@@ -212,7 +214,7 @@ export function PlatformPresetsPanel() {
                   {/* Easing trio */}
                   <div>
                     <div className="text-[8px] uppercase tracking-wide text-gray-600 mb-1">
-                      Easing
+                      {tr("Easing")}
                     </div>
                     <div className="space-y-0.5 text-[9px]">
                       <EasingRow label="standard" easing={preset.easing} />
@@ -225,7 +227,7 @@ export function PlatformPresetsPanel() {
                   {preset.spring && (
                     <div>
                       <div className="text-[8px] uppercase tracking-wide text-gray-600 mb-1">
-                        Spring
+                        {tr("Spring")}
                       </div>
                       <div className="grid grid-cols-3 gap-1 text-[9px]">
                         <SpringStat label="stiffness" value={preset.spring.stiffness} />
