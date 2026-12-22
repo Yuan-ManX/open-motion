@@ -1,5 +1,6 @@
+import { useT } from "../../i18n/locale.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { compileVideo, frameMs, videoFrames, type VideoScene, type VideoScript } from "@openmotion/shared";
+import { compileVideo, inspectSpatial, frameMs, videoFrames, type VideoScene, type VideoScript } from "@openmotion/shared";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
 
 type Props = {
@@ -15,25 +16,34 @@ type Props = {
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 const duration=(doc:VideoScript)=>(videoFrames(doc)/doc.fps).toFixed(2)+"s";
 
-function describe(scene:VideoScene,key:string) {
-  if(key==="transition") return scene.transition??"cut";
-  if(key==="tracks" && scene.kind==="motion") return scene.tracks.length+" "+(scene.tracks.length===1?"layer":"layers")+" · "+scene.tracks.slice(0,3).map(t=>t.name).join(", ")+(scene.tracks.length>3?"…":"");
+function describe(scene:VideoScene,key:string,tr:ReturnType<typeof useT>) {
+  if(key==="model" && scene.kind==="spatial") {
+    const {shape,finish,orbit,tilt,zoom,light}=scene.model;
+    return [tr(shape),tr(finish),tr("Start")+" "+(scene.model.yaw??0)+"°",tr("Orbit")+" "+orbit+"°",
+      tr("Tilt")+" "+tilt+"°",tr("Zoom")+" "+zoom+"%",tr("Key light")+" "+light+"°",...(scene.model.path??[]).map(k=>k.at+"% → "+k.zoom+"% / "+k.tilt+"° / "+k.light+"° "+tr(k.ease))].join(" · ");
+  }
+  if(key==="stagger") return "stagger" in scene && scene.stagger ?
+    tr("Total stagger")+" · "+Math.round(scene.stagger.spread*100)+"%" : "—";
+  if(key==="transition") return tr(scene.transition??"cut");
+  if(key==="kind")return tr(scene.kind);
+  if(key==="tracks" && scene.kind==="motion") return scene.tracks.length+" "+tr(scene.tracks.length===1?"layer":"layers")+" · "+scene.tracks.slice(0,3).map(t=>t.name).join(", ")+(scene.tracks.length>3?"…":"");
   if(key==="lines" && scene.kind==="code") return scene.lines.join("\n");
   if(key==="values" && scene.kind==="chart") return scene.values.join(", ");
-  return String(Reflect.get(scene,key) || "—");
+  return key==="model"?"—":String(Reflect.get(scene,key) || "—");
 }
 
 // Keep the headline and palette together with their backing animation tracks.
 function differences(before:VideoScene,after:VideoScene) {
-  const fields=["title","accent","caption","transition","lines","lineStart","values","tracks","kind"];
+  const fields=["title","accent","caption","transition","lines","lineStart","values","tracks","model","kind","stagger"];
   const changes=fields.filter(k=>!same(Reflect.get(before,k),Reflect.get(after,k)));
   const coupled=before.kind!==after.kind || changes.includes("tracks");
-  const groups=coupled ? [["kind","title","accent","tracks","lines","lineStart","values"],["caption"],["transition"]]
+  const groups=coupled ? [["kind","title","accent","tracks","lines","lineStart","values","model","stagger"],["caption"],["transition"]]
     : fields.map(k=>[k]);
   return groups.map(group=>group.filter(k=>changes.includes(k))).filter(keys=>keys.length);
 }
 
 export function VideoReview({original,proposal,sceneIndex,repaired,imported,onApply,onReject}:Props) {
+  const tr = useT();
   const player=useRef<DraftPlayback>(null);
   const [skip,setSkip]=useState<string[]>([]);
   const [before,setBefore]=useState(false);
@@ -43,7 +53,8 @@ export function VideoReview({original,proposal,sceneIndex,repaired,imported,onAp
   const old=original.scenes[index];
   const next=proposal.scenes[index];
   const groups=useMemo(()=>scoped?differences(old,next):[],[scoped,old,next]);
-  const candidate=useMemo(()=>{
+  const [fit,setFit]=useState(false);
+  const selected=useMemo(()=>{
     if(scoped && groups.every(group=>skip.includes(group[0]))) return original;
     if(!scoped || !skip.length) return proposal;
     const scene={...next};
@@ -53,6 +64,19 @@ export function VideoReview({original,proposal,sceneIndex,repaired,imported,onAp
     }
     return {...proposal,scenes:proposal.scenes.map((s,i)=>i===index?scene:s)};
   },[proposal,index,scoped,old,next,skip,original,groups]);
+  const clips=useMemo(()=>selected.scenes.flatMap((s,i)=>{
+    if(s.kind!=="spatial" || (scoped && i!==index) || same(s,original.scenes[i]))return [];
+    const {peak,fit,fitted}=inspectSpatial(s.model,s.frames);
+    return peak.extent>1?[{i,frame:peak.frame,zoom:fit,fitted}]:[];
+  }),[selected,scoped,index,original]);
+  const candidate=useMemo(()=>{
+    if(!fit || !clips.length)return selected;
+    const scenes=selected.scenes.map((s,i)=>{
+      const correction=clips.find(c=>c.i===i);
+      return s.kind==="spatial" && correction?{...s,model:correction.fitted}:s;
+    });
+    return {...selected,scenes};
+  },[fit,clips,selected]);
   const aligned=original.fps===proposal.fps && original.format===proposal.format &&
     same(original.scenes.map(s=>s.frames),proposal.scenes.map(s=>s.frames));
   const source=useMemo(()=>compileVideo(original,"reference"),[original]);
@@ -74,17 +98,17 @@ export function VideoReview({original,proposal,sceneIndex,repaired,imported,onAp
 
   return <>
     <header>
-      <strong><span>✦</span> Review changes</strong>
-      <small>{scoped?"Scene "+(index+1):"Full video"}</small>
-      <button type="button" className="draft-close" aria-label="Back to editing" onClick={onReject}>×</button>
+      <strong><span>✦</span> {tr("Review changes")}</strong>
+      <small>{scoped?tr("Scene")+" "+(index+1):tr("Full video")}</small>
+      <button type="button" className="draft-close" aria-label={tr("Back to editing")} onClick={onReject}>×</button>
     </header>
     <div className="draft-body video-review">
       <section>
         <div className="video-meta">
           <b>{scoped?video.scenes[index].title:video.title}</b>
           {!aligned && <div className="draft-modes">
-            <button aria-pressed={before} onClick={()=>setBefore(true)}>Before</button>
-            <button aria-pressed={!before} onClick={()=>setBefore(false)}>After</button>
+            <button aria-pressed={before} onClick={()=>setBefore(true)}>{tr("Before")}</button>
+            <button aria-pressed={!before} onClick={()=>setBefore(false)}>{tr("After")}</button>
           </div>}
           <small>{video.format} · {video.fps} fps · {scoped?last-first+" frames":duration(video)}</small>
         </div>
@@ -98,16 +122,23 @@ export function VideoReview({original,proposal,sceneIndex,repaired,imported,onAp
       </section>
       <aside>
         <div className="review-heading">
-          <strong>{scoped?"Choose edits":"Storyboard"}</strong>
-          <small>{scoped?"Timing locked":duration(original)+" → "+duration(proposal)}</small>
+          <strong>{scoped?tr("Choose edits"):tr("Storyboard")}</strong>
+          <small>{scoped?tr("Timing locked"):duration(original)+" → "+duration(proposal)}</small>
         </div>
+        {!before && clips.length>0 && <div className="review-framing">
+          <label><input type="checkbox" checked={fit} onChange={e=>setFit(e.target.checked)}/>
+            {fit?tr("Framing adjusted"):tr("Fit cropped shots")}</label>
+          {clips.map(c=><button key={c.i} onClick={()=>player.current?.seek(frameMs((boundaries[c.i-1]??0)+c.frame,video.fps))}>
+            {tr("Scene")} {c.i+1} · F{c.frame} · {c.fitted.path?.length?tr(fit?"Path fitted":"Fit path"):tr(fit?"Zoom":"Suggested zoom")+" "+c.zoom+"%"} ↗
+          </button>)}
+        </div>}
         {scoped ? groups.map(keys=><label className="review-field" key={keys.join("-")}>
           <input type="checkbox" checked={!skip.includes(keys[0])} aria-label={"Include "+keys.join(", ")}
             onChange={e=>setSkip(e.target.checked?skip.filter(k=>!keys.includes(k)):[...skip,...keys])}/>
           <span>{keys.map(key=><span className="review-value" key={key}>
-            <small>{key==="kind"?"layout":key}</small>
-            <del>{describe(old,key)}</del>
-            <b>{key==="accent" && <i style={{background:next.accent}}/>}{describe(next,key)}</b>
+            <small>{tr(key)}</small>
+            <del>{describe(old,key,tr)}</del>
+            <b>{key==="accent" && <i style={{background:next.accent}}/>}{describe(fit && key==="model" && !skip.includes(key)?candidate.scenes[index]:next,key,tr)}</b>
           </span>)}</span>
         </label>) : video.scenes.map((s,i)=>{
           const from=boundaries[i-1]??0;
@@ -119,11 +150,11 @@ export function VideoReview({original,proposal,sceneIndex,repaired,imported,onAp
         })}
         <div className="draft-commit">
           {imported && proposal.scenes.some(s=>s.kind==="code") &&
-            <small>Imported locally. Code appears in the video. Check for private details before sharing.</small>}
-          {repaired && <small>AI corrected the script during validation.</small>}
+            <small>{tr("Imported locally. Code appears in the video. Check for private details before sharing.")}</small>}
+          {repaired && <small>{tr("AI corrected the script during validation.")}</small>}
           <div>
-            <button onClick={onReject}>Keep original</button>
-            <button disabled={same(original,candidate)} onClick={()=>onApply(candidate)}>Apply changes</button>
+            <button onClick={onReject}>{tr("Keep original")}</button>
+            <button disabled={same(original,candidate)} onClick={()=>onApply(candidate)}>{tr("Apply changes")}</button>
           </div>
         </div>
       </aside>

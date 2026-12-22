@@ -94,7 +94,8 @@
 .review-divider span {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:48px;height:48px;
   display:grid;place-content:center;border-radius:50%;background:#17171ede;border:2px solid #fffd;color:white;
   font:600 24px/1 system-ui;white-space:nowrap;box-shadow:0 4px 16px #0006}
-.draft-studio .shot-stage input.review-slider[type=range] {position:absolute;z-index:2;inset:0;margin:0;width:100%;height:100%;
+:is(.draft-studio,.track-timing) .shot-stage input.review-slider[type=range],
+.render-wipe input.review-slider[type=range] {position:absolute;z-index:2;inset:0;margin:0;width:100%;height:100%;
   opacity:0;pointer-events:auto;touch-action:pan-y;cursor:ew-resize}
 .shot-viewport:has(.review-slider:focus-visible) {outline:2px solid var(--accent);outline-offset:-2px}
 .review-wipe button:nth-child(2) {font-size:11px;color:#aaaaba}

@@ -26,7 +26,7 @@ function readDrafts():Drafts {
 }
 
 export const useVideoDrafts=create<{items:Drafts}>(()=>({items:readDrafts()}));
-export const draftKey=(projectId:string|null)=>projectId ? "project:"+projectId : "scratch";
+export const draftKey=(projectId:string|null,spatial=false)=>(spatial?"3d:":"")+(projectId ? "project:"+projectId : "scratch");
 
 function persist(items:Drafts) {
   try {
