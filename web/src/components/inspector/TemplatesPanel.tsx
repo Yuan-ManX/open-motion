@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import type { Template } from "@openmotion/shared";
 import * as api from "../../api/endpoints.js";
@@ -56,6 +57,7 @@ const CATALOG_TYPE_LABEL: Record<CatalogSearchResult["type"], string> = {
 
 /** Templates panel with Originkit-style code export and live customization. */
 export function TemplatesPanel() {
+  const tr = useT();
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState<string>("all");
@@ -310,7 +312,7 @@ export function TemplatesPanel() {
     fetchCode(codeModal.templateId, codeModal.templateName, codeModal.format);
   };
 
-  if (loading) return <div className="p-4 text-xs text-gray-500">Loading templates…</div>;
+  if (loading) return <div className="p-4 text-xs text-gray-500">{tr("Loading templates…")}</div>;
 
   return (
     <div className="h-full flex flex-col">
@@ -342,7 +344,7 @@ export function TemplatesPanel() {
             }`}
             aria-pressed={browseMode === m}
           >
-            {m === "templates" ? "Templates" : "Catalog"}
+            {m === "templates" ? tr("Templates") : tr("Catalog")}
           </button>
         ))}
         {browseMode === "templates" && (
@@ -492,7 +494,7 @@ export function TemplatesPanel() {
             onClick={() => setPacksOpen((v) => !v)}
             className="w-full flex items-center justify-between px-2 py-1.5 hover:bg-panel2 transition-colors"
           >
-            <span className="text-[10px] uppercase tracking-wide text-gray-400">Packs</span>
+            <span className="text-[10px] uppercase tracking-wide text-gray-400">{tr("Packs")}</span>
             <span className="text-[9px] font-mono text-gray-500">{packs.length} bundles</span>
           </button>
           {packsOpen && (
@@ -519,10 +521,10 @@ export function TemplatesPanel() {
                         disabled={!projectId || applyingPack}
                         className="text-[10px] px-2 py-0.5 rounded bg-accent hover:bg-accent2 disabled:opacity-40 text-black font-medium"
                       >
-                        {applyingPack ? "Adding…" : `Add all ${pack.templateIds.length} to timeline`}
+                        {applyingPack ? tr("Adding…") : `Add all ${pack.templateIds.length} to timeline`}
                       </button>
                       {!projectId && (
-                        <span className="text-[9px] text-gray-600 ml-1.5">Open a project first</span>
+                        <span className="text-[9px] text-gray-600 ml-1.5">{tr("Open a project first")}</span>
                       )}
                     </div>
                   )}
@@ -540,7 +542,7 @@ export function TemplatesPanel() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search templates by name, tag, description…"
+            placeholder={tr("Search templates by name, tag, description…")}
             className="w-full text-[11px] bg-ink border border-edge rounded-md pl-7 pr-7 py-1.5 text-gray-200 placeholder:text-gray-600 focus:outline-none focus:border-accent transition-colors"
           />
           <svg
@@ -557,7 +559,7 @@ export function TemplatesPanel() {
             <button
               onClick={() => setSearchQuery("")}
               className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-200 text-xs w-4 h-4 flex items-center justify-center"
-              aria-label="Clear search"
+              aria-label={tr("Clear search")}
             >
               ✕
             </button>
@@ -584,7 +586,7 @@ export function TemplatesPanel() {
                 : "border-edge text-gray-500 hover:text-gray-300"
             }`}
           >
-            All ({templates.length})
+            {tr("All (")}{templates.length})
           </button>
           {categories.map(([cat, count]) => (
             <button
@@ -687,7 +689,7 @@ export function TemplatesPanel() {
           <div className="text-center text-[11px] text-gray-600 py-8">
             {searchResults
               ? `No templates match "${searchQuery}".`
-              : "No templates in this category."}
+              : tr("No templates in this category.")}
           </div>
         )}
       </div>
@@ -737,7 +739,7 @@ export function TemplatesPanel() {
               <div className="ml-auto flex items-center gap-2">
                 {/* Customization controls */}
                 <div className="flex items-center gap-1.5">
-                  <label className="text-[9px] text-gray-500">Color</label>
+                  <label className="text-[9px] text-gray-500">{tr("Color")}</label>
                   <input
                     type="color"
                     value={customColor || "#ffffff"}
@@ -752,7 +754,7 @@ export function TemplatesPanel() {
                   )}
                 </div>
                 <div className="flex items-center gap-1">
-                  <label className="text-[9px] text-gray-500">Speed</label>
+                  <label className="text-[9px] text-gray-500">{tr("Speed")}</label>
                   <input
                     type="range"
                     min="0.25"
@@ -765,7 +767,7 @@ export function TemplatesPanel() {
                   <span className="text-[9px] text-gray-400 w-6">{customSpeed}×</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <label className="text-[9px] text-gray-500">Scale</label>
+                  <label className="text-[9px] text-gray-500">{tr("Scale")}</label>
                   <input
                     type="range"
                     min="0.5"
@@ -781,7 +783,7 @@ export function TemplatesPanel() {
                   onClick={handleApplyCustomization}
                   className="text-[9px] px-1.5 py-0.5 rounded border border-accent text-accent hover:bg-accent hover:text-white transition-colors"
                 >
-                  Apply
+                  {tr("Apply")}
                 </button>
               </div>
             </div>
@@ -790,7 +792,7 @@ export function TemplatesPanel() {
             <div className="flex-1 overflow-auto bg-ink relative">
               {codeModal.loading ? (
                 <div className="flex items-center justify-center h-full text-xs text-gray-500">
-                  Generating code…
+                  {tr("Generating code…")}
                 </div>
               ) : (
                 <>
@@ -806,7 +808,7 @@ export function TemplatesPanel() {
                         : "border-edge text-gray-400 hover:text-gray-200 hover:border-gray-400 bg-panel"
                     }`}
                   >
-                    {codeModal.copied ? "✓ Copied" : "Copy"}
+                    {codeModal.copied ? tr("✓ Copied") : tr("Copy")}
                   </button>
                   {/* Filename badge */}
                   {codeModal.filename && (

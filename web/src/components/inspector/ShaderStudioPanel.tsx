@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
   SHADER_PRESETS,
@@ -18,6 +19,7 @@ export function ShaderStudioPanel() {
 }
 
 function ShaderControls({ layerStyle }: { layerStyle?: Record<string, string | number> }) {
+  const tr = useT();
   const savedId = String(layerStyle?._shaderId ?? "");
   const [selectedId, setSelectedId] = useState(getShaderPreset(savedId)?.id ?? SHADER_PRESETS[0].id);
   const [activeCategory, setActiveCategory] = useState<string>("all");
@@ -110,15 +112,15 @@ function ShaderControls({ layerStyle }: { layerStyle?: Record<string, string | n
       <div className="relative border-b border-edge flex-shrink-0" style={{ height: 140 }}>
         {showGL ? <canvas ref={canvasRef} className="w-full h-full block" /> :
           <div className="grid h-full place-items-center overflow-hidden">
-            <div aria-label="Layer effect sample" className="grid h-16 w-20 place-items-center rounded-md bg-indigo-600 text-2xl text-white" style={outputStyle}>M</div>
+            <div aria-label={tr("Layer effect sample")} className="grid h-16 w-20 place-items-center rounded-md bg-indigo-600 text-2xl text-white" style={outputStyle}>M</div>
           </div>}
         <button className="absolute right-2 top-1 text-[10px] rounded bg-black/70 px-2 text-white" onClick={() => setShowGL(!showGL)}>
-          {showGL ? "Show output" : "Explore GLSL"}
+          {showGL ? tr("Show output") : tr("Explore GLSL")}
         </button>
         {showGL && error && (
           <div className="absolute inset-0 flex items-center justify-center bg-panel2/80">
             <div className="text-center px-3">
-              <div className="text-[10px] text-red-400 mb-1">Shader Error</div>
+              <div className="text-[10px] text-red-400 mb-1">{tr("Shader Error")}</div>
               <div className="text-[9px] text-gray-500 font-mono break-all">{error}</div>
             </div>
           </div>
@@ -158,17 +160,17 @@ function ShaderControls({ layerStyle }: { layerStyle?: Record<string, string | n
           onClick={() => handleApply()}
           disabled={!projectId || !selectedComponentId || applying}
           className="w-full text-[10px] py-1.5 rounded border border-edge bg-panel2 text-gray-300 hover:text-white hover:border-accent transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          title={!projectId ? "Open a project first" : !selectedComponentId ? "Select a component first" : `Apply ${selected.name} to selected component`}
+          title={!projectId ? tr("Open a project first") : !selectedComponentId ? tr("Select a component first") : `Apply ${selected.name} to selected component`}
         >
-          {applying ? "Applying…" : selectedComponentId ? "Apply CSS Effect" : "Select a Component"}
+          {applying ? tr("Applying…") : selectedComponentId ? tr("Apply CSS Effect") : tr("Select a Component")}
         </button>
         {savedId && (
           <button className="w-full py-1 text-xs text-gray-300 hover:text-white" disabled={applying}
             onClick={() => handleApply(true)}>
-            Remove {getShaderPreset(savedId)?.name ?? "shader"}
+            {tr("Remove")} {getShaderPreset(savedId)?.name ?? tr("shader")}
           </button>
         )}
-        <p className="mt-1 text-[10px] text-gray-400">{showGL ? "GLSL study · Apply uses the layer output" : "Layer output · Canvas and HTML export"}</p>
+        <p className="mt-1 text-[10px] text-gray-400">{showGL ? tr("GLSL study · Apply uses the layer output") : tr("Layer output · Canvas and HTML export")}</p>
         {applyStatus && <p role="status" className="mt-1 text-xs text-gray-300">{applyStatus}</p>}
       </div>
 
@@ -182,7 +184,7 @@ function ShaderControls({ layerStyle }: { layerStyle?: Record<string, string | n
               : "border-edge text-gray-500 hover:text-gray-300"
           }`}
         >
-          All ({SHADER_PRESETS.length})
+          {tr("All (")}{SHADER_PRESETS.length})
         </button>
         {SHADER_CATEGORIES.map((cat) => {
           const count = SHADER_PRESETS.filter((s) => s.category === cat).length;

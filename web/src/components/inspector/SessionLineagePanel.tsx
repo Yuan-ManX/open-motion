@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useMemo, useState } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -77,6 +78,7 @@ function sendAgentMessage(projectId: string, prompt: string) {
 }
 
 export function SessionLineagePanel() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const project = useProjectStore((s) => s.project);
   const [query, setQuery] = useState("");
@@ -114,7 +116,7 @@ export function SessionLineagePanel() {
   if (!projectId) {
     return (
       <div className="px-4 py-6 text-center text-xs text-gray-600">
-        No project loaded.
+        {tr("No project loaded.")}
       </div>
     );
   }
@@ -143,7 +145,7 @@ export function SessionLineagePanel() {
             aria-label="Save session snapshot"
             className="px-2 py-1 text-[10px] text-gray-400 border border-edge hover:text-gray-100 hover:border-gray-500 transition-colors"
           >
-            Save
+            {tr("Save")}
           </button>
         </div>
       </div>
@@ -226,7 +228,7 @@ export function SessionLineagePanel() {
                         )}
                         <div className="flex items-center gap-2 mt-1 text-[8px] text-gray-600 font-mono">
                           <span>{session.messageCount} msg</span>
-                          <span>{session.toolsUsed.length} tools</span>
+                          <span>{session.toolsUsed.length} {tr("tools")}</span>
                           <span>{session.insights.length} insights</span>
                           <span>depth {session.depth}</span>
                           <span>{formatDate(session.updatedAt)}</span>
@@ -280,7 +282,7 @@ export function SessionLineagePanel() {
                             className="px-1.5 py-0.5 text-[8px] text-gray-500 border border-edge hover:text-gray-300 hover:border-gray-500 transition-colors"
                             title="Resume this session via the Agent"
                           >
-                            Resume
+                            {tr("Resume")}
                           </button>
                           <button
                             onClick={() =>
@@ -298,7 +300,7 @@ export function SessionLineagePanel() {
                             className="px-1.5 py-0.5 text-[8px] text-red-700 border border-edge hover:text-red-500 hover:border-red-700 transition-colors"
                             title="Delete this session snapshot"
                           >
-                            Delete
+                            {tr("Delete")}
                           </button>
                         </div>
                       </div>

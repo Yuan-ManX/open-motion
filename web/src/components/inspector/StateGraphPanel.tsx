@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useCallback, useEffect } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { apiGet, ApiError } from "../../api/client.js";
@@ -61,6 +62,7 @@ const ENTRY_LABEL: Record<EntryKind, string> = {
  * graph complexity metrics so orchestration defects become legible.
  */
 export function StateGraphPanel() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const [data, setData] = useState<StateGraphData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -109,7 +111,7 @@ export function StateGraphPanel() {
           disabled={loading}
           className="px-1.5 py-0.5 text-[9px] bg-panel2 hover:bg-panel3 rounded text-gray-300 disabled:opacity-40"
         >
-          {loading ? "..." : "Refresh"}
+          {loading ? "..." : tr("Refresh")}
         </button>
       </div>
 
@@ -175,7 +177,7 @@ export function StateGraphPanel() {
           {data.nodes.length > 0 && (
             <div className="px-3 py-2 border-b border-edge">
               <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500 mb-1">
-                States
+                {tr("States")}
               </div>
               <div className="space-y-1">
                 {data.nodes.slice(0, 10).map((n) => {

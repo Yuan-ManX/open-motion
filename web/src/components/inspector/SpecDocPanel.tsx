@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useEffect } from "react";
 import {
   getProjectDocs,
@@ -15,6 +16,7 @@ import {
  * component source block so the round-trip and the diff are both exact.
  */
 export function SpecDocPanel({ projectId }: { projectId: string | null }) {
+  const tr = useT();
   const [doc, setDoc] = useState<MotionDocResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [importText, setImportText] = useState("");
@@ -120,21 +122,21 @@ export function SpecDocPanel({ projectId }: { projectId: string | null }) {
             disabled={loading}
             className="px-2 py-0.5 text-[10px] border border-edge rounded hover:bg-panel2 disabled:opacity-50"
           >
-            {loading ? "..." : "Refresh"}
+            {loading ? "..." : tr("Refresh")}
           </button>
           <button
             onClick={copy}
             disabled={!doc}
             className="px-2 py-0.5 text-[10px] border border-edge rounded hover:bg-panel2 disabled:opacity-50"
           >
-            Copy
+            {tr("Copy")}
           </button>
           <button
             onClick={download}
             disabled={!doc}
             className="px-2 py-0.5 text-[10px] border border-edge rounded hover:bg-panel2 disabled:opacity-50"
           >
-            Download
+            {tr("Download")}
           </button>
         </div>
       </div>

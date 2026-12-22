@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useEffect, useState } from "react";
 import type { Skill, SkillSummary } from "@openmotion/shared";
 import { EASING_PRESETS } from "@openmotion/shared";
@@ -6,6 +7,7 @@ import type { CapabilityManifest } from "../../api/endpoints.js";
 
 /** Skills panel embedded in the RightPanel — vertical list with expandable detail. */
 export function SkillsPanel() {
+  const tr = useT();
   const [skills, setSkills] = useState<SkillSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<Skill | null>(null);
@@ -73,7 +75,7 @@ export function SkillsPanel() {
 
   return (
     <div className="h-full flex flex-col">
-      {loading && <div className="p-4 text-xs text-gray-500">Loading…</div>}
+      {loading && <div className="p-4 text-xs text-gray-500">{tr("Loading…")}</div>}
       {!loading && skills.length === 0 && (
         <div className="p-4 text-[11px] text-gray-600">
           No skills yet. Package one from the editor via Export → Skill.
@@ -191,7 +193,7 @@ export function SkillsPanel() {
                       onClick={handleDelete}
                       className="px-2 py-0.5 rounded bg-panel border border-edge hover:border-red-500 text-red-400 text-[10px]"
                     >
-                      Delete
+                      {tr("Delete")}
                     </button>
                   </div>
                   {invokeHtml && (
@@ -207,7 +209,7 @@ export function SkillsPanel() {
                 {/* Code preview */}
                 {codeHtml && (
                   <div>
-                    <div className="text-[9px] uppercase tracking-wide text-gray-500 mb-0.5">Code</div>
+                    <div className="text-[9px] uppercase tracking-wide text-gray-500 mb-0.5">{tr("Code")}</div>
                     <pre className="bg-ink border border-edge rounded p-1.5 text-[9px] text-gray-300 overflow-x-auto whitespace-pre-wrap font-mono max-h-24">
                       {codeHtml}
                     </pre>

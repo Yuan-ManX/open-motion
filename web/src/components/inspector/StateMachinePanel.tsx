@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import * as api from "../../api/endpoints.js";
@@ -63,6 +64,7 @@ function genId(): string {
 }
 
 export function StateMachinePanel() {
+  const tr = useT();
   const project = useProjectStore((s) => s.project);
   const projectId = useProjectStore((s) => s.projectId);
   const components = useProjectStore((s) => s.components);
@@ -377,7 +379,7 @@ export function StateMachinePanel() {
       {/* States section */}
       <div className="px-3 py-2 border-b border-edge">
         <div className="flex items-center gap-2 mb-2">
-          <span className="text-[10px] uppercase tracking-wide text-gray-500">States</span>
+          <span className="text-[10px] uppercase tracking-wide text-gray-500">{tr("States")}</span>
           <span className="text-[9px] text-gray-700 font-mono">{sm.states.length}</span>
         </div>
         {/* Capture new state */}
@@ -442,7 +444,7 @@ export function StateMachinePanel() {
           >
             <span className="text-[10px] text-gray-500">{sm.activeStateId === state.id ? "●" : "○"}</span>
             <span className="flex-1 text-xs text-gray-200 truncate">{state.name}</span>
-            <span className="text-[9px] text-gray-600 font-mono">{Object.keys(state.components).length} layers</span>
+            <span className="text-[9px] text-gray-600 font-mono">{Object.keys(state.components).length} {tr("layers")}</span>
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -524,7 +526,7 @@ export function StateMachinePanel() {
                 value={newTrigger}
                 onChange={(e) => setNewTrigger(e.target.value as TransitionTrigger)}
                 className="flex-1 bg-panel border border-edge rounded px-1.5 py-1 text-[11px] text-gray-100 focus:outline-none focus:border-accent"
-                aria-label="Trigger"
+                aria-label={tr("Trigger")}
               >
                 <option value="manual">manual</option>
                 <option value="onClick">onClick</option>

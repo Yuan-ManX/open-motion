@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useMemo, useState } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -60,6 +61,7 @@ function sendAgentMessage(projectId: string, prompt: string) {
 }
 
 export function StoryboardPanel() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const project = useProjectStore((s) => s.project);
   const [query, setQuery] = useState("");
@@ -97,7 +99,7 @@ export function StoryboardPanel() {
   if (!projectId) {
     return (
       <div className="px-4 py-6 text-center text-xs text-gray-600">
-        No project loaded.
+        {tr("No project loaded.")}
       </div>
     );
   }
@@ -110,7 +112,7 @@ export function StoryboardPanel() {
       <div className="px-3 py-2 border-b border-edge flex-shrink-0">
         <div className="flex items-center justify-between mb-2">
           <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
-            Storyboard
+            {tr("Storyboard")}
           </span>
           <span className="text-[9px] text-gray-600 font-mono">{beats.length}</span>
         </div>
@@ -147,7 +149,7 @@ export function StoryboardPanel() {
             </div>
             <div>
               <div className="text-[14px] font-mono text-gray-400">{stats.scenes}</div>
-              <div className="text-[7px] uppercase text-gray-600 tracking-wider">Scenes</div>
+              <div className="text-[7px] uppercase text-gray-600 tracking-wider">{tr("Scenes")}</div>
             </div>
           </div>
           <div className="flex items-center justify-between mt-1.5 text-[8px] text-gray-600 font-mono">
@@ -160,14 +162,14 @@ export function StoryboardPanel() {
               className="flex-1 px-2 py-1 text-[9px] text-gray-400 border border-edge hover:text-gray-100 hover:border-gray-400 transition-colors"
               title="Refresh the storyboard summary via the Agent"
             >
-              Refresh
+              {tr("Refresh")}
             </button>
             <button
               onClick={() => sendAgentMessage(projectId, "Export the storyboard as Markdown")}
               className="flex-1 px-2 py-1 text-[9px] text-gray-400 border border-edge hover:text-gray-100 hover:border-gray-400 transition-colors"
               title="Export storyboard as Markdown via the Agent"
             >
-              Export
+              {tr("Export")}
             </button>
           </div>
         </div>
@@ -255,7 +257,7 @@ export function StoryboardPanel() {
                           className="px-1.5 py-0.5 text-[8px] text-gray-500 border border-edge hover:text-gray-300 hover:border-gray-500 transition-colors"
                           title="Edit this beat via the Agent"
                         >
-                          Edit
+                          {tr("Edit")}
                         </button>
                         <button
                           onClick={() =>
@@ -273,7 +275,7 @@ export function StoryboardPanel() {
                           className="px-1.5 py-0.5 text-[8px] text-red-700 border border-edge hover:text-red-500 hover:border-red-700 transition-colors"
                           title="Delete this beat"
                         >
-                          Delete
+                          {tr("Delete")}
                         </button>
                       </div>
                     </div>
