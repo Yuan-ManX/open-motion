@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useRef } from "react";
 import { PRESET_BEZIER, type DraftTrack, type Pose } from "@openmotion/shared";
 import { cubicBezier } from "../../motion/motionValues.js";
@@ -46,6 +47,7 @@ interface Props {
 }
 
 export function PosePath({track,active,onSelect,onEdit,ratio}:Props & {ratio:number}) {
+  const tr = useT();
   const drag=useRef<{id:number;index:number;start:Pose;x:number;y:number}|null>(null);
   if(!track.box) return null;
   const [left,top,width,height]=track.box;
@@ -56,7 +58,7 @@ export function PosePath({track,active,onSelect,onEdit,ratio}:Props & {ratio:num
   const projectY=(dy:number)=>(y+dy)*h/360;
   const points=track.frames.map(([,dx,dy])=>projectX(dx)+","+projectY(dy)).join(" ");
   const size=ratio<1?1.75:1;
-  return <svg viewBox={`0 0 ${w} ${h}`} className="pose-path" aria-label="Motion path">
+  return <svg viewBox={`0 0 ${w} ${h}`} className="pose-path" aria-label={tr("Motion path")}>
     <polyline points={points} stroke="#0009" strokeWidth="3" fill="none"/>
     <polyline points={points} stroke="#fff" strokeDasharray="4 3" strokeWidth="1.2" fill="none"/>
     {track.frames.map((pose,i)=><circle key={i} cx={projectX(pose[1])} cy={projectY(pose[2])} r={size*(active===i?6:4.5)}

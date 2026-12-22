@@ -1,0 +1,106 @@
+.video-studio .draft-body .spatial-controls {
+  margin:10px 0 0;border:1px solid #ffffff14;border-radius:12px;padding:10px 12px 7px;
+  background:linear-gradient(120deg,#212128,#191a20);font-variant-numeric:tabular-nums;
+}
+.video-studio:has(.spatial-controls) .shot-viewport {max-height:clamp(165px,calc(92dvh - 430px),445px)}
+.spatial-types,.spatial-check,.spatial-swatches {display:flex;align-items:center;gap:7px}
+.spatial-types strong {color:#ffad83;font-size:12px}
+.video-studio .spatial-types select {width:94px;padding:4px 7px}
+.spatial-types span {text-transform:capitalize;color:#c4c4ce;font-size:11px}
+.spatial-types>button,.spatial-check button {font-size:11px;font-weight:550;border-radius:6px;padding:5px 8px;color:#d5d6e0;background:#ffffff0a}
+.spatial-types>button:first-of-type {margin-left:auto}
+.spatial-types>button:hover,.spatial-check>button:hover {background:#ffffff19;color:white}
+.spatial-swatches {margin:0 4px;gap:9px}
+.spatial-swatches button {width:19px;height:19px;border-radius:50%;background:linear-gradient(144deg,#444453,#fff 41%,#424354 49%,#c2ceeb 80%,#161820)}
+.spatial-swatches [data-finish=gold] {background:linear-gradient(145deg,#c16918,#fff1ba 42%,#9b4505 54%,#ffd282 87%)}
+.spatial-swatches [data-finish=ceramic] {background:radial-gradient(circle at 34% 25%,#fff,#f4ead8 40%,#766555)}
+.spatial-swatches [data-finish=obsidian] {background:linear-gradient(145deg,#5c6071,#101118 45%,#070810 60%,#797e95)}
+.spatial-swatches button[aria-pressed=true] {outline:1px solid #ffac80;outline-offset:2px}
+.spatial-knobs {display:grid;grid-template-columns:1fr 1fr;gap:0 20px;margin:6px 0}
+.video-studio .draft-body .spatial-knobs label {gap:8px;min-width:0;margin:4px 0;font-size:11px;white-space:nowrap}
+.video-studio .draft-body .spatial-knobs input {margin:0;max-width:75%;height:4px}
+.spatial-knobs output {width:38px;text-align:right;flex:none;color:#ffbf9b}
+.spatial-check>div {flex:1;display:flex;height:21px;min-width:0}
+.spatial-check>div button {flex:1;padding:2px 1px;background:transparent;display:flex;align-items:end}
+.spatial-check button i {flex:1;background:#74788a;border-radius:2px}
+.spatial-check button[data-crop=true] i,.spatial-check button:hover i {background:#ffa172}
+.spatial-check button[data-crop=true],.video-studio .scene-actions .insert-spatial {color:#ffb192}
+@media(max-width:620px) {
+  .spatial-types {flex-wrap:wrap;gap:5px}
+  .spatial-types span,.spatial-types strong {display:none}
+  .video-studio .spatial-types select {width:68px;padding:3px}
+  .spatial-swatches {gap:6px}
+  .spatial-types>button {padding:5px}
+  .spatial-knobs {gap:0 12px}
+  .video-studio .draft-body .spatial-knobs label {gap:4px}
+  .video-studio .scene-actions {flex-wrap:wrap}
+  .video-studio .draft-body .spatial-controls {padding:8px}
+}
+
+.video-studio:has(.spatial-controls) .video-strip {margin-top:8px}
+.video-studio:has(.spatial-controls) .video-strip button:only-child {
+  display:grid;grid-template-columns:74px minmax(0,1fr);align-items:center;column-gap:5px;padding:4px;
+}
+.video-studio:has(.spatial-controls) button:only-child .scene-poster {height:38px;grid-row:span 2;margin:0}
+.video-studio:has(.spatial-controls) .video-strip button:only-child small {margin-bottom:0}
+@media(min-width:861px) {
+  .video-studio:has(.spatial-controls):has(.video-strip button+button) .shot-viewport {max-height:clamp(165px,calc(92dvh - 485px),410px)}
+}
+@media(max-width:480px){
+  .spatial-types strong {display:none}
+  .video-studio:has(.spatial-controls) .scene-actions {flex-basis:100%;justify-content:space-between}
+  .video-studio:has(.spatial-controls) .scene-actions button {padding:5px}
+}
+.model-jobs {font-size:12px;color:#cdcdd8;border:1px solid #ffffff14;padding:9px 10px;border-radius:9px}
+.model-jobs summary {cursor:pointer;color:#ffc29d}
+.model-jobs div:not(:empty) {display:flex;align-items:center;gap:8px;margin-top:7px}
+.model-jobs button,.model-jobs a {font-size:11px;white-space:nowrap;border-radius:6px;padding:6px 8px;background:#ffffff0c}
+.model-jobs small {display:block;margin-top:5px}
+
+.review-framing {display:grid;gap:6px;padding:10px 12px;background:#ff964411;border:1px solid #ff96442c;border-radius:10px}
+.review-framing label {display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer}
+.review-framing input {accent-color:#ff9155}
+.review-framing button {color:#ffc29d;font:12px/1.5 monospace;text-align:left}
+
+.spatial-pose {position:absolute;inset:0;z-index:3;pointer-events:auto;cursor:grab;touch-action:none;user-select:none}
+.spatial-pose:active {cursor:grabbing}
+.spatial-pose span {position:absolute;bottom:14px;left:50%;transform:translateX(-50%);white-space:nowrap;
+  color:#eee9df;background:#191820e0;border:1px solid #ffffff26;border-radius:20px;padding:7px 14px;
+  font:500 15px/1.35 monospace;opacity:0;transition:opacity .15s;pointer-events:none}
+.spatial-pose:is(:hover,:focus-visible,:active) span {opacity:1}
+.spatial-pose:focus-visible {outline:3px solid #ff9d68;outline-offset:-4px}
+
+.camera-path {margin:7px 0 0;border-top:1px solid var(--edge);padding-top:9px;font-size:11px}
+.camera-tools,.camera-time,.camera-presets {display:flex;align-items:center;gap:6px}
+.camera-tools strong {font-size:12px}
+.camera-active {color:#ffb187;margin-right:auto}
+.camera-path button:not(.camera-plot button) {padding:4px 8px;color:#dddde7;border-radius:5px;background:#ffffff0d}
+.camera-path button:not(.camera-plot button):hover {color:#ffaf88;background:#ff8c5520}
+.camera-presets button {flex:1;white-space:nowrap}
+.camera-plot {position:relative;margin:7px 10px 8px;height:43px;background:repeating-linear-gradient(90deg,#ffffff0e 0 1px,transparent 1px 10%),#0f0f15}
+.camera-plot svg {width:100%;height:100%;fill:none;stroke-width:1.4}
+.camera-plot button {position:absolute;top:50%;width:21px;height:32px;transform:translate(-50%,-50%);display:grid;place-items:center}
+.camera-plot button:after {content:"";width:10px;height:10px;transform:rotate(45deg);border:2px solid #11111b;background:#a7a8b8;border-radius:2px}
+.camera-plot button:is(:hover,[aria-pressed=true]):after {background:#ff975a;box-shadow:0 0 0 1px #ff955a}
+.camera-head {position:absolute;top:0;bottom:0;width:1px;background:#fff9;pointer-events:none}
+.camera-time output {font:11px var(--mono);white-space:nowrap;color:#ffb18a}
+.video-studio .scene-fields .camera-time input[type=range] {flex:1;min-width:30px;padding:0;margin:0;height:4px}
+.video-studio .scene-fields .camera-time select {width:auto;font-size:11px;padding:4px}
+.spatial-types .pose-tag {color:#ffac80;font-variant-numeric:tabular-nums}
+
+.spatial-knobs :where([data-lens]:not([data-lens=orbit]))::before {
+  content:"";height:6px;width:6px;border-radius:50%;background:#ff7948;flex:none
+}
+.spatial-knobs [data-lens=tilt]::before {background:#9096ff}
+.spatial-knobs [data-lens=light]::before {background:#edc16c}
+@media(max-width:620px){
+  .spatial-types>button:first-of-type {margin-left:0}
+  .spatial-types .pose-tag {display:block;flex:1;text-align:right;min-width:54px}
+  .spatial-types {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px 5px}
+  .spatial-types>button {min-width:0;padding:6px 1px;white-space:nowrap}
+  .spatial-types .spatial-swatches {justify-self:center;margin:0}
+  .spatial-check small {max-width:68px}
+  .video-studio .draft-body .spatial-knobs label {gap:3px}
+  .video-studio .draft-body .spatial-knobs input {width:0;flex:1;min-width:20px}
+  .video-studio:has(.spatial-controls) .draft-commit {position:static}
+}

@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useMemo } from "react";
 
 /**
@@ -105,6 +106,7 @@ interface Props {
 }
 
 export function PromptLibrary({ onPick, onClose }: Props) {
+  const tr = useT();
   const [activeCategory, setActiveCategory] = useState(PROMPT_CATEGORIES[0].id);
   const [search, setSearch] = useState("");
 
@@ -115,12 +117,15 @@ export function PromptLibrary({ onPick, onClose }: Props) {
       ...cat,
       prompts: cat.prompts.filter(
         (p) =>
+          tr(p.title).toLowerCase().includes(q) ||
+          tr(p.description).toLowerCase().includes(q) ||
+          tr(cat.label).toLowerCase().includes(q) ||
           p.title.toLowerCase().includes(q) ||
           p.prompt.toLowerCase().includes(q) ||
           p.description.toLowerCase().includes(q),
       ),
     })).filter((cat) => cat.prompts.length > 0);
-  }, [search]);
+  }, [search, tr]);
 
   const currentCat = filtered.find((c) => c.id === activeCategory) ?? filtered[0];
 
@@ -128,19 +133,19 @@ export function PromptLibrary({ onPick, onClose }: Props) {
     <div className="absolute bottom-full left-0 right-0 mb-2 bg-panel border border-edge rounded-xl shadow-2xl overflow-hidden z-50 max-h-[340px] flex flex-col">
       {/* Header with search */}
       <div className="flex items-center gap-2 px-3 py-2 border-b border-edge bg-panel2">
-        <span className="text-xs text-gray-400 font-medium flex-shrink-0">Prompts</span>
+        <span className="text-xs text-gray-400 font-medium flex-shrink-0">{tr("Prompts")}</span>
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search prompts..."
+          placeholder={tr("Search prompts...")}
           className="flex-1 text-xs bg-bg border border-edge rounded px-2 py-1 text-gray-100 placeholder:text-gray-600 focus:outline-none focus:border-accent"
           autoFocus
         />
         <button
           onClick={onClose}
           className="text-gray-500 hover:text-gray-300 text-xs w-5 h-5 flex items-center justify-center rounded hover:bg-panel1"
-          aria-label="Close prompt library"
+          aria-label={tr("Close prompt library")}
         >
           ✕
         </button>
@@ -161,7 +166,7 @@ export function PromptLibrary({ onPick, onClose }: Props) {
               }`}
             >
               <span className="flex-shrink-0">{cat.icon}</span>
-              <span className="truncate">{cat.label}</span>
+              <span className="truncate">{tr(cat.label)}</span>
             </button>
           ))}
         </div>
@@ -181,18 +186,18 @@ export function PromptLibrary({ onPick, onClose }: Props) {
                 >
                   <div className="flex items-center gap-1.5 mb-0.5">
                     <span className="text-xs text-gray-200 font-medium group-hover:text-accent transition-colors">
-                      {p.title}
+                      {tr(p.title)}
                     </span>
                   </div>
                   <p className="text-[10px] text-gray-500 leading-relaxed">
-                    {p.description}
+                    {tr(p.description)}
                   </p>
                 </button>
               ))}
             </div>
           ) : (
             <div className="flex items-center justify-center h-full text-xs text-gray-600">
-              No prompts match "{search}"
+              {tr('No prompts match "{query}"',{query:search})}
             </div>
           )}
         </div>

@@ -1,3 +1,4 @@
+import { SpatialCanvas } from "../canvas/SpatialCanvas.js";
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import type { VideoScene, VideoScript } from "@openmotion/shared";
 import { compileVideo } from "@openmotion/shared";
@@ -28,7 +29,7 @@ export const ScenePoster=memo(function ScenePoster({scene,format,fps}:{
     <style>{css}</style>
     <span ref={board} style={{width,height}}>
       {nodes.map(n=><span key={n.componentId} className={n.className}
-        style={{animationPlayState:"paused",animationDelay:-.72*durationMs+"ms"}}>{n.content}</span>)}
+        style={{animationPlayState:"paused",animationDelay:-.72*durationMs+"ms"}}>{n.spatial ? <SpatialCanvas value={n.spatial} poster/> : n.content}</span>)}
     </span>
   </span>;
 });
