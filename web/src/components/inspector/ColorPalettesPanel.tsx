@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import * as api from "../../api/endpoints.js";
 import type { ColorMotionPalette } from "../../api/endpoints.js";
@@ -10,6 +11,7 @@ import type { ColorMotionPalette } from "../../api/endpoints.js";
  * rendered locally from the stops so no extra round trip is needed.
  */
 export function ColorPalettesPanel() {
+  const tr = useT();
   const [palettes, setPalettes] = useState<ColorMotionPalette[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTag, setActiveTag] = useState<string>("all");
@@ -100,7 +102,7 @@ export function ColorPalettesPanel() {
                 : "border-edge text-gray-500 hover:text-gray-300"
             }`}
           >
-            All ({palettes.length})
+            {tr("All (")}{palettes.length})
           </button>
           {tags.map((t) => {
             const count = palettes.filter((p) => p.tags.includes(t)).length;
@@ -215,7 +217,7 @@ export function ColorPalettesPanel() {
                       onClick={() => void handleCopyGradient(palette)}
                       className="flex-1 text-[10px] px-1.5 py-1 rounded border border-accent text-accent hover:bg-accent hover:text-black transition-colors"
                     >
-                      {copiedGradient ? "✓ Copied" : "Copy CSS gradient"}
+                      {copiedGradient ? tr("✓ Copied") : "Copy CSS gradient"}
                     </button>
                     <button
                       onClick={() => void handleCopyId(palette)}

@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useEffect, useState, useMemo } from "react";
 import * as api from "../../api/endpoints.js";
 import type {
@@ -34,6 +35,7 @@ const PATTERN_GLYPH: Record<CursorPattern, string> = {
  * matching cursor choreography.
  */
 export function CursorChoreographyPanel() {
+  const tr = useT();
   const [presets, setPresets] = useState<CursorChoreography[]>([]);
   const [loading, setLoading] = useState(true);
   const [activePattern, setActivePattern] = useState<string>("all");
@@ -155,7 +157,7 @@ export function CursorChoreographyPanel() {
               : "border-edge text-gray-500 hover:text-gray-300"
           }`}
         >
-          All ({presets.length})
+          {tr("All (")}{presets.length})
         </button>
         {PATTERNS.map((p) => {
           const count = presets.filter((x) => x.pattern === p).length;
@@ -238,7 +240,7 @@ export function CursorChoreographyPanel() {
                   {/* Easing detail */}
                   <div>
                     <div className="text-[8px] uppercase tracking-wide text-gray-600 mb-1">
-                      Easing
+                      {tr("Easing")}
                     </div>
                     <EasingRow easing={preset.easing} />
                   </div>

@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 interface EasingCurveEditorProps {
@@ -17,6 +18,7 @@ const PLOT = SVG_SIZE - PADDING * 2;
  * fixed. Dragging y-values beyond 0–1 creates wind-up/overshoot effects.
  */
 export function EasingCurveEditor({ bezier, onChange }: EasingCurveEditorProps) {
+  const tr = useT();
   const svgRef = useRef<SVGSVGElement>(null);
   const [dragging, setDragging] = useState<null | "p1" | "p2">(null);
 
@@ -165,25 +167,25 @@ export function EasingCurveEditor({ bezier, onChange }: EasingCurveEditorProps) 
           onClick={() => onChange([0.4, 0, 0.2, 1])}
           className="text-[10px] text-gray-500 hover:text-accent"
         >
-          Smooth
+          {tr("Smooth")}
         </button>
         <button
           onClick={() => onChange([0.68, -0.55, 0.265, 1.55])}
           className="text-[10px] text-gray-500 hover:text-accent"
         >
-          Bounce
+          {tr("Bounce")}
         </button>
         <button
           onClick={() => onChange([0, 0, 1, 1])}
           className="text-[10px] text-gray-500 hover:text-accent"
         >
-          Linear
+          {tr("Linear")}
         </button>
         <button
           onClick={() => onChange([0.5, 1.5, 0.5, -0.5])}
           className="text-[10px] text-gray-500 hover:text-accent"
         >
-          Spring
+          {tr("Spring")}
         </button>
       </div>
     </div>

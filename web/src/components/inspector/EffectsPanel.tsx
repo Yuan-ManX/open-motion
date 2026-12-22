@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useCallback, useMemo } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
@@ -95,6 +96,7 @@ function buildFilterString(values: ParsedFilters): string {
  * Supports adjustment layer mode via backdrop-filter (affects all layers below).
  */
 export function EffectsPanel() {
+  const tr = useT();
   const components = useProjectStore((s) => s.components);
   const projectId = useProjectStore((s) => s.projectId);
   const selectedId = useUiStore((s) => s.selectedComponentId);
@@ -181,7 +183,7 @@ export function EffectsPanel() {
   if (!comp) {
     return (
       <div className="px-4 py-8 text-center text-xs text-gray-600">
-        Select a component to adjust its effects.
+        {tr("Select a component to adjust its effects.")}
       </div>
     );
   }
@@ -191,7 +193,7 @@ export function EffectsPanel() {
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-edge flex-shrink-0">
         <span className="text-[11px] font-medium tracking-wider uppercase text-gray-500">
-          Effects
+          {tr("Effects")}
         </span>
         <div className="flex items-center gap-3">
           {/* Adjustment layer toggle */}
@@ -202,16 +204,16 @@ export function EffectsPanel() {
                 ? "bg-accent2/20 text-accent2 border border-accent2/40"
                 : "text-gray-500 hover:text-gray-300 border border-transparent"
             }`}
-            title="Adjustment layer — applies effects to all layers below"
+            title={tr("Adjustment layer — applies effects to all layers below")}
           >
-            {isAdjustmentLayer ? "● Adj Layer" : "○ Adj Layer"}
+            {isAdjustmentLayer ? tr("● Adj Layer") : tr("○ Adj Layer")}
           </button>
           <button
             onClick={handleReset}
             className="text-[10px] text-gray-500 hover:text-gray-200 transition-colors"
-            title="Reset all effects"
+            title={tr("Reset all effects")}
           >
-            Reset
+            {tr("Reset")}
           </button>
         </div>
       </div>
@@ -220,7 +222,7 @@ export function EffectsPanel() {
       {isAdjustmentLayer && (
         <div className="px-3 py-1.5 bg-accent2/10 border-b border-edge/50 flex-shrink-0">
           <span className="text-[10px] text-accent2/80">
-            Adjustment Layer — effects apply to all layers below
+            {tr("Adjustment Layer — effects apply to all layers below")}
           </span>
         </div>
       )}
@@ -236,7 +238,7 @@ export function EffectsPanel() {
               <div key={def.key} className="space-y-1">
                 <div className="flex items-center justify-between">
                   <label className={`text-[11px] ${isModified ? "text-gray-200" : "text-gray-500"}`}>
-                    {def.label}
+                    {tr(def.label)}
                   </label>
                   <span className="text-[10px] text-gray-600 font-mono">
                     {def.format ? def.format(value) : `${value}${def.unit}`}
@@ -261,7 +263,7 @@ export function EffectsPanel() {
 
         {/* Drop Shadow */}
         <div className="space-y-2">
-          <span className="text-[11px] text-gray-400 font-medium">Drop Shadow</span>
+          <span className="text-[11px] text-gray-400 font-medium">{tr("Drop Shadow")}</span>
           {(["x", "y", "blur"] as const).map((field) => {
             const ds = parsed.dropShadow ?? DEFAULT_SHADOW;
             const max = field === "blur" ? 50 : 100;
@@ -284,7 +286,7 @@ export function EffectsPanel() {
             );
           })}
           <div className="flex items-center gap-2">
-            <label className="text-[10px] text-gray-500 uppercase">Color</label>
+            <label className="text-[10px] text-gray-500 uppercase">{tr("Color")}</label>
             <input
               type="color"
               value={(parsed.dropShadow ?? DEFAULT_SHADOW).color}
@@ -299,7 +301,7 @@ export function EffectsPanel() {
 
         {/* Blend mode */}
         <div className="space-y-1">
-          <label className="text-[11px] text-gray-400 font-medium">Blend Mode</label>
+          <label className="text-[11px] text-gray-400 font-medium">{tr("Blend Mode")}</label>
           <select
             value={typeof (comp.style as Record<string, string | number>).mixBlendMode === "string"
               ? (comp.style as Record<string, string>).mixBlendMode
@@ -321,7 +323,7 @@ export function EffectsPanel() {
         {/* Opacity */}
         <div className="space-y-1">
           <div className="flex items-center justify-between">
-            <label className="text-[11px] text-gray-400 font-medium">Opacity</label>
+            <label className="text-[11px] text-gray-400 font-medium">{tr("Opacity")}</label>
             <span className="text-[10px] text-gray-600 font-mono">
               {typeof (comp.style as Record<string, string | number>).opacity === "number"
                 ? `${(comp.style as Record<string, number>).opacity}`

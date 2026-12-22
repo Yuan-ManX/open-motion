@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   EASING_PRESETS,
@@ -163,6 +164,7 @@ function buildFilter(v: FilterValues): string {
 }
 
 export function ComponentInspector() {
+  const tr = useT();
   const selectedId = useUiStore((s) => s.selectedComponentId);
   const components = useProjectStore((s) => s.components);
   const projectId = useProjectStore((s) => s.projectId);
@@ -335,13 +337,13 @@ export function ComponentInspector() {
             {buildMotionDna(component)}
           </div>
         </div>
-        {saving && <span className="text-[10px] text-accent2">saving…</span>}
+        {saving && <span className="text-[10px] text-accent2">{tr("saving…")}</span>}
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
         {/* Transform: X/Y/W/H/Rotation */}
         <div>
-          <div className={labelCls}>Transform</div>
+          <div className={labelCls}>{tr("Transform")}</div>
           <div className="grid grid-cols-2 gap-1.5">
             {(() => {
               const parsePx = (val: unknown) => {
@@ -400,7 +402,7 @@ export function ComponentInspector() {
                     />
                   </div>
                   <div className="col-span-2">
-                    <span className="text-[9px] text-gray-600">Rotation (°)</span>
+                    <span className="text-[9px] text-gray-600">{tr("Rotation (°)")}</span>
                     <input
                       type="number"
                       step={15}
@@ -423,7 +425,7 @@ export function ComponentInspector() {
 
         {/* 3D Transform: perspective, rotateX/Y/Z, translateZ */}
         <div>
-          <div className={labelCls}>3D Transform</div>
+          <div className={labelCls}>{tr("3D Transform")}</div>
           <div className="space-y-1.5">
             {(() => {
               const parseDeg = (val: unknown) => {
@@ -492,7 +494,7 @@ export function ComponentInspector() {
                       }}
                       className="w-full text-[10px] text-gray-500 hover:text-red-400 border border-edge rounded py-0.5 transition-colors"
                     >
-                      Reset 3D
+                      {tr("Reset 3D")}
                     </button>
                   )}
                 </>
@@ -502,7 +504,7 @@ export function ComponentInspector() {
         </div>
 
         <div>
-          <div className={labelCls}>Quick Presets</div>
+          <div className={labelCls}>{tr("Quick Presets")}</div>
           <div className="flex flex-wrap gap-1">
             {Object.entries(QUICK_PRESETS).map(([key, p]) => (
               <button
@@ -517,7 +519,7 @@ export function ComponentInspector() {
         </div>
 
         <div>
-          <div className={labelCls}>Easing</div>
+          <div className={labelCls}>{tr("Easing")}</div>
           <select
             className={selectCls}
             value={easingType}
@@ -593,7 +595,7 @@ export function ComponentInspector() {
 
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <div className={labelCls}>Duration (ms)</div>
+            <div className={labelCls}>{tr("Duration (ms)")}</div>
             <input
               type="number"
               min={50}
@@ -605,7 +607,7 @@ export function ComponentInspector() {
             />
           </div>
           <div>
-            <div className={labelCls}>Delay (ms)</div>
+            <div className={labelCls}>{tr("Delay (ms)")}</div>
             <input
               type="number"
               min={0}
@@ -619,7 +621,7 @@ export function ComponentInspector() {
         </div>
 
         <div>
-          <div className={labelCls}>Iteration</div>
+          <div className={labelCls}>{tr("Iteration")}</div>
           <div className="flex items-center gap-2">
             <input
               type="number"
@@ -651,7 +653,7 @@ export function ComponentInspector() {
 
         <div className="grid grid-cols-3 gap-2">
           <div>
-            <div className={labelCls}>Direction</div>
+            <div className={labelCls}>{tr("Direction")}</div>
             <select
               className={selectCls}
               value={direction}
@@ -668,7 +670,7 @@ export function ComponentInspector() {
             </select>
           </div>
           <div>
-            <div className={labelCls}>Fill</div>
+            <div className={labelCls}>{tr("Fill")}</div>
             <select
               className={selectCls}
               value={fillMode}
@@ -685,7 +687,7 @@ export function ComponentInspector() {
             </select>
           </div>
           <div>
-            <div className={labelCls}>Play</div>
+            <div className={labelCls}>{tr("Play")}</div>
             <select
               className={selectCls}
               value={playState}
@@ -704,7 +706,7 @@ export function ComponentInspector() {
         </div>
 
         <div>
-          <div className={labelCls}>Trigger</div>
+          <div className={labelCls}>{tr("Trigger")}</div>
           <select
             className={selectCls}
             value={trigger}
@@ -723,12 +725,12 @@ export function ComponentInspector() {
 
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <div className={labelCls}>Background</div>
+            <div className={labelCls}>{tr("Background")}</div>
             <div className="flex gap-1">
               <ColorPicker
                 value={bgColor}
                 onChange={(hex) => { setBgColor(hex); persistStyle({ backgroundColor: hex }); }}
-                label="Background"
+                label={tr("Background")}
               />
               <input
                 type="text"
@@ -740,12 +742,12 @@ export function ComponentInspector() {
             </div>
           </div>
           <div>
-            <div className={labelCls}>Text color</div>
+            <div className={labelCls}>{tr("Text color")}</div>
             <div className="flex gap-1">
               <ColorPicker
                 value={textColor}
                 onChange={(hex) => { setTextColor(hex); persistStyle({ color: hex }); }}
-                label="Text color"
+                label={tr("Text color")}
               />
               <input
                 type="text"
@@ -760,7 +762,7 @@ export function ComponentInspector() {
 
         {/* Appearance: filters, borderRadius, boxShadow */}
         <div>
-          <div className={labelCls}>Appearance</div>
+          <div className={labelCls}>{tr("Appearance")}</div>
           <div className="space-y-2">
             {(() => {
               const fv = parseFilter(component.style?.filter);
@@ -838,7 +840,7 @@ export function ComponentInspector() {
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-gray-500 w-14">opacity</span>
+              <span className="text-[10px] text-gray-500 w-14">{tr("opacity")}</span>
               <input
                 type="range"
                 min={0}
@@ -869,7 +871,7 @@ export function ComponentInspector() {
 
         {/* Per-property keyframe tracks */}
         <div className="border-t border-edge pt-3">
-          <div className={labelCls} style={{ marginBottom: 6 }}>Property Tracks</div>
+          <div className={labelCls} style={{ marginBottom: 6 }}>{tr("Property Tracks")}</div>
           <PropertyKeyframes
             component={component}
             onChange={(kfs) => void persist({ keyframes: kfs })}
@@ -886,7 +888,7 @@ export function ComponentInspector() {
             className="flex items-center justify-between w-full text-left"
           >
             <span className={labelCls} style={{ marginBottom: 0 }}>
-              Keyframes ({component.keyframes.length})
+              {tr("Keyframes (")}{component.keyframes.length})
             </span>
             <span className="text-[10px] text-gray-500">{keyframesOpen ? "▾" : "▸"}</span>
           </button>
@@ -894,7 +896,7 @@ export function ComponentInspector() {
           {keyframesOpen && (
             <div className="mt-2 space-y-2">
               {component.keyframes.length === 0 && (
-                <p className="text-[11px] text-gray-600">No keyframes. Add one to script property steps.</p>
+                <p className="text-[11px] text-gray-600">{tr("No keyframes. Add one to script property steps.")}</p>
               )}
               {component.keyframes.map((kf, idx) => (
                 <KeyframeRow
@@ -920,7 +922,7 @@ export function ComponentInspector() {
                 }}
                 className="w-full px-2 py-1 rounded border border-edge bg-panel2 hover:border-accent text-[11px] text-gray-300 transition-colors"
               >
-                + Add keyframe
+                {tr("+ Add keyframe")}
               </button>
               {component.keyframes.length >= 2 && (
                 <div className="flex gap-1">
@@ -935,7 +937,7 @@ export function ComponentInspector() {
                     title="Reverse keyframe order (swap offsets)"
                     aria-label="Reverse keyframes"
                   >
-                    ⇄ Reverse
+                    {tr("⇄ Reverse")}
                   </button>
                   <button
                     onClick={() => {
@@ -954,7 +956,7 @@ export function ComponentInspector() {
                     title="Mirror keyframe values (negate transform numbers)"
                     aria-label="Mirror keyframes"
                   >
-                    ⊟ Mirror
+                    {tr("⊟ Mirror")}
                   </button>
                 </div>
               )}
@@ -1060,6 +1062,7 @@ function KeyframeRow({
   onChange: (next: Keyframe) => void;
   onRemove: () => void;
 }) {
+  const tr = useT();
   const inputCls =
     "w-full bg-panel2 border border-edge rounded px-2 py-1 text-sm text-gray-100 focus:outline-none focus:border-accent";
 
@@ -1118,7 +1121,7 @@ function KeyframeRow({
           />
         </div>
         <div className="flex-1">
-          <div className="text-[10px] text-gray-500 mb-0.5">easing</div>
+          <div className="text-[10px] text-gray-500 mb-0.5">{tr("easing")}</div>
           <select className={inputCls} value={easingName} onChange={(e) => setEasing(e.target.value)}>
             <option value="none">none</option>
             {EASING_PRESETS.map((p) => (
@@ -1131,8 +1134,8 @@ function KeyframeRow({
         <button
           onClick={onRemove}
           className="self-end px-2 py-1 rounded border border-edge bg-panel hover:border-red-400 text-[10px] text-gray-400"
-          title="Remove keyframe"
-          aria-label="Remove keyframe"
+          title={tr("Remove keyframe")}
+          aria-label={tr("Remove keyframe")}
         >
           ✕
         </button>
@@ -1160,7 +1163,7 @@ function KeyframeRow({
           <button
             onClick={() => removeProp(key)}
             className="px-1.5 py-1 rounded border border-edge bg-panel hover:border-red-400 text-[10px] text-gray-400"
-            title="Remove property"
+            title={tr("Remove property")}
             aria-label={`Remove property ${key}`}
           >
             ✕
@@ -1171,7 +1174,7 @@ function KeyframeRow({
         onClick={addProp}
         className="w-full px-2 py-0.5 rounded border border-edge bg-panel hover:border-accent text-[10px] text-gray-500"
       >
-        + property
+        {tr("+ property")}
       </button>
     </div>
   );
@@ -1179,6 +1182,7 @@ function KeyframeRow({
 
 /** Artboard properties panel shown when no component is selected. */
 function ArtboardPanel() {
+  const tr = useT();
   const project = useProjectStore((s) => s.project);
   const projectId = useProjectStore((s) => s.projectId);
   const components = useProjectStore((s) => s.components);
@@ -1254,13 +1258,13 @@ function ArtboardPanel() {
   return (
     <div className="flex flex-col h-full overflow-y-auto">
       <div className="px-4 py-2 border-b border-edge flex-shrink-0">
-        <div className="text-sm font-semibold text-gray-200">Artboard</div>
-        <div className="text-[10px] text-gray-600">Canvas properties</div>
+        <div className="text-sm font-semibold text-gray-200">{tr("Artboard")}</div>
+        <div className="text-[10px] text-gray-600">{tr("Canvas properties")}</div>
       </div>
 
       <div className="flex-1 px-4 py-3 space-y-4">
         <div>
-          <div className={labelCls}>Dimensions</div>
+          <div className={labelCls}>{tr("Dimensions")}</div>
           <div className="flex items-center gap-2">
             <input
               type="number"
@@ -1271,7 +1275,7 @@ function ArtboardPanel() {
               value={canvasSize.width}
               onChange={(e) => setCanvasSize({ width: Number(e.target.value) || 64, height: canvasSize.height })}
               onBlur={handleWidthBlur}
-              aria-label="Canvas width"
+              aria-label={tr("Canvas width")}
             />
             <span className="text-gray-600 text-xs">×</span>
             <input
@@ -1283,24 +1287,24 @@ function ArtboardPanel() {
               value={canvasSize.height}
               onChange={(e) => setCanvasSize({ width: canvasSize.width, height: Number(e.target.value) || 64 })}
               onBlur={handleHeightBlur}
-              aria-label="Canvas height"
+              aria-label={tr("Canvas height")}
             />
           </div>
         </div>
 
         <div>
-          <div className={labelCls}>Background</div>
+          <div className={labelCls}>{tr("Background")}</div>
           <div className="flex gap-1">
             <ColorPicker
               value={bgColor || "#0a0a0a"}
               onChange={(hex) => { setBgColor(hex); void setArtboard({ width: canvasSize.width, height: canvasSize.height }, hex); }}
-              label="Background"
+              label={tr("Background")}
             />
             <input
               type="text"
               className={inputCls}
               value={bgColor}
-              placeholder="transparent"
+              placeholder={tr("transparent")}
               onChange={(e) => setBgColor(e.target.value)}
               onBlur={handleBgBlur}
             />
@@ -1309,7 +1313,7 @@ function ArtboardPanel() {
 
         {/* Clips management */}
         <div className="pt-2 border-t border-edge">
-          <div className={labelCls}>Timeline Clips</div>
+          <div className={labelCls}>{tr("Timeline Clips")}</div>
           {clips.length === 0 ? (
             <p className="text-[11px] text-gray-600">No clips. Ask the agent to create animation segments.</p>
           ) : (
@@ -1336,7 +1340,7 @@ function ArtboardPanel() {
 
         {/* Constraints management */}
         <div className="pt-2 border-t border-edge">
-          <div className={labelCls}>Constraints</div>
+          <div className={labelCls}>{tr("Constraints")}</div>
           {constraints.length === 0 ? (
             <p className="text-[11px] text-gray-600">No constraints. Ask the agent to link components.</p>
           ) : (
@@ -1363,7 +1367,7 @@ function ArtboardPanel() {
 
         <div className="pt-2 border-t border-edge">
           <div className="text-[10px] text-gray-600">
-            No component selected. Pick one on the canvas to tune its motion.
+            {tr("No component selected. Pick one on the canvas to tune its motion.")}
           </div>
         </div>
       </div>

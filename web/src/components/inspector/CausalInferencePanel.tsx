@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useCallback, useEffect } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { apiGet, ApiError } from "../../api/client.js";
@@ -50,6 +51,7 @@ interface CausalData {
  * root causes that touch multiple qualities, and targeted interventions.
  */
 export function CausalInferencePanel() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const [data, setData] = useState<CausalData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -98,7 +100,7 @@ export function CausalInferencePanel() {
           disabled={loading}
           className="px-1.5 py-0.5 text-[9px] bg-panel2 hover:bg-panel3 rounded text-gray-300 disabled:opacity-40"
         >
-          {loading ? "..." : "Refresh"}
+          {loading ? "..." : tr("Refresh")}
         </button>
       </div>
 

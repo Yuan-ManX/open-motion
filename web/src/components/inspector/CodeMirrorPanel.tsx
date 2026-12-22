@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useMemo, useCallback } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { renderSpec } from "../../motion/cssRenderer.js";
@@ -102,6 +103,7 @@ ${body}
 }
 
 export function CodeMirrorPanel() {
+  const tr = useT();
   const [format, setFormat] = useState<CodeFormat>("css");
   const [copied, setCopied] = useState(false);
   const projectName = useProjectStore((s) => s.project?.name ?? "Untitled");
@@ -156,13 +158,13 @@ export function CodeMirrorPanel() {
           ))}
         </div>
         <div className="flex-1" />
-        <span className="text-[9px] text-gray-700 font-mono">{lineCount} lines</span>
+        <span className="text-[9px] text-gray-700 font-mono">{lineCount} {tr("lines")}</span>
         <button
           onClick={handleCopy}
           className="px-2 py-0.5 text-[10px] rounded bg-panel2 border border-edge text-gray-400 hover:text-white hover:border-accent transition-colors"
           title="Copy code to clipboard"
         >
-          {copied ? "✓ Copied" : "Copy"}
+          {copied ? tr("✓ Copied") : tr("Copy")}
         </button>
       </div>
 

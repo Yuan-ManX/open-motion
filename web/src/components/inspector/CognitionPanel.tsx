@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useCallback, useState } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import {
@@ -177,6 +178,7 @@ function Meter({ label, value }: { label: string; value: number }) {
 // ---------------------------------------------------------------------------
 
 function LexiconSection({ projectId }: { projectId: string | null }) {
+  const tr = useT();
   const [input, setInput] = useState("");
   const [report, setReport] = useState<LexiconReport | null>(null);
   const [loading, setLoading] = useState(false);
@@ -222,8 +224,8 @@ function LexiconSection({ projectId }: { projectId: string | null }) {
       {report && (
         <div className="flex flex-col gap-2 mt-1">
           <TokenRow label="Category" value={report.category} />
-          <TokenRow label="Duration" value={`${report.durationToken.label} (${report.durationToken.minMs}–${report.durationToken.maxMs}ms)`} />
-          <TokenRow label="Easing" value={`${report.easingToken.label} — ${report.easingToken.signature}`} />
+          <TokenRow label={tr("Duration")} value={`${report.durationToken.label} (${report.durationToken.minMs}–${report.durationToken.maxMs}ms)`} />
+          <TokenRow label={tr("Easing")} value={`${report.easingToken.label} — ${report.easingToken.signature}`} />
           <TokenRow label="Reduced motion" value={report.reducedMotionMode} />
           {report.matchedCues.length > 0 && (
             <div className="flex flex-col gap-1">
@@ -335,6 +337,7 @@ function ConsciousnessSection({ projectId }: { projectId: string | null }) {
 // ---------------------------------------------------------------------------
 
 function GenesisSection({ projectId }: { projectId: string | null }) {
+  const tr = useT();
   const [kinds, setKinds] = useState<GenesisKindSummary[]>([]);
   const [kindsLoaded, setKindsLoaded] = useState(false);
   const [kind, setKind] = useState<GenesisKind | "">("");
@@ -413,7 +416,7 @@ function GenesisSection({ projectId }: { projectId: string | null }) {
         disabled={loading || !projectId || !kind}
         className="self-start text-xs px-3 py-1.5 rounded border border-edge bg-panel2 text-gray-100 hover:bg-panel3 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
       >
-        {!projectId ? "Open a project" : loading ? "Generating…" : "Generate"}
+        {!projectId ? "Open a project" : loading ? tr("Generating…") : tr("Generate")}
       </button>
       {error && <p className="text-[11px] text-red-400">{error}</p>}
       {report && (
