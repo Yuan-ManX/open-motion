@@ -1,10 +1,14 @@
+import { useT } from "../../i18n/locale.js";
+import { useModelJobs } from "../../store/modelJobs.js";
+import { openSpatial } from "./videoSession.js";
 import { openVideo, openVideoScene } from "./VideoStudio.js";
 import { openDraft } from "./DraftStudio.js";
 import { useUiStore } from "../../store/uiStore.js";
 import { useState, useRef, useEffect, useMemo, useCallback, useLayoutEffect } from "react";
 import { QUEUE_LIMIT, useChatStore, type GoalNode } from "../../store/chatStore.js";
 import { useProjectStore } from "../../store/projectStore.js";
-import type { ChatPlanPreview, MotionComponent } from "@openmotion/shared";
+import { requestedPreset } from "../timeline/timingLibrary.js";
+import { isTrackTimingPrompt, posterFromPrompt, type ChatPlanPreview, type MotionComponent } from "@openmotion/shared";
 import { buildMotionDna, diffDna } from "../../motion/dna.js";
 import * as api from "../../api/endpoints.js";
 import { ModelSelector } from "./ModelSelector.js";
@@ -178,10 +182,13 @@ function buildSuggestions(components: MotionComponent[], hasProject: boolean): s
 }
 
 export function ChatPanel() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
+  const modelJob=useModelJobs(s=>projectId?s.items[projectId]?.[0]:undefined);
   const sceneCount=useProjectStore(s=>s.project?.tokens.videoSource ? s.project.scenes.length : 0);
   const components = useProjectStore((s) => s.components);
   const selectedComponentId = useUiStore((s) => s.selectedComponentId);
+  const unlockedCount = useUiStore(s=>[...s.selectedIds].filter(id=>!s.lockedIds.has(id)).length);
   const selectedLayer = components.find(({ id }) => id === selectedComponentId);
   const loadProject = useProjectStore((s) => s.loadProject);
   const messages = useChatStore((s) => s.messages);
@@ -409,7 +416,7 @@ export function ChatPanel() {
 
   const queueFull = pending.length >= QUEUE_LIMIT;
   const dispatchPending = (mode: "steer" | "follow") => {
-    if (!enqueue(input, mode)) return;
+    if (namedPreset || !enqueue(input, mode)) return;
     clearInput();
     textareaRef.current?.focus();
   };
@@ -420,14 +427,24 @@ export function ChatPanel() {
     if (!messages.length) lastUserTextRef.current = null;
   }, [messages]);
 
-  const sceneRequest=input.match(/(?:\bscene\s*#?\s*|分镜\s*)([1-8])(?!\d)|第\s*([1-8])\s*(?:个)?(?:分镜|镜头|幕|场景)/i);
+  const namedPreset=requestedPreset(input);
+  const trackSelection=unlockedCount>=2 && unlockedCount<=32;
+  const trackRequest=trackSelection && isTrackTimingPrompt(input);
+  function previewTimingRequest() {
+    if (trackSelection && !busy) useUiStore.setState({isPlaying:false, trackTimingPrompt:input.trim()});
+  }
+  const compareMotion=projectId && components.length>0 &&
+    /reduced?[ -]motion|减少动态效果|减弱动态效果|静帧对比|静帧预览|動きを減らす|視差効果を減らす|동작 줄이기|모션 줄이기|reducir (?:el )?movimiento|movimiento reducido/i.test(input);
+  const sceneRequest=input.match(/(?:\b(?:scene|escena)\s*#?\s*|(?:シーン|장면|分镜)\s*)([1-8])(?!\d)|第\s*([1-8])\s*(?:个)?(?:分镜|镜头|幕|场景)/i);
   const sceneNumber=Number(sceneRequest?.[1] || sceneRequest?.[2]);
   const targetScene=sceneNumber<=sceneCount ? sceneNumber : null;
-  const videoRequest=targetScene || /video|影片|视频|分镜|短片|mp4|(?:^|\n)(?:code|chart|代码|图表)[:：]/i.test(input);
+  const spatialRequest=/\b3d\b|三维|立体分镜|3d动画|3d模型/i.test(input);
+  const videoRequest=targetScene || spatialRequest || /v[ií]deo|動画|映像|영상|동영상|影片|视频|分镜|短片|mp4|(?:^|\n)(?:code|chart|代码|图表)[:：]/i.test(input);
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!input.trim() || busy || review?.projectId === projectId) return;
+    if (namedPreset) return previewTimingRequest();
     const text = input;
     clearInput();
     void submitText(text);
@@ -502,15 +519,15 @@ export function ChatPanel() {
             <div className="agent-signal" aria-hidden="true">
               {Array.from({ length: 17 }, (_, i) => <i key={i} style={{ height: 6 + 26 * Math.sin(i * Math.PI / 16), animationDelay: `-${i * 94}ms` }} />)}
             </div>
-            <h3>{selectedLayer ? selectedLayer.name : projectId ? "Direct the scene" : "Start with motion"}</h3>
-            <p>{selectedLayer ? `${selectedLayer.durationMs} ms · Selected layer` : "Try a motion study or write a prompt"}</p>
+            <h3>{selectedLayer ? selectedLayer.name : projectId ? tr("Direct the scene") : tr("Start with motion")}</h3>
+            <p>{selectedLayer ? `${selectedLayer.durationMs} ms · ${tr("Selected layer")}` : tr("Try a motion study or write a prompt")}</p>
             {CHAT_EMPTY_STARTERS.map((s, i) => (
               <div key={s.label} className="agent-study">
-                <button type="button" onClick={() => handleSuggestion(s.prompt)} disabled={busy} title={s.prompt}>
+                <button type="button" onClick={() => handleSuggestion(s.prompt)} disabled={busy} title={tr(s.hint)}>
                   <span className={`study-art study-${i}`} aria-hidden="true"><i /><i /><i /></span>
-                  <span><strong>{s.label}</strong><small>{s.hint.replace("Plan: ", "")}</small></span>
+                  <span><strong>{tr(s.label)}</strong><small>{tr(s.hint).replace("Plan: ", "")}</small></span>
                 </button>
-                <button type="button" title="Edit prompt" aria-label={`Edit prompt for ${s.label}`}
+                <button type="button" title={tr("Edit prompt")} aria-label={tr("Edit prompt")+" · "+tr(s.label)}
                   onClick={() => { setInput(s.prompt); setReview(null); setReviewError(""); textareaRef.current?.focus(); }}>
                   <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 12 12 4M4 4h8v8" /></svg>
                 </button>
@@ -524,7 +541,7 @@ export function ChatPanel() {
             <span className="w-1.5 h-1.5 rounded-full bg-white/60 animate-pulse" />
             <span className="w-1.5 h-1.5 rounded-full bg-white/60 animate-pulse" style={{ animationDelay: "0.15s" }} />
             <span className="w-1.5 h-1.5 rounded-full bg-white/60 animate-pulse" style={{ animationDelay: "0.3s" }} />
-            <span className="ml-1">Creating project</span>
+            <span className="ml-1">{tr("Creating project")}</span>
           </div>
         )}
 
@@ -544,7 +561,7 @@ export function ChatPanel() {
               {m.planReceipt && (
                 <details className="mt-2 rounded-md border border-edge px-2.5 py-2 text-xs">
                   <summary className="cursor-pointer text-gray-300">
-                    Plan {m.planReceipt.status} · {m.planReceipt.steps.filter((step) => step.status === "completed").length}/{m.planReceipt.steps.length} steps
+                    {tr("Plan")} {m.planReceipt.status} · {m.planReceipt.steps.filter((step) => step.status === "completed").length}/{m.planReceipt.steps.length} {tr("steps")}
                   </summary>
                   <ol className="mt-2 list-decimal space-y-2 pl-4">
                     {m.planReceipt.steps.map((step, index) => (
@@ -564,10 +581,10 @@ export function ChatPanel() {
                   <button
                     onClick={() => handleCopy(m.id, m.content)}
                     className="text-[10px] text-gray-500 hover:text-accent px-1 py-0.5"
-                    title="Copy to clipboard"
-                    aria-label="Copy message"
+                    title={tr("Copy to clipboard")}
+                    aria-label={tr("Copy message")}
                   >
-                    {copiedId === m.id ? "✓ Copied" : "Copy"}
+                    {copiedId === m.id ? tr("✓ Copied") : tr("Copy")}
                   </button>
                   {isLastAssistant && !isStreaming && projectId && reviewedTurnProject !== projectId && !m.planReceipt?.reviewed && (
                     <button
@@ -577,10 +594,10 @@ export function ChatPanel() {
                         regenerate(projectId);
                       }}
                       className="text-[10px] text-gray-500 hover:text-accent px-1 py-0.5"
-                      title="Regenerate response"
-                      aria-label="Regenerate"
+                      title={tr("Regenerate response")}
+                      aria-label={tr("Regenerate")}
                     >
-                      ↻ Regenerate
+                      {tr("↻ Regenerate")}
                     </button>
                   )}
                 </div>
@@ -594,7 +611,7 @@ export function ChatPanel() {
           <div className="agent-plan text-xs bg-panel2 border border-edge rounded-lg px-3 py-2.5">
             <div className="flex items-center gap-1.5 text-white font-semibold mb-1.5">
               <span className="w-1 h-1 rounded-full bg-white animate-pulse" />
-              <span>Plan</span>
+              <span>{tr("Plan")}</span>
               <span className="text-[10px] text-gray-600 ml-auto">
                 {planDoneCount}/{planTotalCount}
                 {planFailedCount > 0 ? ` · ${planFailedCount} failed` : ""}
@@ -628,13 +645,13 @@ export function ChatPanel() {
 
         {isStreaming && (thinking || goal || reasoningText || budgetRemaining) && (
           <details className="agent-details">
-            <summary>Run details</summary>
+            <summary>{tr("Run details")}</summary>
             {/* Structured thinking trace */}
             {thinking && isStreaming && (
               <div className="fade-in-up text-xs bg-panel2/40 border border-edge rounded-lg px-3 py-2 max-w-[90%]">
                 <div className="flex items-center gap-1.5 text-gray-500 mb-1">
                   <span className="w-1 h-1 rounded-full bg-gray-500 animate-pulse" />
-                  <span className="text-[10px]">Thinking</span>
+                  <span className="text-[10px]">{tr("Thinking")}</span>
                 </div>
                 <p className="text-gray-400 line-clamp-2 mb-1">{thinking.analysis}</p>
                 {thinking.constraints.length > 0 && (
@@ -661,7 +678,7 @@ export function ChatPanel() {
                 <div className="fade-in-up text-xs bg-panel2/60 border border-edge rounded-lg px-3 py-2.5 max-w-[90%]">
                   <div className="flex items-center gap-1.5 text-gray-300 mb-1.5">
                     <span className="w-1 h-1 rounded-full bg-gray-400" />
-                    <span className="text-[10px] uppercase tracking-wide font-semibold">Goal</span>
+                    <span className="text-[10px] uppercase tracking-wide font-semibold">{tr("Goal")}</span>
                     <span className="text-[10px] text-gray-600 ml-auto">
                       {done}/{total}
                     </span>
@@ -680,7 +697,7 @@ export function ChatPanel() {
             {reasoningText && isStreaming && (
               <div className="text-xs bg-panel2/50 border border-edge rounded-lg px-3 py-2 max-w-[90%]">
                 <div className="flex items-center gap-1.5 text-gray-500 mb-1">
-                  <span className="text-[10px]">Thinking</span>
+                  <span className="text-[10px]">{tr("Thinking")}</span>
                 </div>
                 <p className="text-gray-500 italic line-clamp-3">{reasoningText}</p>
               </div>
@@ -710,7 +727,7 @@ export function ChatPanel() {
         {reflection && isStreaming && (
           <div className="text-xs bg-panel2 border border-edge rounded-lg px-3 py-2 max-w-[90%]">
             <div className="flex items-center gap-1.5 text-gray-400 mb-1">
-              <span className="text-[10px]">Self-Reflection</span>
+              <span className="text-[10px]">{tr("Self-Reflection")}</span>
               {reflection.failedTools.length > 0 && (
                 <span className="text-[9px] text-red-400 font-mono">{reflection.failedTools.join(", ")}</span>
               )}
@@ -726,7 +743,7 @@ export function ChatPanel() {
         {hookWarnings.length > 0 && isStreaming && (
           <div className="text-xs bg-panel2 border border-amber-700/40 rounded-lg px-3 py-2 max-w-[90%]">
             <div className="flex items-center gap-1.5 text-amber-400/90 mb-1">
-              <span className="text-[10px] uppercase tracking-wide">Guardrail</span>
+              <span className="text-[10px] uppercase tracking-wide">{tr("Guardrail")}</span>
             </div>
             {hookWarnings.map((w, i) => (
               <div key={i} className="mb-1 last:mb-0">
@@ -769,7 +786,7 @@ export function ChatPanel() {
                     {failed ? "✗" : "✓"}
                   </span>
                 ) : (
-                  <span className="text-gray-500 ml-1 text-[10px] animate-pulse">running</span>
+                  <span className="text-gray-500 ml-1 text-[10px] animate-pulse">{tr("running")}</span>
                 )}
               </button>
               {expanded && a.args != null && (
@@ -784,7 +801,7 @@ export function ChatPanel() {
                 <div className="mt-2 space-y-1">
                   {analysisData.score != null && (
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] text-gray-600">Score</span>
+                      <span className="text-[10px] text-gray-600">{tr("Score")}</span>
                       <span className="text-xs font-mono text-white">{analysisData.score}/100</span>
                     </div>
                   )}
@@ -806,7 +823,7 @@ export function ChatPanel() {
                 <div className="mt-2 flex items-center gap-3 p-2 bg-black/20 rounded-lg">
                   <MotionPreview data={previewData} size={72} showLabel={true} />
                   <div className="flex-1 text-[10px] text-gray-500">
-                    <div className="text-gray-400 font-medium">Live Preview</div>
+                    <div className="text-gray-400 font-medium">{tr("Live Preview")}</div>
                     <div className="mt-0.5">
                       {previewData.durationMs ?? 800}ms
                       {previewData.easing?.name ? ` · ${previewData.easing.name}` : ""}
@@ -850,7 +867,7 @@ export function ChatPanel() {
                   <span className="text-gray-700 font-mono ml-auto">{Math.round(sa.durationMs)}ms</span>
                 )}
                 {sa.status === "running" && (
-                  <span className="text-gray-600 font-mono ml-auto">{sa.toolCount} tools</span>
+                  <span className="text-gray-600 font-mono ml-auto">{sa.toolCount} {tr("tools")}</span>
                 )}
               </div>
             ))}
@@ -887,7 +904,7 @@ export function ChatPanel() {
                 onClick={handleRetry}
                 className="text-red-300 hover:text-white underline flex-shrink-0"
               >
-                Edit & retry
+                {tr("Edit & retry")}
               </button>
             )}
           </div>
@@ -905,7 +922,7 @@ export function ChatPanel() {
       {/* Session summary — shown after the agent completes a tool-using turn */}
       {sessionSummary && !isStreaming && (
         <details className="agent-recap">
-          <summary>Session recap · {sessionSummary.metrics.successes}/{sessionSummary.metrics.toolCalls} tools
+          <summary>{tr("Session recap ·")} {sessionSummary.metrics.successes}/{sessionSummary.metrics.toolCalls} {tr("tools")}
             {qualityReport && ` · Quality ${qualityReport.grade}`}
           </summary>
           <div className="flex flex-wrap items-center gap-1.5 my-1.5">
@@ -994,8 +1011,8 @@ export function ChatPanel() {
       {proactiveSuggestions.length > 0 && (
         <div className="px-4 py-2 border-t border-edge bg-panel2/40">
           <div className="flex items-center gap-1.5 mb-1.5">
-            <span className="text-[10px] text-gray-500">Next steps</span>
-            <span className="text-[9px] text-gray-700">click to send</span>
+            <span className="text-[10px] text-gray-500">{tr("Next steps")}</span>
+            <span className="text-[9px] text-gray-700">{tr("click to send")}</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {proactiveSuggestions.map((s, i) => {
@@ -1050,16 +1067,16 @@ export function ChatPanel() {
         {/* Suggestion chips above the input — shown once a conversation exists,
             since the empty-state gallery covers first-run onboarding. */}
         {(isStreaming || pending.length > 0) && (
-          <section className="run-tray" aria-label="Agent queue">
+          <section className="run-tray" aria-label={tr("Agent queue")}>
             <div role="status">
               {isStreaming && <i className="run-beacon" />}
-              <strong className="truncate">{interrupting ? "Stopping…" : !isStreaming ? "Queue paused" :
-                toolActivity.find(a => !a.done)?.tool.replaceAll("_", " ") ?? (streamingTokens ? "Composing" : "Working")}</strong>
+              <strong className="truncate">{interrupting ? tr("Stopping…") : !isStreaming ? tr("Queue paused") :
+                toolActivity.find(a => !a.done)?.tool.replaceAll("_", " ") ?? (streamingTokens ? tr("Composing") : tr("Working"))}</strong>
               {isStreaming && planTotalCount > 0 && <span>{planDoneCount}/{planTotalCount}</span>}
-              {queueFull && <span>Queue full</span>}
-              {!isStreaming && <button type="button" onClick={runNext} disabled={busy || !!review}>Resume</button>}
+              {queueFull && <span>{tr("Queue full")}</span>}
+              {!isStreaming && <button type="button" onClick={runNext} disabled={busy || !!review}>{tr("Resume")}</button>}
             </div>
-            {isStreaming && planTotalCount > 0 && <progress value={planDoneCount} max={planTotalCount} aria-label="Steps completed" />}
+            {isStreaming && planTotalCount > 0 && <progress value={planDoneCount} max={planTotalCount} aria-label={tr("Steps completed")} />}
             <ol>
               {pending.map((item, i) => (
                 <li key={item.id}>
@@ -1090,36 +1107,53 @@ export function ChatPanel() {
         )}
         {reviewError && <p role="alert" className="px-2 pb-2 text-xs text-amber-300">{reviewError}</p>}
         {review && review.projectId === projectId && (
-          <section aria-label="Agent plan review" className="mb-2 rounded-lg border border-edge bg-panel2 p-3 text-xs">
-            <p className="mb-2 font-medium text-white">Review plan</p>
+          <section aria-label={tr("Agent plan review")} className="mb-2 rounded-lg border border-edge bg-panel2 p-3 text-xs">
+            <p className="mb-2 font-medium text-white">{tr("Review plan")}</p>
             {review.selectedComponentId && (
               <p className="mb-2 truncate text-gray-400">
-                Selection at review: {components.find((layer) => layer.id === review.selectedComponentId)?.name ?? "Layer removed"}
+                {tr("Selection at review:")} {components.find((layer) => layer.id === review.selectedComponentId)?.name ?? tr("Layer removed")}
               </p>
             )}
             <ol className="mb-3 list-decimal space-y-1 pl-4 text-gray-300">
               {review.steps.map((step, index) => <li key={index}>{step.description}</li>)}
             </ol>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setReview(null)} className="px-2 py-1 text-gray-400">Dismiss</button>
-              <button type="button" disabled={busy} onClick={runReviewedPlan} className="rounded bg-accent px-2 py-1 text-black">Run plan</button>
+              <button type="button" onClick={() => setReview(null)} className="px-2 py-1 text-gray-400">{tr("Dismiss")}</button>
+              <button type="button" disabled={busy} onClick={runReviewedPlan} className="rounded bg-accent px-2 py-1 text-black">{tr("Run plan")}</button>
             </div>
           </section>
         )}
+        {modelJob && <button className="agent-draft" disabled={busy} onClick={()=>openSpatial()}>
+          <span>{tr("3D stage ·")} {modelJob.provider} · {modelJob.status}</span><span>↗</span>
+        </button>}
         {/* Unified input box — textarea + model selector + send button */}
         <div className="agent-compose bg-panel2 border border-edge rounded-xl focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20 transition-all">
-          {!isStreaming && input.trim() && !review && (videoRequest ?
+          {!isStreaming && input.trim() && !review && (namedPreset ?
+            <button type="button" className="agent-draft" disabled={busy || !trackSelection} onClick={previewTimingRequest}>
+              <span>{trackSelection ? tr("Edit track timing")+" · "+unlockedCount : tr("Select 2–32 unlocked tracks.")}</span>
+              {trackSelection && <span>↗</span>}
+            </button> : compareMotion ?
+            <button type="button" disabled={busy} className="agent-draft" onClick={()=>{
+              const project=useProjectStore.getState().project;
+              if(project) useUiStore.getState().setPreviewOpen(true,posterFromPrompt(input,components,project,targetScene));
+            }}>
+              <span>{tr("Compare reduced motion")}</span><span>↗</span>
+            </button> : trackRequest && !targetScene ?
+            <button type="button" disabled={busy} className="agent-draft" onClick={previewTimingRequest}>
+              <span>{tr("Edit track timing")} · {unlockedCount}</span><span>↗</span>
+            </button> : videoRequest ?
             <button type="button" disabled={busy} className="agent-draft" onClick={()=>{
               if(targetScene) openVideoScene(targetScene-1,input.replace(sceneRequest![0],"").replace(/^\s*[:：,，]\s*/,"").trim(),clearInput);
+              else if(spatialRequest) openSpatial(input,clearInput);
               else openVideo(input,undefined,clearInput);
             }}>
-              <span>{targetScene?"Edit scene "+targetScene:"</> Code to video"}</span><span>↗</span>
+              <span>{targetScene?tr("Edit scene {n}",{n:targetScene}):spatialRequest?tr("Preview on 3D stage"):tr("</> Code to video")}</span><span>↗</span>
             </button> : <button type="button" disabled={busy}
             className="agent-draft" onClick={()=>openDraft({prompt:input,onApplied:clearInput})}>
-            <span>✦ Preview as motion draft</span><span>↗</span>
+            <span>{tr("✦ Preview as motion draft")}</span><span>↗</span>
           </button>)}
           {selectedLayer && (
-            <div className="agent-target" title="Refer to this as the selected layer">
+            <div className="agent-target" title={tr("Refer to this as the selected layer")}>
               <span className="truncate">{selectedLayer.name}</span>
               <small>{selectedLayer.durationMs}ms</small>
             </div>
@@ -1129,8 +1163,8 @@ export function ChatPanel() {
             value={input}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
-            aria-label="Motion prompt"
-            placeholder={isStreaming ? "Change direction or queue a follow-up…" : placeholder}
+            aria-label={tr("Motion prompt")}
+            placeholder={isStreaming ? tr("Change direction or queue a follow-up…") : tr(placeholder)}
             disabled={creating || reviewing}
             rows={1}
             className="w-full bg-transparent px-3 pt-2.5 pb-1 text-sm text-gray-100 placeholder-gray-600 focus:outline-none disabled:opacity-50 resize-none overflow-y-auto"
@@ -1140,8 +1174,8 @@ export function ChatPanel() {
           <div className="flex items-center justify-between px-2 pb-2 gap-2">
             {isStreaming ? (
               <div className="run-actions">
-                <button type="button" title="Stop after the current tool and run next (Enter)" disabled={!turnId || !input.trim() || interrupting || queueFull || paused} onClick={() => dispatchPending("steer")}>Steer ↵</button>
-                <button type="button" title="Run after pending work (Alt + Enter)" disabled={!turnId || !input.trim() || interrupting || queueFull || paused} onClick={() => dispatchPending("follow")}>+ Queue</button>
+                <button type="button" title={tr("Stop after the current tool and run next (Enter)")} disabled={!!namedPreset || !turnId || !input.trim() || interrupting || queueFull || paused} onClick={() => dispatchPending("steer")}>{tr("Steer ↵")}</button>
+                <button type="button" title={tr("Run after pending work (Alt + Enter)")} disabled={!!namedPreset || !turnId || !input.trim() || interrupting || queueFull || paused} onClick={() => dispatchPending("follow")}>{tr("+ Queue")}</button>
               </div>
             ) : (
             <div className="flex items-center gap-1.5">
@@ -1153,8 +1187,8 @@ export function ChatPanel() {
                     ? "border-accent bg-accent/10 text-accent"
                     : "border-edge text-gray-500 hover:text-gray-300 hover:bg-panel1"
                 }`}
-                title="Prompt library"
-                aria-label="Toggle prompt library"
+                title={tr("Prompt library")}
+                aria-label={tr("Toggle prompt library")}
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M9 18h6" />
@@ -1163,14 +1197,14 @@ export function ChatPanel() {
                 </svg>
               </button>
               <ModelSelector />
-              {projectId && (
+              {projectId && !namedPreset && (
                 <button
                   type="button"
                   onClick={() => void reviewDraft()}
                   disabled={busy || !input.trim()}
                   className="rounded border border-edge px-2 py-1 text-xs text-gray-300 disabled:opacity-40"
                 >
-                  {reviewing ? "Planning…" : "Review"}
+                  {reviewing ? tr("Planning…") : tr("Review")}
                 </button>
               )}
             </div>
@@ -1180,18 +1214,18 @@ export function ChatPanel() {
                 type="button"
                 disabled={interrupting || !turnId}
                 onClick={() => void interrupt(true)}
-                title="Stop this turn and pause the queue"
+                title={tr("Stop this turn and pause the queue")}
                 className="run-stop"
               >
-                Stop
+                {tr("Stop")}
               </button>
             ) : (
               <button
                 type="submit"
-                disabled={!input.trim() || busy || review?.projectId === projectId}
+                disabled={!input.trim() || busy || !!namedPreset && !trackSelection || review?.projectId === projectId}
                 className="px-4 py-1.5 rounded-lg bg-accent hover:bg-accent2 disabled:opacity-40 disabled:cursor-not-allowed text-black text-xs font-medium transition-colors"
               >
-                {creating ? "…" : "Send"}
+                {creating ? "…" : namedPreset ? tr("Preview ↵") : tr("Send")}
               </button>
             )}
           </div>
