@@ -2,85 +2,101 @@
   <img src="./assets/readme/openmotion-mark.gif" width="76" height="76" alt="OpenMotion">
   <h1>OpenMotion</h1>
   <p><strong>Describe it. Direct every frame.</strong></p>
-  <p>An open-source, AI-native motion editor. Describe a scene, then take control of every layer and keyframe.</p>
+  <p>An open-source, AI-native motion editor for animated type, data stories and 3D titles.<br>Draft with the Agent, then fine-tune the layers, keyframes and camera moves yourself.</p>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-20252d?style=flat-square" alt="MIT license"></a>
   <a href="https://github.com/Yuan-ManX/open-motion/stargazers"><img src="https://img.shields.io/github/stars/Yuan-ManX/open-motion?style=flat-square&amp;color=ff893b" alt="GitHub stars"></a>
-  <p><strong><a href="https://github.com/Yuan-ManX/open-motion">Star OpenMotion</a></strong> · <a href="https://yuan-manx.github.io/open-motion/">Explore the website</a> · <a href="https://github.com/Yuan-ManX/open-motion/issues">Share a motion idea</a> · <a href="./README_CN.md">简体中文</a></p>
+  <p><strong><a href="https://github.com/Yuan-ManX/open-motion">Star OpenMotion</a></strong> · <a href="https://yuan-manx.github.io/open-motion/">Website</a> · <a href="https://github.com/Yuan-ManX/open-motion/issues">Share a motion idea</a> · <a href="./README_CN.md">简体中文</a></p>
 </div>
 
-![The OpenMotion editor with an Agent plan, a selected title, a layer stack and a multitrack timeline](./assets/readme/studio.webp)
+![Orbit in OpenMotion with the Agent conversation, a 29-layer composition and staggered keyframes on the timeline](./assets/readme/editor-en.webp)
 
-<p align="center"><a href="https://yuan-manx.github.io/open-motion/#studio">Play the six-second demo</a> · <a href="#motion-lab">Explore Motion Lab</a> · <a href="#quick-start">Run the editor</a></p>
+<p align="center"><a href="#animate-20-rings-with-one-prompt">Try the timing exercise</a>　·　<a href="#turn-a-storyboard-into-a-short-film">Watch the short film</a>　·　<a href="#quick-start">Quick start</a></p>
 
-## From a prompt to an editable timeline
+## Animate 20 rings with one prompt
 
-> Bring the title in with a 700 ms bounce. Let the subtitle follow a beat later.
+In **Orbit**, a point of light traces a path around a set of rotating rings. Choose **Remix Orbit** on the start screen and try this direction.
 
-The **Motion Agent** breaks the request into layers and animation steps. Follow the plan in chat, then take over on the canvas. Move the title, drag the subtitle track a little later, or soften the bounce in the curve editor while keeping the 700 ms duration.
+> Stagger the rings from the center out, 80 ms apart, evenly.
 
-### Same keyframes, three rhythms
+Choose **Sequence → Preview**. The middle pair starts first. Nine pairs follow, so the outermost pair starts 720 ms later. The title and the other eight layers keep their original timing.
 
-![Pulse animation with adjacent bars starting 0, 50 and 100 milliseconds apart](./assets/readme/pulse.webp)
+![Sequence editor showing 20 selected ring tracks, a center-out start order and a total spread of 720 ms](./assets/readme/sequence-en.webp)
 
-Every bar in **Pulse** follows the same two-second loop. Only the delay between neighboring layers changes. The bars breathe together on the left, form a broad wave in the middle, and carry a slower crest across the right. This recording comes from an OpenMotion HTML export.
+Use **Compare** to drag between versions. **Keep take** saves the new timing as a second draft. Choose **Create project** to put all 29 layers on the canvas, where you can move a single keyframe or change the easing.
 
-- **Templates** · Try *Kaleidoscope Bloom* from the editor screenshot. Open all six petals together, then stagger their entrances to make the flower unfurl.
-- **Motion DNA** · Compare timing, easing and transforms across layers, then transfer a movement to another component.
-- **Smart Timeline** · Review duration and easing suggestions. Use the health panel to spot elements competing for attention.
+**Retime a group.** Shift-click track names, then try “Stagger from the center out, 80 ms apart.” Preview the change before applying it. Locked tracks stay put, and one undo restores the group.
 
-### Light a single layer
+**Share a rhythm.** Save a preset as “Ripple 80” in Sequence or the timeline. Select **Share** to download your choice of presets. In another browser, open the timing file, review the names and import. Select tracks and type “Use preset Ripple 80” in the Agent to preview it locally.
 
-![Solstice in the editor with Shader Studio controlling the glow around the eclipse](./assets/readme/shader.webp)
+**Direct the Agent.** Connect a model, select the title and ask, “Bring this in with a soft bounce over 700 ms.” Choose **Review** to check the selected layer and proposed steps before you **Run plan**.
 
-Select the eclipse in **Solstice** and turn up **Neon Glow**. The rim brightens while the rings and lettering stay untouched. The **Shader Studio** layer preview, canvas and HTML export share the same CSS effect.
+## Turn a storyboard into a short film
 
-## Motion Lab
+**Phase** runs for seven seconds. Rings fan out, twelve bars rise in sequence and a beam of light sweeps across a chrome knot. This loop was rendered from the [editable storyboard](./assets/readme/phase.video.json).
 
-[![Three animated studies showing Chromatic orbit, Glass helix and Solar flare](./assets/readme/motion-lab.webp)](https://yuan-manx.github.io/open-motion/#lab)
+![Phase, a seven-second OpenMotion render with animated rings, a bar chart and a rotating chrome knot](./assets/readme/phase.webp)
 
-<p align="center">Chromatic orbit　·　Glass helix　·　Solar flare</p>
+<p align="center"><strong>Signal</strong>　0–2 s　　·　　<strong>Pulse</strong>　2–4 s　　·　　<strong>Form</strong>　4–7 s</p>
 
-[Explore all nine studies](https://yuan-manx.github.io/open-motion/#lab) and adjust speed and intensity independently. Slow *Glass helix* to 0.5× to follow the individual curves as they cross.
+### Reshoot the last three seconds
 
-[![ECHO title sequence with separate tracks for the title, rings and grain](./assets/readme/tour.webp)](https://yuan-manx.github.io/open-motion/#studio)
+1. In **Code to video → ↑ Code / JSON**, open [phase.video.json](./assets/readme/phase.video.json) from the repository and choose **Apply changes**.
+2. Select **Form**, switch to **Scene 3 only** and enter the direction below.
+3. Choose **Update scene** and drag the divider to compare both versions at the same frame. Apply the change or keep the original. The first two shots and the cut at 4 seconds stay in place.
 
-**[Step through ECHO](https://yuan-manx.github.io/open-motion/#studio)** · Pause the six-second sequence, hide the rings and advance one frame at a time. With the background quiet, when does the title first catch your eye?
+> Gold coil, orbit 180°, light sweep.
 
-## Where will your motion go?
+![The review slider reveals a gold coil in place of the chrome knot at frame 144, with the shot duration locked](./assets/readme/compare-en.webp)
 
-| What you’re making | How to deliver it |
-| --- | --- |
-| A product landing page | Preview standalone HTML or export CSS, React or Framer |
-| An animation for an app | Export JSON or Lottie and check playback in the target player |
-| A title sequence, demo or loop | Render MP4, WebM or GIF |
-| A series with a shared rhythm | Package the treatment as a reusable motion skill |
-
-## Quick start
-
-Explore templates and try preset commands with the built-in Mock agent. No API key is required.
+**Give two shots the same rhythm.** Open **Scene timing → Ripple**. Watch the rings in **Signal** and the bars in **Pulse** enter from the center out. Compare the takes, then apply both in one step. The cuts and the 3D camera in **Form** stay in place. One undo restores both shots.
 
 <details>
-<summary>Run the editor locally · Node.js 22.12+ and npm</summary>
+<summary><strong>Inside the 3D stage</strong> · Storyboard, lighting and camera path</summary>
 
-```bash
-git clone https://github.com/Yuan-ManX/open-motion.git
-cd open-motion
-npm ci
-npm run dev
-```
+![The Form shot in Code to video with all three scene thumbnails, camera keys and material controls](./assets/readme/stage-en.webp)
 
-Open the [editor](http://localhost:6001/). The dev server listens on port 6000 and provides port 6001 for browsers. To connect a model, copy [`.env.example`](./.env.example) to `.env`, enter your provider settings and restart. Keep your keys private.
-
-Video rendering runs offline with Chrome or Chromium and FFmpeg. Embed remote media first.
+Scrub to a camera key and adjust tilt, zoom or the key light. Change the easing between keys, check framing along the path and loop just this shot. Start with a built-in shape or import a compatible GLB mesh.
 
 </details>
 
-## Roadmap
+### Check playback across browsers
 
-We’re exploring faster multitrack editing, side-by-side reduced-motion previews and more export compatibility examples.
+Open **Phase** as a project. Type “Compare reduced motion at frame 144” in the Agent panel and choose **Compare reduced motion**. Scrub the original while the comparison holds on the chrome knot at six seconds.
 
-## Contributing
+- **Standalone HTML** · Choose **Use current frame → Save to project**. Viewers who prefer reduced motion see the saved pose. The animation plays normally for other viewers. Embedded media has its own playback controls.
+- **MP4 and WebM** · Render 168 frames at 24 fps. Open **Compare export** and use **Split view** to check the canvas against the encoded video.
+- **Offline review** · Pause at frame 144 and choose **Offline review → Save HTML**. Open the file in another browser. Drag the divider to compare the saved frame with local playback. The page includes the full video (up to 32 MB) and its audio.
+- **Frame notes** · Mark the frame where the light should peak. Notes stay in your browser unless you select **Include open notes**. Reviewers can add their own notes offline and choose **Download feedback**. Use **Import feedback** on the same render to jump straight to each frame.
 
-[Open an issue](https://github.com/Yuan-ManX/open-motion/issues) with steps to reproduce a problem, or [submit a pull request](https://github.com/Yuan-ManX/open-motion/pulls) with a template, editor improvement or translation. A short preview helps reviewers see changes in motion.
+## More ways to create
 
-[MIT License](./LICENSE)
+| Start with | What you can do |
+| --- | --- |
+| **A code snippet** | Turn up to 64 lines of source into animated scenes with line numbers. Change the transitions and switch between landscape, portrait and square. Importing code never runs it. |
+| **A layer** | Add a shader, tune its glow and preview it on the canvas. [See a lighting study](./assets/readme/shader.webp). |
+| **An existing project** | Find a project by name and duplicate it to try a new direction. Revisit draft takes to compare earlier edits. |
+| **A finished sequence** | Render MP4, WebM or GIF, or share standalone HTML. For UI motion, export CSS, React, Framer, JSON or Lottie and check the result in the target player. |
+
+[Explore Motion Lab](https://yuan-manx.github.io/open-motion/#lab) · [Step through the ECHO title sequence](https://yuan-manx.github.io/open-motion/#studio) · [Compare three timing patterns](./assets/readme/pulse.webp)
+
+## Quick start
+
+You can retime **Orbit** and remix **Phase** locally **without an API key**. The editor starts in English. Use the globe menu for **简体中文 · 日本語 · 한국어 · Español**. Your choice is remembered in this browser.
+
+<details>
+<summary><strong>Run locally</strong> · Node.js 22.12+ and npm</summary>
+
+[Download the source](https://github.com/Yuan-ManX/open-motion/archive/refs/heads/main.zip) and unzip it, or clone the repository. From the project root, run `npm ci` and then `npm run dev`. Open the [editor](http://localhost:6001/).
+
+- **AI generation** — Connect a model in **Settings** for custom scenes and open-ended edits. The built-in Mock agent handles preset requests.
+- **Video rendering** — Install Chrome or Chromium and FFmpeg. Embed remote media before rendering offline.
+
+</details>
+
+## Roadmap & contributing
+
+Next we’re exploring notes on frame ranges and reusable camera moves for 3D shots.
+
+[Suggest a feature or report a bug](https://github.com/Yuan-ManX/open-motion/issues) · [Contribute a template, translation or editor change](https://github.com/Yuan-ManX/open-motion/pulls) · [MIT license](./LICENSE)
+
+For a motion change, include a short before-and-after clip and the steps to reproduce it.
