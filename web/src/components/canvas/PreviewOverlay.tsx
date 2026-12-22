@@ -1,112 +1,122 @@
-import { useEffect, useMemo, useState } from "react";
-import { useProjectStore } from "../../store/projectStore.js";
+import "../../styles/screen.css";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { previewTiming, type MotionProject } from "@openmotion/shared";
+import { exportHtml } from "../../api/endpoints.js";
+import { useT } from "../../i18n/locale.js";
+import { saveProjectPoster, useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
-import { renderSpec } from "../../motion/cssRenderer.js";
+import { DraftPlayer, type DraftPlayback } from "../chat/DraftPlayer.js";
 
-/**
- * Fullscreen preview overlay. Renders the animation in isolation without
- * editor chrome. Closes on Esc, backdrop click, or the close button.
- */
 export function PreviewOverlay() {
-  const open = useUiStore((s) => s.previewOpen);
-  const setOpen = useUiStore((s) => s.setPreviewOpen);
-  const components = useProjectStore((s) => s.components);
-  const canvasSize = useUiStore((s) => s.canvasSize);
-  const background = useProjectStore(s => s.project?.tokens.artboardBackground);
-  const playbackSpeed = useUiStore((s) => s.playbackSpeed);
-  const [replayKey, setReplayKey] = useState(0);
+  const open = useUiStore(s=>s.previewOpen);
+  const project = useProjectStore(s=>s.project);
+  return open && project ? <Screening key={project.id} project={project}/> : null;
+}
 
-  const visibleComponents = useMemo(
-    () => components.filter((c) => c.playState !== "paused"),
-    [components],
-  );
-
-  const { css, nodes } = useMemo(
-    () => renderSpec(visibleComponents, playbackSpeed),
-    [visibleComponents, replayKey, playbackSpeed],
-  );
-
-  useEffect(() => {
-    if (!open) return;
-    setReplayKey((k) => k + 1);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+function Screening({project}:{project:MotionProject}) {
+  const tr=useT();
+  const dialog=useRef<HTMLDialogElement>(null);
+  const player=useRef<DraftPlayback>(null);
+  const displayed=useRef(0);
+  const components=useProjectStore(s=>s.components);
+  const busy=useProjectStore(s=>s.loading || s.historyBusy);
+  const size=useUiStore(s=>s.canvasSize);
+  const speed=useUiStore(s=>s.playbackSpeed);
+  const close=()=>useUiStore.getState().setPreviewOpen(false);
+  const timing=useMemo(()=>previewTiming(components,project),[components,project]);
+  const requested=useUiStore(s=>s.previewPosterMs);
+  const [compare,setCompare]=useState(()=>requested!==undefined || matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [pin,setPin]=useState<number|undefined>(requested ??
+    (typeof project.tokens.reducedMotionPosterMs==="number" ? timing.poster : undefined));
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState("");
+  const poster=timing.sample(pin ?? timing.automatic);
+  const changed=poster!==timing.poster || (pin===undefined && project.tokens.reducedMotionPosterMs!==undefined);
+  const hasMedia=components.some(c=>c.style._tag==="video" || c.style._tag==="audio");
+  const label=timing.fps ? "F"+String(Math.round(poster*timing.fps/1000)).padStart(3,"0") : poster+" ms";
+  const view={layers:components,width:size.width,height:size.height,duration:timing.duration,
+    background:String(project.tokens.artboardBackground || ""),fps:timing.fps};
+  useLayoutEffect(()=>{
+    const el=dialog.current!;
+    el.showModal();
+    return ()=>el.close();
+  },[]);
+  useLayoutEffect(()=>{
+    const preference=matchMedia("(prefers-reduced-motion: reduce)");
+    const pause=()=>{
+      if(preference.matches){
+        setCompare(true);
+        player.current?.seek(Math.floor(timing.sample(requested??timing.poster)));
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, setOpen]);
+    if(requested!==undefined) player.current?.seek(Math.floor(timing.sample(requested)));
+    else pause();
+    preference.addEventListener("change",pause);
+    return ()=>{
+      preference.removeEventListener("change",pause);
+    };
+  },[timing,requested]);
 
-  if (!open) return null;
+  async function savePoster(){
+    setError("");
+    if(!await saveProjectPoster(project,components,pin===undefined ? undefined : poster)) {
+      setError(tr("Could not save the frame. Reopen the project."));
+    }
+  }
 
-  const scale = Math.min((window.innerWidth - 40) / canvasSize.width, (window.innerHeight - 120) / canvasSize.height);
+  async function download(){
+    setSaving(true);
+    setError("");
+    try {
+      const {html}=await exportHtml(project.id,poster);
+      const url=URL.createObjectURL(new Blob([html],{type:"text/html"}));
+      const link=document.createElement("a");
+      link.href=url;
+      link.download="openmotion-"+Math.round(poster)+"ms.html";
+      link.click();
+      window.setTimeout(()=>URL.revokeObjectURL(url),30000);
+    } catch {
+      setError(tr("HTML export failed. Try again."));
+    } finally {
+      setSaving(false);
+    }
+  }
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/90 backdrop-blur-sm fade-in-up"
-      onClick={() => setOpen(false)}
-    >
-      <style>{css}</style>
-
-      {/* Close button */}
-      <button
-        onClick={() => setOpen(false)}
-        className="absolute top-4 right-4 w-10 h-10 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white text-lg transition-colors"
-        title="Close preview (Esc)"
-        aria-label="Close fullscreen preview"
-      >
-        ✕
-      </button>
-
-      {/* Replay button */}
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          setReplayKey((k) => k + 1);
-        }}
-        className="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-sm font-medium transition-colors"
-        title="Replay animation"
-        aria-label="Replay animation"
-      >
-        ▶ Replay
-      </button>
-
-      {/* Canvas */}
-      <div
-        key={replayKey}
-        onClick={(e) => e.stopPropagation()}
-        className="relative shrink-0 overflow-hidden"
-        style={{
-          width: canvasSize.width,
-          height: canvasSize.height,
-          transform: `scale(${scale})`,
-          transformOrigin: "center center",
-          background: background ? String(background) : "radial-gradient(120% 120% at 50% 0%, #161616 0%, #000000 60%)",
-          borderRadius: 12,
-          outline: "1px solid #262626",
-          boxShadow: "0 20px 80px rgba(0,0,0,0.6)",
-        }}
-      >
-        <div className="absolute inset-0">
-          {nodes.map((node) => {
-            const Tag = node.tag as keyof JSX.IntrinsicElements;
-            return (
-              <Tag key={node.componentId} className={node.className} data-om-name={node.name}>
-                {node.content}
-              </Tag>
-            );
-          })}
+  return <dialog ref={dialog} className="motion-screen" aria-label={tr("Preview Mode")}
+    onCancel={close} onKeyDown={e=>e.stopPropagation()}>
+    <header>
+      <strong>{project.name}</strong><span>{size.width} × {size.height} · {speed}×</span>
+      <button aria-pressed={compare} onClick={()=>setCompare(!compare)}>{tr("Reduced motion")}</button>
+      <button onClick={close} aria-label={tr("Close fullscreen preview")} title={tr("Close preview (Esc)")}>✕</button>
+    </header>
+    <div className="screen-views" data-compare={compare}>
+      <section>
+        <div><strong>{tr("Original")}</strong>
+          <button aria-label={tr("Replay animation")} onClick={()=>player.current?.playFrom(0)}>↻ {tr("Replay")}</button>
         </div>
-      </div>
-
-      {/* Info badge */}
-      <div className="absolute top-4 left-4 flex items-center gap-2 text-white/60 text-xs">
-        <span className="inline-block w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
-        <span>Preview Mode</span>
-        <span className="text-white/30">·</span>
-        <span className="font-mono">{canvasSize.width}×{canvasSize.height}</span>
-        <span className="text-white/30">·</span>
-        <span className="font-mono">{playbackSpeed}×</span>
-      </div>
+        <DraftPlayer {...view} playback={player} speed={speed} onTime={ms=>{displayed.current=ms;}}/>
+      </section>
+      {compare && <section>
+        <div><strong>{tr("Reduced motion")}</strong><output>{label}</output>
+          <button onClick={()=>player.current?.seek(Math.floor(poster))}>{tr("Go to frame")}</button></div>
+        <DraftPlayer {...view} stillMs={poster}/>
+        <div className="screen-picker">
+          <button onClick={()=>{
+            const ms=timing.sample(displayed.current);
+            player.current?.seek(Math.floor(ms));
+            setPin(ms);
+          }}>{tr("Use current frame")}</button>
+          <button disabled={pin===undefined} onClick={()=>{setPin(undefined);setError("");}}>{tr("Reset")}</button>
+        </div>
+      </section>}
     </div>
-  );
+    {compare && <footer>
+      <span role="status">{error || tr(hasMedia ? "Only layer animations are frozen. Media playback is separate."
+        : "HTML shows this frame when reduced motion is enabled.")}</span>
+      <button disabled={!changed || busy || saving} onClick={savePoster}>{tr("Save to project")}</button>
+      <button className="motion-primary" disabled={busy || saving || !components.length} onClick={download}>
+        {saving?tr("Saving…"):tr("Export HTML")} ↓
+      </button>
+    </footer>}
+  </dialog>;
 }

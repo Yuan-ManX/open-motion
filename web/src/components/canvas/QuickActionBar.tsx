@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import type { ComponentBox } from "./MultiSelectGizmo.js";
 import { LayerIcon } from "../common/LayerControls.js";
 import { useEffect, useRef, useState } from "react";
@@ -13,6 +14,7 @@ import type { MagicSuggestion } from "../../api/endpoints.js";
  * lock, z-order, and solo.
  */
 export function QuickActionBar({ box }: { box: ComponentBox }) {
+  const tr = useT();
   const selectedId = useUiStore((s) => s.selectedComponentId);
   const components = useProjectStore((s) => s.components);
   const projectId = useProjectStore((s) => s.projectId);
@@ -165,7 +167,7 @@ export function QuickActionBar({ box }: { box: ComponentBox }) {
       <button
         className={`${buttonClass} ${magicOpen ? "text-black bg-accent hover:bg-accent2" : ""}`}
         onClick={() => void openMagic()}
-        title="AI improvements"
+        title={tr("AI improvements")}
         aria-label="Show AI improvement suggestions"
         aria-expanded={magicOpen}
       >
@@ -177,15 +179,15 @@ export function QuickActionBar({ box }: { box: ComponentBox }) {
       <button
         className={buttonClass}
         onClick={handleDuplicate}
-        title="Duplicate"
-        aria-label="Duplicate component"
+        title={tr("Duplicate")}
+        aria-label={tr("Duplicate component")}
       >
         ⧉
       </button>
       <button
         className={`${buttonClass} ${isLocked ? "text-gray-100 bg-panel2" : ""}`}
         onClick={() => toggleLock(selectedId)}
-        title={isLocked ? "Unlock" : "Lock"}
+        title={isLocked ? tr("Unlock") : tr("Lock")}
         aria-label={isLocked ? "Unlock component" : "Lock component"}
         aria-pressed={isLocked}
       >
@@ -194,7 +196,7 @@ export function QuickActionBar({ box }: { box: ComponentBox }) {
       <button
         className={`${buttonClass} ${isSoloed ? "text-gray-100 bg-panel2" : ""}`}
         onClick={() => setSoloedId(isSoloed ? null : selectedId)}
-        title={isSoloed ? "Un-solo" : "Solo"}
+        title={isSoloed ? tr("Un-solo") : tr("Solo")}
         aria-label={isSoloed ? "Un-solo component" : "Solo component"}
         aria-pressed={isSoloed}
       >
@@ -204,32 +206,32 @@ export function QuickActionBar({ box }: { box: ComponentBox }) {
       <button
         className={buttonClass}
         onClick={() => void handleZOrder("forward")}
-        title="Bring forward"
-        aria-label="Bring forward"
+        title={tr("Bring forward")}
+        aria-label={tr("Bring forward")}
       >
         ▲
       </button>
       <button
         className={buttonClass}
         onClick={() => void handleZOrder("backward")}
-        title="Send backward"
-        aria-label="Send backward"
+        title={tr("Send backward")}
+        aria-label={tr("Send backward")}
       >
         ▼
       </button>
       <button
         className={buttonClass}
         onClick={() => void handleZOrder("to-front")}
-        title="Bring to front"
-        aria-label="Bring to front"
+        title={tr("Bring to front")}
+        aria-label={tr("Bring to front")}
       >
         ⤒
       </button>
       <button
         className={buttonClass}
         onClick={() => void handleZOrder("to-back")}
-        title="Send to back"
-        aria-label="Send to back"
+        title={tr("Send to back")}
+        aria-label={tr("Send to back")}
       >
         ⤓
       </button>
@@ -237,8 +239,8 @@ export function QuickActionBar({ box }: { box: ComponentBox }) {
       <button
         className={`${buttonClass} hover:text-red-400`}
         onClick={handleDelete}
-        title="Delete"
-        aria-label="Delete component"
+        title={tr("Delete")}
+        aria-label={tr("Delete component")}
       >
         ✕
       </button>
@@ -249,14 +251,14 @@ export function QuickActionBar({ box }: { box: ComponentBox }) {
           style={{ transform: `translateX(-50%) scale(${canvasZoom})`, transformOrigin: "top center" }}
         >
           <div className="px-2 py-1.5 flex items-center justify-between">
-            <span className="font-semibold text-gray-100">AI improvements</span>
+            <span className="font-semibold text-gray-100">{tr("AI improvements")}</span>
             {magic && magic.length > 0 && (
               <span className="text-[10px] text-gray-400">{magic.length} suggested</span>
             )}
           </div>
           <div className="border-t border-edge my-0.5" />
           {magicLoading ? (
-            <div className="px-2 py-2 text-gray-400">Analyzing…</div>
+            <div className="px-2 py-2 text-gray-400">{tr("Analyzing…")}</div>
           ) : magic && magic.length === 0 ? (
             <div className="px-2 py-2 text-gray-400">
               No improvements suggested — this component looks polished.

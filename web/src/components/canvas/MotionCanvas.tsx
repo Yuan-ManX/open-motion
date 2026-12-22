@@ -1,3 +1,5 @@
+import { useT } from "../../i18n/locale.js";
+import { SpatialCanvas } from "../canvas/SpatialCanvas.js";
 import { InsertTools, type Shape } from "./InsertTools.js";
 import { useLayoutEffect, useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { commitCanvasEdit, useProjectStore } from "../../store/projectStore.js";
@@ -42,6 +44,7 @@ function keyframeOpacity(kf: Keyframe): number {
 }
 
 export function MotionCanvas() {
+  const tr = useT();
   const components = useProjectStore((s) => s.components);
   const loading = useProjectStore((s) => s.loading);
   const isStreaming = useChatStore((s) => s.isStreaming);
@@ -592,7 +595,7 @@ export function MotionCanvas() {
       <div className="canvas-header">
       {projectId && <InsertTools key={projectId} insert={handleAddShape}/>}
       <div className="canvas-tools px-3 py-1.5 border-b border-edge flex items-center gap-2 bg-panel flex-shrink-0">
-        <span className="text-[10px] uppercase tracking-wide text-gray-500">Canvas</span>
+        <span className="text-[10px] uppercase tracking-wide text-gray-500">{tr("Canvas")}</span>
         <div className="flex items-center gap-1">
           {(["width","height"] as const).map(axis => (
             <label key={axis} className="canvas-dimension">
@@ -615,34 +618,34 @@ export function MotionCanvas() {
                 }}/>
             </label>
           ))}
-          <label className="tool-picker" title="Artboard presets">
+          <label className="tool-picker" title={tr("Artboard presets")}>
             ▾
-            <select aria-label="Artboard presets" value="" onChange={event => {
+            <select aria-label={tr("Artboard presets")} value="" onChange={event => {
               const [width,height] = event.target.value.split("x").map(Number);
               resizeBoard({width,height});
             }}>
-              <option value="" disabled>Canvas</option>
+              <option value="" disabled>{tr("Canvas")}</option>
               {["640x360","1280x720","1920x1080","1080x1920","1080x1080","1080x1350"].map(value =>
                 <option key={value} value={value}>{value.replace("x"," × ")}</option>)}
             </select>
           </label>
         </div>
         <div className="ml-auto flex items-center gap-1">
-          <button onClick={() => setShowGrid((v) => !v)} className={`px-2 py-0.5 text-[10px] rounded ${showGrid ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle grid" aria-label="Toggle grid" aria-pressed={showGrid}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M4 4h16v16H4ZM4 12h16M12 4v16"/></svg></button>
-          <button onClick={() => setSnapToGrid(!snapToGrid)} className={`px-2 py-0.5 text-[10px] rounded ${snapToGrid ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Snap to grid" aria-label="Toggle snap to grid" aria-pressed={snapToGrid}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M4 4v9a8 8 0 0 0 16 0V4h-5v9a3 3 0 0 1-6 0V4ZM4 8h5m6 0h5"/></svg></button>
-          <button onClick={() => setShowRulers(!showRulers)} className={`px-2 py-0.5 text-[10px] rounded ${showRulers ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle rulers" aria-label="Toggle rulers" aria-pressed={showRulers}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 6h18v12H3ZM7 6v6m5-6v3m5-3v6"/></svg></button>
-          <button onClick={() => setOnionSkin({ enabled: !onionSkin.enabled })} className={`px-2 py-0.5 text-[10px] rounded ${onionSkin.enabled ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle onion skin" aria-label="Toggle onion skin" aria-pressed={onionSkin.enabled}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M15 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0M21 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0"/></svg></button>
-          <button onClick={() => setShowMotionPaths(!showMotionPaths)} className={`px-2 py-0.5 text-[10px] rounded ${showMotionPaths ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle motion paths" aria-label="Toggle motion paths" aria-pressed={showMotionPaths}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 18C8 -14 16 38 22 6"/></svg></button>
-          <button onClick={() => setShowPerformanceMonitor(!showPerformanceMonitor)} className={`px-2 py-0.5 text-[10px] rounded ${showPerformanceMonitor ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title="Toggle performance monitor" aria-label="Toggle performance monitor" aria-pressed={showPerformanceMonitor}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 12H7L10 4l4 16 3-8h5"/></svg></button>
-          <button onClick={() => setPreviewOpen(true)} className="px-2 py-0.5 text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded" title="Fullscreen preview" aria-label="Open fullscreen preview"><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
+          <button onClick={() => setShowGrid((v) => !v)} className={`px-2 py-0.5 text-[10px] rounded ${showGrid ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title={tr("Toggle grid")} aria-label={tr("Toggle grid")} aria-pressed={showGrid}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M4 4h16v16H4ZM4 12h16M12 4v16"/></svg></button>
+          <button onClick={() => setSnapToGrid(!snapToGrid)} className={`px-2 py-0.5 text-[10px] rounded ${snapToGrid ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title={tr("Snap to grid")} aria-label={tr("Toggle snap to grid")} aria-pressed={snapToGrid}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M4 4v9a8 8 0 0 0 16 0V4h-5v9a3 3 0 0 1-6 0V4ZM4 8h5m6 0h5"/></svg></button>
+          <button onClick={() => setShowRulers(!showRulers)} className={`px-2 py-0.5 text-[10px] rounded ${showRulers ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title={tr("Toggle rulers")} aria-label={tr("Toggle rulers")} aria-pressed={showRulers}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 6h18v12H3ZM7 6v6m5-6v3m5-3v6"/></svg></button>
+          <button onClick={() => setOnionSkin({ enabled: !onionSkin.enabled })} className={`px-2 py-0.5 text-[10px] rounded ${onionSkin.enabled ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title={tr("Toggle onion skin")} aria-label={tr("Toggle onion skin")} aria-pressed={onionSkin.enabled}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M15 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0M21 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0"/></svg></button>
+          <button onClick={() => setShowMotionPaths(!showMotionPaths)} className={`px-2 py-0.5 text-[10px] rounded ${showMotionPaths ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title={tr("Toggle motion paths")} aria-label={tr("Toggle motion paths")} aria-pressed={showMotionPaths}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 18C8 -14 16 38 22 6"/></svg></button>
+          <button onClick={() => setShowPerformanceMonitor(!showPerformanceMonitor)} className={`px-2 py-0.5 text-[10px] rounded ${showPerformanceMonitor ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title={tr("Toggle performance monitor")} aria-label={tr("Toggle performance monitor")} aria-pressed={showPerformanceMonitor}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M2 12H7L10 4l4 16 3-8h5"/></svg></button>
+          <button onClick={() => setPreviewOpen(true)} className="px-2 py-0.5 text-[10px] text-gray-500 hover:text-accent bg-panel2 border border-edge rounded" title={tr("Fullscreen preview")} aria-label={tr("Open fullscreen preview")}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
           <div className="flex items-center border border-edge rounded overflow-hidden">
-            <button onClick={zoomOut} className="w-6 h-6 flex items-center justify-center text-xs text-gray-400 hover:text-accent bg-panel2" title="Zoom out" aria-label="Zoom out">−</button>
+            <button onClick={zoomOut} className="w-6 h-6 flex items-center justify-center text-xs text-gray-400 hover:text-accent bg-panel2" title={tr("Zoom out")} aria-label={tr("Zoom out")}>−</button>
             <span className="text-[10px] text-gray-500 font-mono w-10 text-center bg-panel border-l border-r border-edge py-0.5">{Math.round(canvasZoom * 100)}%</span>
-            <button onClick={zoomIn} className="w-6 h-6 flex items-center justify-center text-xs text-gray-400 hover:text-accent bg-panel2" title="Zoom in" aria-label="Zoom in">+</button>
+            <button onClick={zoomIn} className="w-6 h-6 flex items-center justify-center text-xs text-gray-400 hover:text-accent bg-panel2" title={tr("Zoom in")} aria-label={tr("Zoom in")}>+</button>
           </div>
-          <button onClick={fitToScreen} className="px-2 py-0.5 text-[10px] text-gray-400 hover:text-accent bg-panel2 border border-edge rounded" title="Fit to screen" aria-label="Fit to screen">Fit</button>
-          <button onClick={frameSelected} className="px-2 py-0.5 text-[10px] text-gray-400 hover:text-accent bg-panel2 border border-edge rounded" title="Frame selected" aria-label="Frame selected">▤</button>
-          <button onClick={triggerReplay} className="ml-1 px-2.5 py-0.5 text-[10px] rounded bg-accent hover:bg-accent2 text-black font-medium" title="Replay (Shift+R)" aria-label="Replay animation">▶ Replay</button>
+          <button onClick={fitToScreen} className="px-2 py-0.5 text-[10px] text-gray-400 hover:text-accent bg-panel2 border border-edge rounded" title={tr("Fit to screen")} aria-label={tr("Fit to screen")}>{tr("Fit")}</button>
+          <button onClick={frameSelected} className="px-2 py-0.5 text-[10px] text-gray-400 hover:text-accent bg-panel2 border border-edge rounded" title={tr("Frame selected")} aria-label={tr("Frame selected")}>▤</button>
+          <button onClick={triggerReplay} className="ml-1 px-2.5 py-0.5 text-[10px] rounded bg-accent hover:bg-accent2 text-black font-medium" title={tr("Replay (Shift+R)")} aria-label={tr("Replay animation")}>{tr("▶ Replay")}</button>
         </div>
       </div>
 
@@ -703,7 +706,7 @@ export function MotionCanvas() {
                 animation: "om-pulse 1.2s ease-in-out infinite",
               }}
             />
-            AGENT WORKING
+            {tr("AGENT WORKING")}
           </div>
         )}
         <style>{`
@@ -731,7 +734,7 @@ export function MotionCanvas() {
         )}
         {loading && (
           <div className="absolute inset-0 flex items-center justify-center">
-            <div className="text-gray-500 text-sm animate-pulse">Loading project…</div>
+            <div className="text-gray-500 text-sm animate-pulse">{tr("Loading project…")}</div>
           </div>
         )}
         {!loading && nodes.length === 0 && (
@@ -873,7 +876,7 @@ export function MotionCanvas() {
                   {...mediaProps}
                   {...eventHandlers}
                 >
-                  {isMediaTag ? null : node.content}
+                  {isMediaTag ? null : node.spatial ? <SpatialCanvas value={node.spatial}/> : node.content}
                 </Tag>
               );
             })}
