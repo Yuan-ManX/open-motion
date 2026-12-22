@@ -37,7 +37,7 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   return (await res.json()) as T;
 }
 
-export const apiGet = <T>(path: string): Promise<T> => request<T>("GET", path);
+export const apiGet = <T>(path: string, signal?: AbortSignal): Promise<T> => request<T>("GET", path, undefined, signal);
 export const apiPost = <T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> => request<T>("POST", path, body, signal);
 export const apiPut = <T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> => request<T>("PUT", path, body);
 export const apiPatch = <T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> => request<T>("PATCH", path, body);

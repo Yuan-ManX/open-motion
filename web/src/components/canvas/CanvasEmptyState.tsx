@@ -1,3 +1,5 @@
+import { useT } from "../../i18n/locale.js";
+import { openSpatial } from "../chat/videoSession.js";
 import { compileDraft, studies, study } from "@openmotion/shared";
 import { DraftPlayer } from "../chat/DraftPlayer.js";
 import { openDraft } from "../chat/DraftStudio.js";
@@ -32,6 +34,7 @@ const EXAMPLE_PROMPTS: QuickStart[] = [
 ];
 
 export function CanvasEmptyState() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const loadProject = useProjectStore((s) => s.loadProject);
   const send = useChatStore((s) => s.send);
@@ -61,24 +64,25 @@ export function CanvasEmptyState() {
   return <div data-empty-state className="motion-start" onMouseDown={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
     <section>
       <div className="study-nav">
-        <span>Motion studies</span>
-        {studies.map(name=><button key={name} aria-pressed={name===active} onClick={()=>setActive(name)}>{name}</button>)}
+        <span>{tr("Motion studies")}</span>
+        {studies.map(name=><button key={name} aria-pressed={name===active} onClick={()=>setActive(name)}>{tr(name)}</button>)}
       </div>
       <DraftPlayer compact layers={layers} width={640} height={360} duration={draft.durationMs}/>
       <div className="study-open">
-        <button disabled={streaming || busy} onClick={()=>openDraft()}>✦ Design with AI</button>
-        <button disabled={streaming || busy} onClick={()=>openDraft({sample:draft})}>Remix {active} ↗</button>
+        <button disabled={streaming || busy} onClick={()=>openDraft()}>{tr("✦ Design with AI")}</button>
+        <button disabled={streaming || busy} onClick={()=>openDraft({sample:draft})}>{tr("Remix")} {tr(active)} ↗</button>
       </div>
       <div className="motion-presets">
         {(examples ? EXAMPLE_PROMPTS : QUICK_STARTS).map((item,i) =>
-          <button key={item.label} title={item.hint} disabled={busy || streaming} onClick={() => handleQuickStart(item.prompt)}>
+          <button key={item.label} title={tr(item.hint)} disabled={busy || streaming} onClick={() => handleQuickStart(item.prompt)}>
             <span aria-hidden="true" className={examples ? "" : "sample-"+i}>{item.icon}</span>
-            {item.label}
+            {tr(item.label)}
           </button>)}
       </div>
-      {error && <p role="alert">Could not start. Try again.</p>}
+      {error && <p role="alert">{tr("Could not start. Try again.")}</p>}
+      <button className="starter-toggle" disabled={streaming||busy} onClick={()=>openSpatial()}>{tr("◇ 3D stage")}</button>
       <button className="starter-toggle" aria-pressed={examples} onClick={() => setExamples(!examples)}>
-        {examples ? "← Quick starts" : "More examples →"}
+        {examples ? tr("← Quick starts") : tr("More examples →")}
       </button>
     </section>
   </div>;

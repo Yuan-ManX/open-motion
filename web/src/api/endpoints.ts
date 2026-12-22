@@ -114,8 +114,8 @@ export const deleteSkill = (id: string) => apiDelete<void>(`/skills/${id}`);
 export const invokeSkill = (id: string, args: { easing?: unknown; durationMs?: number; iterationCount?: number | string }) =>
   apiPost<{ html: string }>(`/skills/${id}/invoke`, args);
 
-export const exportHtml = (projectId: string) =>
-  apiPost<{ html: string; url: string; filename: string }>(`/projects/${projectId}/export/html`);
+export const exportHtml = (projectId: string, posterMs?: number) =>
+  apiPost<{ html: string; url: string; filename: string }>(`/projects/${projectId}/export/html`, {posterMs});
 
 // ---------------------------------------------------------------------------
 // Accessibility & Performance reports
@@ -180,10 +180,10 @@ export const getAccessibilityReport = (projectId: string) =>
 
 export const getPerformanceReport = (projectId: string) =>
   apiGet<PerformanceReport>(`/projects/${projectId}/performance`);
-export const exportVideo = (projectId: string, opts: { format?: string; fps?: number; width?: number; height?: number }) =>
-  apiPost<{ jobId: string; status: string }>(`/projects/${projectId}/export/video`, opts);
-export const getVideoJob = (jobId: string) =>
-  apiGet<{ id: string; status: string; filePath: string | null; error: string | null }>(`/exports/jobs/${jobId}`);
+export const exportVideo = (projectId: string, opts: { format?: string; fps?: number; width?: number; height?: number }, signal?: AbortSignal) =>
+  apiPost<{ jobId: string; status: string }>(`/projects/${projectId}/export/video`, opts, signal);
+export const getVideoJob = (jobId: string, signal?: AbortSignal) =>
+  apiGet<{ id: string; status: string; filePath: string | null; error: string | null }>(`/exports/jobs/${jobId}`, signal);
 
 export interface CodeExport {
   code: string;

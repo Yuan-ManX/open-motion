@@ -1,3 +1,5 @@
+import { LanguageMenu } from "./i18n/LanguageMenu.js";
+import { useT } from "./i18n/locale.js";
 import { useEffect, useState } from "react";
 import { useUiStore } from "./store/uiStore.js";
 import * as api from "./api/endpoints.js";
@@ -7,6 +9,7 @@ import { CommandPalette } from "./components/modals/CommandPalette.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 
 export default function App() {
+  const tr = useT();
   const health = useUiStore((s) => s.health);
   const setHealth = useUiStore((s) => s.setHealth);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
@@ -65,30 +68,33 @@ export default function App() {
             <button
               onClick={() => { if (compact) closePanels(); setSidebarCollapsed(!sidebarCollapsed); }}
               className="w-7 h-7 rounded-md text-gray-400 hover:text-gray-200 hover:bg-panel2 flex items-center justify-center transition-colors"
-              title={sidebarCollapsed ? "Show projects" : "Hide projects"}
-              aria-label={sidebarCollapsed ? "Show projects" : "Hide projects"}
+              title={sidebarCollapsed ? tr("Show projects") : tr("Hide projects")}
+              aria-label={sidebarCollapsed ? tr("Show projects") : tr("Hide projects")}
               aria-expanded={!sidebarCollapsed}
             >
               <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" strokeWidth="1.5"><rect x="2" y="3" width="16" height="14" rx="3"/><path d="M8 3v14"/></svg>
             </button>
             <img src="/openmotion-mark.svg" width="30" alt="" /><span className="hidden sm:inline text-sm font-semibold tracking-tight">OpenMotion</span>
-            <span className="hidden lg:inline text-[10px] text-gray-500">AI-Native Motion Design Platform</span>
+            <span className="hidden lg:inline text-[10px] text-gray-500">{tr("AI-Native Motion Design Platform")}</span>
           </div>
+          <div className="studio-tools">
           <div className="workspace-switch">
             {[
               { name: "Agent", active: agent, path: "M7 4v12M4 6h1m-1 3h1", toggle: () => { if (compact) closePanels(); setAgent(!agent); } },
               { name: "Timeline", active: timeline, path: "M2 11h16M5 14h5", toggle: () => setTimeline(!timeline) },
               { name: "Inspector", active: !inspectorHidden, path: "M13 4v12M15 6h1m-1 3h1", toggle: () => { if (compact) closePanels(); hideInspector(!inspectorHidden); } },
-            ].map(item => <button key={item.name} title={item.name} aria-label={item.name} aria-pressed={item.active} onClick={item.toggle}>
+            ].map(item => <button key={item.name} title={tr(item.name)} aria-label={tr(item.name)} aria-pressed={item.active} onClick={item.toggle}>
               <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" fill="none" strokeWidth="1.5"><rect x="2" y="3" width="16" height="14" rx="3"/><path d={item.path}/></svg>
-              <span>{item.name}</span>
+              <span>{tr(item.name)}</span>
             </button>)}
+          </div>
+          <LanguageMenu/>
           </div>
         </nav>
 
         {!ok && (
           <div className="bg-red-950/60 border-b border-red-900 px-4 py-1.5 text-xs text-red-300 text-center">
-            Backend unavailable on :7000 — start it with `npm -w @openmotion/server run dev`.
+            {tr("Backend unavailable on :7000 — start it with `npm -w @openmotion/server run dev`.")}
           </div>
         )}
 
@@ -97,7 +103,7 @@ export default function App() {
             if(compact) closePanels();
             setAgent(true);
           }} />
-          {overlay && <button aria-label="Close panel" className="drawer-shade" onClick={closePanels} />}
+          {overlay && <button aria-label={tr("Close panel")} className="drawer-shade" onClick={closePanels} />}
         </div>
 
         <ShortcutsModal />
