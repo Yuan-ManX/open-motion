@@ -1,4 +1,8 @@
-import { videoExportDefaults } from "@openmotion/shared";
+import { reviewId } from "./reviewNotes.js";
+import { useT } from "../../i18n/locale.js";
+import { RenderReview, type RenderSource } from "./RenderReview.js";
+import { authHeaders, getApiKey } from "../../api/auth.js";
+import { ExportVideoInputSchema, previewTiming, videoExportDefaults, videoDurationMs } from "@openmotion/shared";
 import { useState, useEffect, useRef } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
@@ -9,10 +13,12 @@ type Format = "mp4" | "gif" | "webm";
 type CodeFormat = "css" | "json" | "react" | "framer";
 
 export function ExportDialog() {
+  const tr = useT();
   const open = useUiStore((s) => s.exportOpen);
   const setOpen = useUiStore((s) => s.setExportOpen);
   const health = useUiStore((s) => s.health);
   const projectId = useProjectStore((s) => s.projectId);
+  const hasLayers = useProjectStore(s=>s.components.length>0);
 
   useEffect(() => {
     if (!open) return;
@@ -33,8 +39,10 @@ export function ExportDialog() {
   const [videoStatus, setVideoStatus] = useState<VideoStatus>("idle");
 
   const [videoError, setVideoError] = useState<string | null>(null);
-  const [videoUrl, setVideoUrl] = useState<string | null>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [render, setRender] = useState<RenderSource | null>(null);
+  const [review, setReview] = useState(false);
+  const pollRef = useRef<ReturnType<typeof setTimeout>>();
+  const request = useRef<AbortController>();
 
   const [codeFormat, setCodeFormat] = useState<CodeFormat>("css");
   const [codeResult, setCodeResult] = useState<api.CodeExport | null>(null);
@@ -57,15 +65,16 @@ export function ExportDialog() {
 
   const videoAvailable = !!(health?.puppeteer && health?.ffmpeg);
 
+  const videoOptions = { format, fps, width, height };
+  const validOptions = ExportVideoInputSchema.safeParse(videoOptions).success;
+  const optionError = validOptions ? "" : format === "mp4" && (width % 2 || height % 2)
+    ? "MP4 requires even dimensions." : "Use 1–60 fps and dimensions from 1 to 4096 px.";
+
   useEffect(() => {
     if (!open) {
       setHtmlResult(null);
       setHtmlError(null);
       setHtmlBusy(false);
-      setVideoStatus("idle");
-
-      setVideoError(null);
-      setVideoUrl(null);
       setCodeResult(null);
       setCodeError(null);
       setCodeBusy(false);
@@ -80,18 +89,23 @@ export function ExportDialog() {
       setSkillBusy(false);
       setSkillError(null);
       setSkillResult(null);
-      if (pollRef.current) {
-        clearInterval(pollRef.current);
-        pollRef.current = null;
-      }
     }
   }, [open]);
 
   useEffect(() => {
+    setRender(null);
+    setReview(false);
+    setVideoStatus("idle");
+    setVideoError(null);
     return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
+      request.current?.abort();
+      clearTimeout(pollRef.current);
     };
-  }, []);
+  }, [open, projectId]);
+
+  useEffect(() => () => {
+    if (render?.url.startsWith("blob:")) URL.revokeObjectURL(render.url);
+  }, [render]);
 
   const exportHtml = async () => {
     if (!projectId) return;
@@ -112,46 +126,65 @@ export function ExportDialog() {
   };
 
   const exportVideo = async () => {
-    if (!projectId) return;
+    const { project, components } = useProjectStore.getState();
+    if (!projectId || !project || !validOptions) return;
+    const snapshot = {
+      ...videoOptions, layers: components, size: useUiStore.getState().canvasSize,
+      duration: videoDurationMs(components, project),
+      background: String(project.tokens.artboardBackground || ""),
+    };
+    request.current?.abort();
+    clearTimeout(pollRef.current);
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
     setVideoStatus("pending");
     setVideoError(null);
-    setVideoUrl(null);
+    setRender(null);
+    setReview(false);
 
-    if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
-    try {
-      const { jobId } = await api.exportVideo(projectId, { format, fps, width, height });
-
-      pollRef.current = setInterval(async () => {
-        try {
-          const job = await api.getVideoJob(jobId);
-          setVideoStatus(job.status as VideoStatus);
-          if (job.status === "done") {
-            if (job.filePath) {
-              setVideoUrl(`/api/exports/files/${job.filePath}`);
-            }
-            if (pollRef.current) {
-              clearInterval(pollRef.current);
-              pollRef.current = null;
-            }
-          } else if (job.status === "failed") {
-            setVideoError(job.error ?? "export failed");
-            if (pollRef.current) {
-              clearInterval(pollRef.current);
-              pollRef.current = null;
-            }
-          }
-        } catch {
-          if (pollRef.current) clearInterval(pollRef.current);
-          setVideoStatus("failed");
-          setVideoError("Could not check video job. Check your connection.");
-        }
-      }, 1500);
-    } catch (e) {
+    const fail = (message: string) => {
+      if (signal.aborted) return;
       setVideoStatus("failed");
-      setVideoError(e instanceof Error ? e.message : String(e));
+      setVideoError(message);
+    };
+    try {
+      const { jobId } = await api.exportVideo(projectId, videoOptions, signal);
+      const poll = async () => {
+        if (signal.aborted) return;
+        try {
+          const job = await api.getVideoJob(jobId, signal);
+          if (signal.aborted) return;
+          if (job.status === "failed") return fail(job.error ?? "export failed");
+          if (job.status !== "done") {
+            setVideoStatus("running");
+            pollRef.current = setTimeout(poll, 1200);
+            return;
+          }
+          if (!job.filePath) return fail("export failed");
+          let url = "/api/exports/files/" + encodeURIComponent(job.filePath);
+          // A video element cannot add authorization headers to range requests.
+          if (getApiKey()) {
+            const response = await fetch(url, { headers: authHeaders(), signal });
+            if (!response.ok) return fail("export failed");
+            const file = await response.blob();
+            if (signal.aborted) return;
+            url = URL.createObjectURL(file);
+          }
+          const id=await reviewId({projectId,...snapshot});
+          if(signal.aborted) {
+            if(url.startsWith("blob:"))URL.revokeObjectURL(url);
+            return;
+          }
+          setRender({ ...snapshot, reviewId:id, url, filename: job.filePath });
+          setVideoStatus("done");
+        } catch {
+          fail("Could not check video job. Check your connection.");
+        }
+      };
+      if (!signal.aborted) pollRef.current = setTimeout(poll, 700);
+    } catch (e) {
+      fail(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -295,11 +328,11 @@ export function ExportDialog() {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-edge">
-          <h2 className="text-sm font-semibold text-gray-200">Export</h2>
+          <h2 className="text-sm font-semibold text-gray-200">{tr("Export")}</h2>
           <button
             onClick={() => setOpen(false)}
             className="text-gray-500 hover:text-gray-300 text-lg leading-none"
-            aria-label="Close export dialog"
+            aria-label={tr("Close export dialog")}
           >
             ×
           </button>
@@ -309,15 +342,15 @@ export function ExportDialog() {
           {/* Video export */}
           <section>
             <div className="flex items-center justify-between mb-2">
-              <div className="text-xs uppercase tracking-wide text-gray-500">Video</div>
+              <div className="text-xs uppercase tracking-wide text-gray-500">{tr("Video")}</div>
               {!videoAvailable && (
-                <span className="text-[10px] text-gray-500">requires puppeteer + ffmpeg</span>
+                <span className="text-[10px] text-gray-500">{tr("requires puppeteer + ffmpeg")}</span>
               )}
             </div>
 
             <div className="grid grid-cols-4 gap-2 mb-2">
               <div>
-                <label className="text-[10px] text-gray-500">Format</label>
+                <label className="text-[10px] text-gray-500">{tr("Format")}</label>
                 <select
                   className={inputCls}
                   value={format}
@@ -342,11 +375,12 @@ export function ExportDialog() {
                 />
               </div>
               <div>
-                <label className="text-[10px] text-gray-500">Width</label>
+                <label className="text-[10px] text-gray-500">{tr("Width")}</label>
                 <input
                   type="number"
-                  min={64}
-                  step={16}
+                  min={format === "mp4" ? 2 : 1}
+                  max={4096}
+                  step={format === "mp4" ? 2 : 1}
                   className={inputCls}
                   value={width}
                   onChange={(e) => setWidth(Number(e.target.value))}
@@ -354,11 +388,12 @@ export function ExportDialog() {
                 />
               </div>
               <div>
-                <label className="text-[10px] text-gray-500">Height</label>
+                <label className="text-[10px] text-gray-500">{tr("Height")}</label>
                 <input
                   type="number"
-                  min={64}
-                  step={16}
+                  min={format === "mp4" ? 2 : 1}
+                  max={4096}
+                  step={format === "mp4" ? 2 : 1}
                   className={inputCls}
                   value={height}
                   onChange={(e) => setHeight(Number(e.target.value))}
@@ -371,24 +406,29 @@ export function ExportDialog() {
               onClick={exportVideo}
               disabled={
                 !projectId ||
-                !videoAvailable ||
+                !videoAvailable || !validOptions ||
                 videoStatus === "pending" ||
                 videoStatus === "running"
               }
               className="w-full px-3 py-2 rounded-lg bg-panel2 border border-edge hover:border-accent disabled:opacity-40 text-gray-200 text-sm font-medium transition-colors"
             >
               {videoStatus === "pending" || videoStatus === "running"
-                ? `Exporting… (${videoStatus})`
-                : "Export Video"}
+                ? tr("Exporting…")
+                : tr("Export Video")}
             </button>
 
-            {videoError && <p className="text-xs text-red-400 mt-2">{videoError}</p>}
-            {videoStatus === "done" && videoUrl && (
+            {(optionError || videoError) && <p role="alert" className="text-xs text-red-400 mt-2">
+              {tr(optionError || videoError || "")}
+            </p>}
+            {videoStatus === "done" && render && (
               <div className="mt-2 text-xs text-gray-400">
-                Ready:{" "}
-                <a href={videoUrl} download className="text-accent2 underline">
-                  download
+                {tr("Ready:")}{" "}
+                <a href={render.url} download={render.filename} className="text-accent2 underline">
+                  {tr("download")}
                 </a>
+                {render.format !== "gif" && <button type="button" className="review-export"
+                  onClick={() => setReview(true)}>{tr("Compare export")} ↗</button>}
+                {review && <RenderReview source={render} close={() => setReview(false)} />}
               </div>
             )}
           </section>
@@ -397,18 +437,26 @@ export function ExportDialog() {
 
           {/* HTML export */}
           <section>
-            <div className="text-xs uppercase tracking-wide text-gray-500 mb-2">Standalone HTML</div>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-xs uppercase tracking-wide text-gray-500">{tr("Standalone HTML")}</span>
+              {hasLayers && <button className="text-xs text-accent hover:underline" onClick={()=>{
+                const {project,components}=useProjectStore.getState();
+                if (!project) return;
+                setOpen(false);
+                useUiStore.getState().setPreviewOpen(true,previewTiming(components,project).poster);
+              }}>{tr("Compare reduced motion")} ↗</button>}
+            </div>
             <button
               onClick={exportHtml}
               disabled={!projectId || htmlBusy}
               className="w-full px-3 py-2 rounded-lg bg-accent hover:bg-accent2 disabled:opacity-40 text-black text-sm font-medium transition-colors"
             >
-              {htmlBusy ? "Exporting…" : "Export HTML"}
+              {htmlBusy ? tr("Exporting…") : tr("Export HTML")}
             </button>
             {htmlError && <p className="text-xs text-red-400 mt-2">{htmlError}</p>}
             {htmlResult && (
               <div className="mt-2 text-xs text-gray-400">
-                Generated{" "}
+                {tr("Generated")}{" "}
                 <a
                   href={htmlResult.url}
                   target="_blank"
@@ -425,7 +473,7 @@ export function ExportDialog() {
 
           {/* Code export */}
           <section>
-            <div className="text-xs uppercase tracking-wide text-gray-500 mb-2">Code</div>
+            <div className="text-xs uppercase tracking-wide text-gray-500 mb-2">{tr("Code")}</div>
             <div className="flex gap-1 mb-2">
               <button className={tabCls(codeFormat === "css")} onClick={() => setCodeFormat("css")}>
                 CSS
@@ -451,7 +499,7 @@ export function ExportDialog() {
               disabled={!projectId || codeBusy}
               className="w-full px-3 py-2 rounded-lg bg-panel2 border border-edge hover:border-accent disabled:opacity-40 text-gray-200 text-sm font-medium transition-colors"
             >
-              {codeBusy ? "Generating…" : `Export ${codeFormat.toUpperCase()}`}
+              {codeBusy ? tr("Generating…") : `Export ${codeFormat.toUpperCase()}`}
             </button>
             {codeError && <p className="text-xs text-red-400 mt-2">{codeError}</p>}
             {codeResult && (
@@ -463,13 +511,13 @@ export function ExportDialog() {
                       onClick={copyCode}
                       className="text-[10px] px-2 py-0.5 rounded bg-panel2 border border-edge text-gray-300 hover:border-accent"
                     >
-                      {copied ? "Copied ✓" : "Copy"}
+                      {copied ? tr("Copied ✓") : tr("Copy")}
                     </button>
                     <button
                       onClick={downloadCode}
                       className="text-[10px] px-2 py-0.5 rounded bg-panel2 border border-edge text-gray-300 hover:border-accent"
                     >
-                      Download
+                      {tr("Download")}
                     </button>
                   </div>
                 </div>
@@ -486,7 +534,7 @@ export function ExportDialog() {
           <section>
             <div className="text-xs uppercase tracking-wide text-gray-500 mb-2">Lottie JSON</div>
             <p className="text-[10px] text-gray-600 mb-2">
-              Industry-standard animation format for web, mobile, and animation tools.
+              {tr("Industry-standard animation format for web, mobile, and animation tools.")}
             </p>
             <div className="flex items-center gap-2 mb-2">
               <label className="text-[10px] text-gray-500">FPS</label>
@@ -505,7 +553,7 @@ export function ExportDialog() {
               disabled={!projectId || lottieBusy}
               className="w-full px-3 py-2 rounded-lg bg-panel2 border border-edge hover:border-accent disabled:opacity-40 text-gray-200 text-sm font-medium transition-colors"
             >
-              {lottieBusy ? "Generating…" : "Export Lottie"}
+              {lottieBusy ? tr("Generating…") : tr("Export Lottie")}
             </button>
             {lottieError && <p className="text-xs text-red-400 mt-2">{lottieError}</p>}
             {lottieResult && (
@@ -517,13 +565,13 @@ export function ExportDialog() {
                       onClick={copyLottie}
                       className="text-[10px] px-2 py-0.5 rounded bg-panel2 border border-edge text-gray-300 hover:border-accent"
                     >
-                      {lottieCopied ? "Copied ✓" : "Copy"}
+                      {lottieCopied ? tr("Copied ✓") : tr("Copy")}
                     </button>
                     <button
                       onClick={downloadLottie}
                       className="text-[10px] px-2 py-0.5 rounded bg-panel2 border border-edge text-gray-300 hover:border-accent"
                     >
-                      Download
+                      {tr("Download")}
                     </button>
                   </div>
                 </div>
@@ -538,21 +586,21 @@ export function ExportDialog() {
 
           {/* Skill packaging */}
           <section>
-            <div className="text-xs uppercase tracking-wide text-gray-500 mb-2">Skill</div>
+            <div className="text-xs uppercase tracking-wide text-gray-500 mb-2">{tr("Skill")}</div>
             <p className="text-[10px] text-gray-600 mb-2">
-              Package the current project as a reusable Skill unit.
+              {tr("Package the current project as a reusable Skill unit.")}
             </p>
             <div className="space-y-2">
               <input
                 type="text"
-                placeholder="Skill name"
+                placeholder={tr("Skill name")}
                 className={inputCls}
                 value={skillName}
                 onChange={(e) => setSkillName(e.target.value)}
                 disabled={!projectId || skillBusy}
               />
               <textarea
-                placeholder="Description"
+                placeholder={tr("Description")}
                 className={inputCls}
                 rows={2}
                 value={skillDesc}
@@ -561,7 +609,7 @@ export function ExportDialog() {
               />
               <input
                 type="text"
-                placeholder="tags (comma-separated)"
+                placeholder={tr("tags (comma-separated)")}
                 className={inputCls}
                 value={skillTags}
                 onChange={(e) => setSkillTags(e.target.value)}
@@ -573,13 +621,13 @@ export function ExportDialog() {
               disabled={!projectId || skillBusy}
               className="w-full mt-2 px-3 py-2 rounded-lg bg-panel2 border border-edge hover:border-accent disabled:opacity-40 text-gray-200 text-sm font-medium transition-colors"
             >
-              {skillBusy ? "Packaging…" : "Package Skill"}
+              {skillBusy ? tr("Packaging…") : tr("Package Skill")}
             </button>
             {skillError && <p className="text-xs text-red-400 mt-2">{skillError}</p>}
             {skillResult && (
               <div className="mt-2 text-xs text-gray-400">
-                Packaged{" "}
-                <span className="text-accent2 font-mono">{skillResult.name}</span> (id: {skillResult.id}). Find it in the Skills panel.
+                {tr("Packaged")}{" "}
+                <span className="text-accent2 font-mono">{skillResult.name}</span> (id: {skillResult.id}{tr("). Find it in the Skills panel.")}
               </div>
             )}
           </section>
