@@ -195,7 +195,7 @@ useProjectStore.subscribe((current, previous) => {
     ui.clearSelection();
     ui.setSoloedId(null);
     useUiStore.setState({
-      playheadMs:0, timelineActive:!!current.project?.tokens.videoSource,
+      trackTimingPrompt:undefined, previewOpen:false, previewPosterMs:undefined, playheadMs:0, timelineActive:!!current.project?.tokens.videoSource,
       loopPlayback:false, isPlaying:false, playbackRange:null, playbackSpeed:1,
     });
     return;
@@ -286,5 +286,47 @@ export async function commitCanvasEdit(before: MotionComponent[], ids: string[])
     }));
   } finally {
     if (request === loadRequestId) useProjectStore.setState({ historyBusy: false });
+  }
+}
+
+// One drag or timing pass is one compare-and-swap operation and one undo step.
+export async function commitTrackTiming(before: MotionComponent[], next: MotionComponent[]) {
+  const state = useProjectStore.getState();
+  const { projectId, project } = state;
+  if (!projectId || !project || state.components !== before || state.loading || state.historyBusy) return;
+  if (!next.some((c,i) => c.delayMs !== before[i].delayMs || c.durationMs !== before[i].durationMs)) return;
+  return commitTimelineSnapshot({project,components:before},{project,components:next});
+}
+
+export function saveProjectPoster(project: MotionProject, components: MotionComponent[], ms?: number) {
+  const tokens = {...project.tokens};
+  if (ms === undefined) delete tokens.reducedMotionPosterMs;
+  else tokens.reducedMotionPosterMs = ms;
+  return commitTimelineSnapshot({project,components},{project:{...project,tokens},components});
+}
+
+async function commitTimelineSnapshot(expected: MotionSpec, target: MotionSpec) {
+  const {project,components:before}=expected;
+  const state=useProjectStore.getState();
+  const projectId=project.id;
+  if (state.project !== project || state.components !== before || state.loading || state.historyBusy) return false;
+  const request = loadRequestId;
+  useProjectStore.setState({historyBusy:true,historyError:""});
+  try {
+    const saved = await api.restoreHistory(projectId, expected, target);
+    if (request !== loadRequestId) return;
+    const current = useProjectStore.getState();
+    if (current.components !== before || current.project !== project) {
+      await current.loadProject(projectId);
+      return;
+    }
+    current.applySpecUpdate(saved.components, saved.project);
+    return true;
+  } catch (error) {
+    if (request === loadRequestId) useProjectStore.setState({
+      historyError: error instanceof Error ? error.message : "Timing edit failed",
+    });
+  } finally {
+    if (request === loadRequestId) useProjectStore.setState({historyBusy:false});
   }
 }

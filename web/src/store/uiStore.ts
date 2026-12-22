@@ -33,6 +33,8 @@ interface UiState {
   rightPanelCategory: "design" | "motion" | "intel" | "assets" | "output";
   onionSkin: { enabled: boolean; frames: number; opacity: number };
   previewOpen: boolean;
+  previewPosterMs?: number;
+  trackTimingPrompt?: string;
   scrubTime: number | null;
   canvasPan: { x: number; y: number };
   canvasZoom: number;
@@ -84,7 +86,7 @@ interface UiState {
   setRightPanelTab: (tab: "layers" | "inspector" | "effects" | "templates" | "skills" | "states" | "memory" | "versions" | "graph" | "code" | "shader" | "recipe" | "brand" | "capture" | "export" | "lineage" | "specdoc" | "a11y" | "perf" | "storyboard" | "health" | "variants" | "sequencer" | "sandbox" | "intelligence" | "engines" | "storytelling" | "adaptive" | "scenes" | "palette" | "platform" | "cursor" | "causal" | "budget" | "stategraph" | "narrative" | "cognition" | "smarttimeline") => void;
   setRightPanelCategory: (category: "design" | "motion" | "intel" | "assets" | "output") => void;
   setOnionSkin: (patch: Partial<UiState["onionSkin"]>) => void;
-  setPreviewOpen: (open: boolean) => void;
+  setPreviewOpen: (open: boolean, posterMs?:number) => void;
   setScrubTime: (t: number | null) => void;
   setCanvasPan: (pan: { x: number; y: number }) => void;
   setCanvasZoom: (zoom: number) => void;
@@ -193,7 +195,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   setRightPanelTab: (tab) => set({ rightPanelTab: tab, rightPanelCollapsed: false }),
   setRightPanelCategory: (category) => set({ rightPanelCategory: category }),
   setOnionSkin: (patch) => set((s) => ({ onionSkin: { ...s.onionSkin, ...patch } })),
-  setPreviewOpen: (open) => set({ previewOpen: open }),
+  setPreviewOpen: (open, posterMs) => set({ previewOpen: open, previewPosterMs:open ? posterMs : undefined }),
   setScrubTime: (t) => set({ scrubTime: t }),
   setCanvasPan: (pan) => set({ canvasPan: pan }),
   setCanvasZoom: (zoom) => set({ canvasZoom: Math.max(0.1, Math.min(5, zoom)) }),
