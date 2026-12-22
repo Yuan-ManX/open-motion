@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -228,6 +229,7 @@ function PlaybackScrubber({ samples, normalized }: { samples: CaptureSample[]; n
 }
 
 export function MotionCapturePanel() {
+  const tr = useT();
   const project = useProjectStore((s) => s.project);
   const projectId = useProjectStore((s) => s.projectId);
   const selectedComponentId = useUiStore((s) => s.selectedComponentId);
@@ -318,7 +320,7 @@ export function MotionCapturePanel() {
     return (
       <EmptyState
         icon="◇"
-        title="No project loaded"
+        title={tr("No project loaded")}
         hint="Open or create a project to start capturing motion."
       />
     );
@@ -378,7 +380,7 @@ export function MotionCapturePanel() {
                 title="Stop and save the recording"
                 aria-label="Stop recording"
               >
-                Stop
+                {tr("Stop")}
               </button>
             </div>
             {liveSamples.length > 1 && (
@@ -408,7 +410,7 @@ export function MotionCapturePanel() {
               onAction={() => sendAgentMessage(projectId, "Seed motion captures")}
             />
           ) : (
-            <EmptyState icon="?" title="No matches" hint="No captures match your search." />
+            <EmptyState icon="?" title={tr("No matches")} hint="No captures match your search." />
           )
         ) : (
           <div className="divide-y divide-edge">

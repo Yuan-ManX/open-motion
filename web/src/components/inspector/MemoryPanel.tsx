@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useCallback, useEffect, useState } from "react";
 import {
   listMemory,
@@ -163,6 +164,7 @@ function RestraintSection({ projectId }: { projectId: string }) {
 
 /** Memory section — persistent project memory entries with save/search. */
 function MemorySection({ projectId }: { projectId: string }) {
+  const tr = useT();
   const [entries, setEntries] = useState<AgentMemoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -259,7 +261,7 @@ function MemorySection({ projectId }: { projectId: string }) {
             type="text"
             value={newTags}
             onChange={(e) => setNewTags(e.target.value)}
-            placeholder="tags (comma-separated)"
+            placeholder={tr("tags (comma-separated)")}
             className="w-full bg-panel border border-edge rounded px-2 py-1 text-[10px] text-gray-200 placeholder:text-gray-600 focus:outline-none focus:border-gray-500"
           />
           <button
@@ -267,14 +269,14 @@ function MemorySection({ projectId }: { projectId: string }) {
             disabled={busy || !newKey.trim() || !newValue.trim()}
             className="w-full px-2 py-1 rounded bg-accent hover:bg-accent2 disabled:opacity-40 text-black text-[10px] font-medium"
           >
-            {busy ? "Saving…" : "Save Memory"}
+            {busy ? tr("Saving…") : "Save Memory"}
           </button>
         </div>
       )}
 
       {/* Entries list */}
       <div className="flex-1 overflow-y-auto">
-        {loading && <div className="p-3 text-[11px] text-gray-500">Loading…</div>}
+        {loading && <div className="p-3 text-[11px] text-gray-500">{tr("Loading…")}</div>}
         {!loading && entries.length === 0 && (
           <div className="p-3 text-[11px] text-gray-600">
             {query.trim() ? "No matches found." : "No memory entries yet. Save context for the agent to recall across sessions."}
@@ -309,7 +311,7 @@ function MemorySection({ projectId }: { projectId: string }) {
               <button
                 onClick={() => void handleDelete(e.id)}
                 className="text-[9px] text-red-400 hover:text-red-300"
-                title="Delete"
+                title={tr("Delete")}
                 aria-label="Delete memory"
               >
                 ✕
@@ -631,6 +633,7 @@ function GeneratedSkillsSection({ projectId }: { projectId: string }) {
 
 /** Design tokens section — reusable named values for durations, easings, colors, and more. */
 function TokensSection({ projectId }: { projectId: string }) {
+  const tr = useT();
   const [tokens, setTokens] = useState<DesignToken[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<string>("");
@@ -757,7 +760,7 @@ function TokensSection({ projectId }: { projectId: string }) {
             disabled={busy || !newName.trim() || !newValue.trim()}
             className="w-full px-2 py-1 rounded bg-accent hover:bg-accent2 disabled:opacity-40 text-black text-[10px] font-medium"
           >
-            {busy ? "Saving…" : "Save Token"}
+            {busy ? tr("Saving…") : "Save Token"}
           </button>
         </div>
       )}
@@ -780,13 +783,13 @@ function TokensSection({ projectId }: { projectId: string }) {
                     onClick={() => void handleDelete(t.name)}
                     className="flex-1 px-2 py-1 rounded bg-red-600 hover:bg-red-500 text-white text-[10px] font-medium"
                   >
-                    Delete
+                    {tr("Delete")}
                   </button>
                   <button
                     onClick={() => setDeleteName(null)}
                     className="flex-1 px-2 py-1 rounded border border-edge text-gray-400 hover:text-gray-200 text-[10px]"
                   >
-                    Cancel
+                    {tr("Cancel")}
                   </button>
                 </div>
               </div>
@@ -857,6 +860,7 @@ function TokensSection({ projectId }: { projectId: string }) {
 
 /** Pipelines section — browse and delete saved tool-call sequences. */
 function PipelinesSection({ projectId }: { projectId: string }) {
+  const tr = useT();
   const [pipelines, setPipelines] = useState<ToolPipeline[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -918,7 +922,7 @@ function PipelinesSection({ projectId }: { projectId: string }) {
             >
               <span className="text-[9px] text-gray-600">{expanded ? "▼" : "▶"}</span>
               <span className="text-[11px] text-gray-200 font-medium flex-1 truncate">{p.name}</span>
-              <span className="text-[9px] text-gray-600 font-mono">{p.steps.length} steps</span>
+              <span className="text-[9px] text-gray-600 font-mono">{p.steps.length} {tr("steps")}</span>
               {p.usageCount > 0 && (
                 <span className="text-[9px] text-gray-600">×{p.usageCount}</span>
               )}

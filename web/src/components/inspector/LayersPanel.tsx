@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { LayerIcon, useLayerSelection } from "../common/LayerControls.js";
 import { useState, useEffect, useRef, useMemo, useLayoutEffect } from "react";
 import type { Template } from "@openmotion/shared";
@@ -9,6 +10,7 @@ import { useFlipRegistry } from "../../hooks/useMotionValue.js";
 import { EmptyState } from "../common/EmptyState.js";
 
 export function LayersPanel() {
+  const tr = useT();
   const components = useProjectStore((s) => s.components);
   const projectId = useProjectStore((s) => s.projectId);
   const addComponentLocal = useProjectStore((s) => s.addComponentLocal);
@@ -313,11 +315,11 @@ export function LayersPanel() {
       <div className="layer-toolbar">
         <label>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10 10 4 4"/></svg>
-          <input type="search" aria-label="Find layers" placeholder="Find layers" value={search}
+          <input type="search" aria-label={tr("Find layers")} placeholder={tr("Find layers")} value={search}
             onChange={e => setSearch(e.target.value)}
             onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); resetFilters(); } }} />
         </label>
-        <select aria-label="Filter layers" value={filter} onChange={e=>{
+        <select aria-label={tr("Filter layers")} value={filter} onChange={e=>{
           const next=e.target.value;
           setFilter(next);
           if (!next.startsWith("scene:")) return;
@@ -328,11 +330,11 @@ export function LayersPanel() {
           useUiStore.setState({isPlaying:false,playbackRange:null});
           useUiStore.getState().setPlayheadMs(Math.round(start+(end-start)*.65));
         }}>
-          <option value="all">All</option>
-          <option value="visible">Visible</option>
-          <option value="hidden">Hidden</option>
-          <option value="locked">Locked</option>
-          {!!scenes?.length && <optgroup label="Scenes">{scenes.map((s,i)=>
+          <option value="all">{tr("All")}</option>
+          <option value="visible">{tr("Visible")}</option>
+          <option value="hidden">{tr("Hidden")}</option>
+          <option value="locked">{tr("Locked")}</option>
+          {!!scenes?.length && <optgroup label={tr("Scenes")}>{scenes.map((s,i)=>
             <option key={s.id} value={"scene:"+s.id}>{i+1} · {s.name}</option>)}</optgroup>}
         </select>
         {projectId && selectedIds.size >= 2 && (
@@ -343,7 +345,7 @@ export function LayersPanel() {
             }}
             className="text-[10px] text-gray-500 hover:text-accent px-1.5 h-5 flex items-center justify-center rounded hover:bg-panel2"
             title="Group selected (Ctrl+G)"
-            aria-label="Group selected layers"
+            aria-label={tr("Group selected layers")}
           >
             ▢
           </button>
@@ -352,8 +354,8 @@ export function LayersPanel() {
           <button
             onClick={() => setAdding((v) => !v)}
             className="text-xs text-gray-500 hover:text-accent w-5 h-5 flex items-center justify-center rounded hover:bg-panel2"
-            title="Add layer"
-            aria-label="Add layer"
+            title={tr("Add layer")}
+            aria-label={tr("Add layer")}
           >
             +
           </button>
@@ -364,7 +366,7 @@ export function LayersPanel() {
         <div className="px-2 py-2 border-b border-edge space-y-1">
           <input
             type="text"
-            placeholder="Layer name"
+            placeholder={tr("Layer name")}
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleAdd()}
@@ -375,7 +377,7 @@ export function LayersPanel() {
             onChange={(e) => setNewTemplate(e.target.value)}
             className="w-full bg-panel2 border border-edge rounded px-2 py-1 text-xs text-gray-100 focus:outline-none focus:border-accent"
           >
-            <option value="">— pick template —</option>
+            <option value="">{tr("— pick template —")}</option>
             {Object.entries(grouped).map(([cat, list]) => (
               <optgroup key={cat} label={cat}>
                 {list.map((t) => (
@@ -391,26 +393,26 @@ export function LayersPanel() {
             disabled={!newName.trim()}
             className="w-full px-2 py-1 rounded bg-accent hover:bg-accent2 disabled:opacity-40 text-black text-[11px] transition-colors"
           >
-            Add
+            {tr("Add")}
           </button>
         </div>
       )}
 
       <div className="flex-1 overflow-y-auto">
         {filtering && flatList.length === 0 && sorted.length > 0 && (
-          <div className="p-4 text-center text-xs text-gray-400">No matching layers
-            <button className="block mx-auto mt-2 text-accent" onClick={resetFilters}>Clear filters</button>
+          <div className="p-4 text-center text-xs text-gray-400">{tr("No matching layers")}
+            <button className="block mx-auto mt-2 text-accent" onClick={resetFilters}>{tr("Clear filters")}</button>
           </div>
         )}
         {sorted.length === 0 && (
           projectId ? (
             <EmptyState
               icon="≡"
-              title="No layers yet"
-              hint="Add a layer with the + above, or ask the agent to create one."
+              title={tr("No layers yet")}
+              hint={tr("Add a layer with the + above, or ask the agent to create one.")}
             />
           ) : (
-            <EmptyState icon="◇" title="No project loaded" hint="Open a project to see its layers." />
+            <EmptyState icon="◇" title={tr("No project loaded")} hint={tr("Open a project to see its layers.")} />
           )
         )}
         <AnimatePresence duration={200} enterFromScale={0.96} exitToScale={0.96}>
@@ -432,8 +434,8 @@ export function LayersPanel() {
                       ungroupComponentsLocal(item.groupId);
                     }}
                     className="text-[10px] text-gray-600 hover:text-red-400 w-4 flex-shrink-0"
-                    title="Ungroup"
-                    aria-label="Ungroup layers"
+                    title={tr("Ungroup")}
+                    aria-label={tr("Ungroup layers")}
                   >
                     ✕
                   </button>
@@ -483,7 +485,7 @@ export function LayersPanel() {
                     toggleLock(c.id);
                   }}
                   className={`text-[10px] w-4 flex-shrink-0 ${isLocked ? "text-accent" : "text-gray-600 hover:text-gray-300"}`}
-                  title={isLocked ? "Unlock" : "Lock"}
+                  title={isLocked ? tr("Unlock") : tr("Lock")}
                   aria-label={isLocked ? `Unlock layer ${c.name}` : `Lock layer ${c.name}`}
                   aria-pressed={isLocked}
                 >
@@ -495,7 +497,7 @@ export function LayersPanel() {
                     toggleHidden(c.id);
                   }}
                   className="text-[10px] text-gray-500 hover:text-gray-300 w-4 flex-shrink-0"
-                  title={isHidden ? "Show" : "Hide"}
+                  title={isHidden ? tr("Show") : tr("Hide")}
                   aria-label={isHidden ? `Show layer ${c.name}` : `Hide layer ${c.name}`}
                 >
                   <LayerIcon kind="hide" active={isHidden} />
@@ -515,7 +517,7 @@ export function LayersPanel() {
                       onBlur={() => void commitRename()}
                       onClick={(e) => e.stopPropagation()}
                       className="w-full bg-panel2 border border-accent rounded px-1 py-0.5 text-xs text-gray-100 focus:outline-none"
-                      aria-label="Rename layer"
+                      aria-label={tr("Rename layer")}
                     />
                   ) : (
                     <>
@@ -559,7 +561,7 @@ export function LayersPanel() {
                         void handleReorder(c.id, "up");
                       }}
                       className="text-[9px] text-gray-600 hover:text-accent w-3.5"
-                      disabled={filtering} title="Move up"
+                      disabled={filtering} title={tr("Move up")}
                       aria-label={`Move layer ${c.name} up`}
                     >
                       ↑
@@ -570,7 +572,7 @@ export function LayersPanel() {
                         void handleReorder(c.id, "down");
                       }}
                       className="text-[9px] text-gray-600 hover:text-accent w-3.5"
-                      disabled={filtering} title="Move down"
+                      disabled={filtering} title={tr("Move down")}
                       aria-label={`Move layer ${c.name} down`}
                     >
                       ↓
@@ -581,7 +583,7 @@ export function LayersPanel() {
                         void handleDuplicate(c.id);
                       }}
                       className="text-[9px] text-gray-600 hover:text-accent w-3.5"
-                      title="Duplicate layer"
+                      title={tr("Duplicate layer")}
                       aria-label={`Duplicate layer ${c.name}`}
                     >
                       ⧉
@@ -592,7 +594,7 @@ export function LayersPanel() {
                         void handleZOrder(c.id, "to-front");
                       }}
                       className="text-[9px] text-gray-600 hover:text-accent w-3.5"
-                      disabled={filtering} title="Bring to front"
+                      disabled={filtering} title={tr("Bring to front")}
                       aria-label={`Bring layer ${c.name} to front`}
                     >
                       ⤒
@@ -603,7 +605,7 @@ export function LayersPanel() {
                         void handleZOrder(c.id, "to-back");
                       }}
                       className="text-[9px] text-gray-600 hover:text-accent w-3.5"
-                      disabled={filtering} title="Send to back"
+                      disabled={filtering} title={tr("Send to back")}
                       aria-label={`Send layer ${c.name} to back`}
                     >
                       ⤓
@@ -614,7 +616,7 @@ export function LayersPanel() {
                         setConfirmDeleteId(c.id);
                       }}
                       className="text-[10px] text-gray-600 hover:text-red-400 w-3.5"
-                      title="Delete layer"
+                      title={tr("Delete layer")}
                       aria-label={`Delete layer ${c.name}`}
                     >
                       ×
@@ -629,7 +631,7 @@ export function LayersPanel() {
       {sorted.length > 0 && (
         <div className="px-3 py-2 border-t border-edge text-[11px] text-gray-400">
           {filtering ? <button className="text-accent" onClick={resetFilters}>{flatList.length} of {sorted.length} · Clear filters</button>
-            : selectedIds.size ? `${selectedIds.size} selected · Shift to select a range` : "Drag to reorder · Double-click to rename"}
+            : selectedIds.size ? `${selectedIds.size} selected · Shift to select a range` : tr("Drag to reorder · Double-click to rename")}
         </div>
       )}
     </div>

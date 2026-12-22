@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -112,6 +113,7 @@ const PLATFORM_ICONS: Record<string, string> = {
 };
 
 export function ExportPresetsPanel() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const [query, setQuery] = useState("");
 
@@ -128,7 +130,7 @@ export function ExportPresetsPanel() {
   if (!projectId) {
     return (
       <div className="px-4 py-6 text-center text-xs text-gray-600">
-        No project loaded.
+        {tr("No project loaded.")}
       </div>
     );
   }

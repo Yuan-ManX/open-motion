@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useGenerationStore, type GenerationRecord } from "../../store/generationStore.js";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
@@ -8,6 +9,7 @@ function formatTime(ts: number): string {
 }
 
 function GenerationItem({ gen, active }: { gen: GenerationRecord; active: boolean }) {
+  const tr = useT();
   const setActiveGeneration = useGenerationStore((s) => s.setActiveGeneration);
   const selectComponent = useUiStore((s) => s.selectComponent);
   const components = useProjectStore((s) => s.components);
@@ -63,7 +65,7 @@ function GenerationItem({ gen, active }: { gen: GenerationRecord; active: boolea
             fontFamily: "var(--mono)",
           }}
         >
-          {gen.toolCalls.length} tools
+          {gen.toolCalls.length} {tr("tools")}
         </span>
       </div>
       <div

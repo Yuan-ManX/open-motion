@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { authHeaders } from "../../api/auth.js";
 import { useState, useCallback, useEffect } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
@@ -778,6 +779,7 @@ const SECTIONS: { id: Section; label: string }[] = [
  * and offers one-click Agent triggers.
  */
 export function MotionIntelligencePanel() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const components = useProjectStore((s) => s.components);
   const loadProject = useProjectStore((s) => s.loadProject);
@@ -1603,7 +1605,7 @@ export function MotionIntelligencePanel() {
                 {/* Duration + DNA distribution */}
                 <div className="grid grid-cols-2 gap-2">
                   <div className="p-2 bg-panel2 rounded-lg">
-                    <span className="text-[9px] text-gray-500 uppercase tracking-wider">Duration</span>
+                    <span className="text-[9px] text-gray-500 uppercase tracking-wider">{tr("Duration")}</span>
                     <div className="mt-1 space-y-0.5">
                       <div className="flex justify-between text-[10px]">
                         <span className="text-gray-400">Fast</span>
@@ -1767,7 +1769,7 @@ export function MotionIntelligencePanel() {
         {section === "dna" && (
           <div className="px-3 py-2 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Motion DNA</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">{tr("Motion DNA")}</span>
               <button
                 onClick={() => runDna(selectedComponentId)}
                 disabled={loading === "dna" || !selectedComponentId}
@@ -1789,8 +1791,8 @@ export function MotionIntelligencePanel() {
               <div className="space-y-1">
                 <DnaRow label="Easing Family" value={dna.easingFamily} />
                 <DnaRow label="Intensity" value={dna.intensity} />
-                <DnaRow label="Trigger" value={dna.triggerSemantics} />
-                <DnaRow label="Duration" value={`${dna.timingProfile.durationMs}ms`} />
+                <DnaRow label={tr("Trigger")} value={dna.triggerSemantics} />
+                <DnaRow label={tr("Duration")} value={`${dna.timingProfile.durationMs}ms`} />
                 {dna.timingProfile.delayMs > 0 && <DnaRow label="Delay" value={`${dna.timingProfile.delayMs}ms`} />}
                 <div>
                   <div className="text-[9px] text-gray-600 mb-0.5">Transform Signature</div>
@@ -1821,7 +1823,7 @@ export function MotionIntelligencePanel() {
                 disabled={loading === "variations" || !selectedComponentId}
                 className="px-1.5 py-0.5 text-[9px] bg-panel2 hover:bg-panel3 rounded text-gray-300 disabled:opacity-40"
               >
-                {loading === "variations" ? "..." : "Generate"}
+                {loading === "variations" ? "..." : tr("Generate")}
               </button>
             </div>
             <select
@@ -1938,7 +1940,7 @@ export function MotionIntelligencePanel() {
                 disabled={loading === "story" || !storyIntent}
                 className="px-1.5 py-0.5 text-[9px] bg-panel2 hover:bg-panel3 rounded text-gray-300 disabled:opacity-40"
               >
-                {loading === "story" ? "..." : "Generate"}
+                {loading === "story" ? "..." : tr("Generate")}
               </button>
             </div>
             <select
@@ -2016,7 +2018,7 @@ export function MotionIntelligencePanel() {
         {section === "lineage" && (
           <div className="px-3 py-2 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Lineage</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">{tr("Lineage")}</span>
               <button
                 onClick={runLineageSummary}
                 disabled={loading === "lineage"}
@@ -2400,7 +2402,7 @@ export function MotionIntelligencePanel() {
                 disabled={loading === "persona" || components.length === 0}
                 className="px-2 py-0.5 text-[9px] bg-panel2 hover:bg-panel3 rounded text-gray-300 disabled:opacity-40"
               >
-                Apply
+                {tr("Apply")}
               </button>
             </div>
 
@@ -2821,7 +2823,7 @@ export function MotionIntelligencePanel() {
                   disabled={loading === "negotiate" || !negotiationIntent.trim() || components.length === 0}
                   className="px-1.5 py-0.5 text-[9px] bg-panel2 hover:bg-panel3 rounded text-gray-300 disabled:opacity-40"
                 >
-                  Apply
+                  {tr("Apply")}
                 </button>
               </div>
             </div>
@@ -2934,7 +2936,7 @@ export function MotionIntelligencePanel() {
         {section === "remix" && (
           <div className="px-3 py-2 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Remix</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">{tr("Remix")}</span>
               <div className="flex gap-1">
                 <button
                   onClick={() => runRemix(false)}
@@ -2948,7 +2950,7 @@ export function MotionIntelligencePanel() {
                   disabled={loading === "remix" || components.length === 0}
                   className="px-1.5 py-0.5 text-[9px] bg-panel2 hover:bg-panel3 rounded text-gray-300 disabled:opacity-40"
                 >
-                  Apply
+                  {tr("Apply")}
                 </button>
               </div>
             </div>
@@ -3065,7 +3067,7 @@ export function MotionIntelligencePanel() {
                   disabled={loading === "dialect" || components.length === 0}
                   className="px-1.5 py-0.5 text-[9px] bg-panel2 hover:bg-panel3 rounded text-gray-300 disabled:opacity-40"
                 >
-                  Apply
+                  {tr("Apply")}
                 </button>
               </div>
             </div>
@@ -3745,7 +3747,7 @@ export function MotionIntelligencePanel() {
                 disabled={loading === "compare" || !projectId}
                 className="px-2 py-1 text-[10px] bg-panel2 hover:bg-panel3 rounded disabled:opacity-50"
               >
-                {loading === "compare" ? "Comparing..." : "Compare"}
+                {loading === "compare" ? "Comparing..." : tr("Compare")}
               </button>
             </div>
             <p className="text-[10px] text-gray-600">Multi-criteria variant comparison — 5 criteria (accessibility 25%, performance 20%, novelty 20%, consistency 20%, clarity 15%) with ranked table and trade-off analysis.</p>
@@ -3827,8 +3829,8 @@ export function MotionIntelligencePanel() {
             {report?.emotion ? (
               <div className="space-y-1">
                 <DnaRow label="Dominant" value={report.emotion.dominantEmotion} />
-                <DnaRow label="Arc" value={report.emotion.emotionalArc} />
-                <DnaRow label="Peak" value={`${Math.round(report.emotion.peakIntensity * 100)}%`} />
+                <DnaRow label={tr("Arc")} value={report.emotion.emotionalArc} />
+                <DnaRow label={tr("Peak")} value={`${Math.round(report.emotion.peakIntensity * 100)}%`} />
                 <div className="mt-1">
                   <div className="text-[9px] text-gray-600 mb-0.5">Journey</div>
                   <div className="flex h-4 gap-px">
@@ -3879,7 +3881,7 @@ export function MotionIntelligencePanel() {
         {section === "narrative" && (
           <div className="px-3 py-2 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Narrative</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">{tr("Narrative")}</span>
               <button
                 onClick={() => runAnalysis("narrative")}
                 disabled={loading === "narrative"}
@@ -3892,7 +3894,7 @@ export function MotionIntelligencePanel() {
               <div className="space-y-1">
                 <DnaRow label="Pacing" value={`${report.narrative.pacingScore}/100`} />
                 <DnaRow label="Coherence" value={`${report.narrative.coherenceScore}/100`} />
-                <DnaRow label="Arc" value={report.narrative.hasCompleteArc ? "Complete" : "Incomplete"} />
+                <DnaRow label={tr("Arc")} value={report.narrative.hasCompleteArc ? "Complete" : "Incomplete"} />
                 {report.narrative.missingActs.length > 0 && (
                   <div className="text-[10px] text-gray-600">Missing: {report.narrative.missingActs.join(", ")}</div>
                 )}
@@ -4177,7 +4179,7 @@ export function MotionIntelligencePanel() {
             {heuristics ? (
               <div className="flex flex-col gap-1.5 text-[11px]">
                 <div className="flex items-center gap-2">
-                  <span className="text-gray-500">Score</span>
+                  <span className="text-gray-500">{tr("Score")}</span>
                   <span className={`font-mono text-lg font-bold ${
                     heuristics.compositeScore >= 0.8 ? "text-green-400" :
                     heuristics.compositeScore >= 0.6 ? "text-yellow-400" :
@@ -4257,7 +4259,7 @@ export function MotionIntelligencePanel() {
                   disabled={loading === "atelier"}
                   className="px-2 py-0.5 text-[10px] border border-edge rounded hover:bg-panel2 disabled:opacity-50"
                 >
-                  {loading === "atelier" ? "..." : "Refresh"}
+                  {loading === "atelier" ? "..." : tr("Refresh")}
                 </button>
                 <button
                   onClick={async () => {
@@ -4379,7 +4381,7 @@ export function MotionIntelligencePanel() {
               <div className="mt-2 p-2 border border-edge rounded bg-panel2/50 flex flex-col gap-1.5">
                 <p className="text-[10px] text-purple-400 font-medium">Manifesto</p>
 
-                <DnaRow label="Direction" value={manifesto.creativeDirection} />
+                <DnaRow label={tr("Direction")} value={manifesto.creativeDirection} />
                 <DnaRow label="Archetype" value={manifesto.styleArchetype} />
 
                 {manifesto.keyDecisions.length > 0 && (
@@ -4419,7 +4421,7 @@ export function MotionIntelligencePanel() {
 
                 {manifesto.narrative && (
                   <div className="mt-1">
-                    <p className="text-[10px] text-gray-500 mb-1">Narrative</p>
+                    <p className="text-[10px] text-gray-500 mb-1">{tr("Narrative")}</p>
                     <p className="text-[10px] text-gray-400 leading-snug">{manifesto.narrative}</p>
                   </div>
                 )}

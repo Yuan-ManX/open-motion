@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useEffect, useMemo, useState } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -19,6 +20,7 @@ interface ScoreRing {
  * performance, animation principles, and restraint budget.
  */
 export function HealthDashboard() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const components = useProjectStore((s) => s.components);
 
@@ -105,7 +107,7 @@ export function HealthDashboard() {
   if (!projectId) {
     return (
       <div className="px-4 py-6 text-center text-xs text-gray-600">
-        No project loaded.
+        {tr("No project loaded.")}
       </div>
     );
   }
@@ -159,8 +161,8 @@ export function HealthDashboard() {
             {/* Summary stats */}
             <div className="grid grid-cols-3 gap-1.5">
               <StatCell label="Components" value={String(stats.componentCount)} />
-              <StatCell label="Keyframes" value={String(stats.totalKeyframes)} />
-              <StatCell label="Properties" value={String(stats.propSet.length)} />
+              <StatCell label={tr("Keyframes")} value={String(stats.totalKeyframes)} />
+              <StatCell label={tr("Properties")} value={String(stats.propSet.length)} />
             </div>
 
             {/* DNA diversity */}
@@ -341,7 +343,7 @@ export function HealthDashboard() {
               {selfTest && (
                 <div className="space-y-1 text-[8px] font-mono text-gray-500">
                   <div className="flex justify-between">
-                    <span>Duration</span>
+                    <span>{tr("Duration")}</span>
                     <span className="text-gray-300">{selfTest.durationMs}ms</span>
                   </div>
                   <div className="flex justify-between">
