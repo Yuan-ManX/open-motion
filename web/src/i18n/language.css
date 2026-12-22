@@ -1,0 +1,40 @@
+.studio-tools {display:flex;align-items:center;gap:12px;min-width:0}
+.language-menu {
+  position:relative;display:flex;align-items:center;gap:6px;flex:none;
+  padding:0 9px;height:34px;font-size:12px;font-weight:550;
+  color:#d4d2dc;background:#ffffff06;border:1px solid #ffffff14;border-radius:9px;
+}
+.language-menu:hover,.language-menu:focus-within {color:#fff;background:#ffffff0e}
+.language-menu:focus-within {outline:2px solid var(--accent);outline-offset:2px}
+.language-menu select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;color-scheme:dark}
+.language-menu svg:first-child {color:#ffac8e}
+.studio-shell nav {gap:8px}
+.studio-shell .workspace-switch button,.studio-shell .study-open button {white-space:nowrap}
+@media(max-width:700px){
+  .studio-tools {gap:6px}
+  .language-menu {padding:0 7px;gap:4px}
+  .studio-shell .workspace-switch span {display:none}
+  .studio-shell .workspace-switch button {padding:7px 10px}
+}
+@media(max-width:360px){
+  .studio-shell .workspace-switch button {padding:7px}
+  .language-menu svg:last-of-type {display:none}
+}
+
+@media(max-width:560px){
+  .studio-shell .project-tools {flex-wrap:wrap;gap:5px;padding:6px 7px}
+  .studio-shell .project-tools button {padding-inline:6px}
+  .studio-shell .project-tools > .ml-auto {gap:5px}
+  .studio-shell .project-tools .video-trigger,.studio-shell .project-tools .draft-trigger {font-size:11px;min-height:29px}
+  .studio-shell .project-tools button:first-of-type {padding:5px}
+  .studio-shell .project-tools button:first-of-type span:last-child {display:none}
+  .studio-shell .study-open {gap:6px}
+  .studio-shell .study-open button {white-space:normal;line-height:1.35;padding:8px 4px}
+  .studio-shell .study-nav {flex-wrap:wrap}
+  .studio-shell .study-nav button {padding-inline:6px}
+  .video-studio .scene-timing {flex-wrap:wrap}
+  .video-studio .scene-timing label {margin-block:0}
+}
+html:not(:lang(en)) .camera-time select {max-width:40%}
+html:lang(es) .camera-presets button {padding-inline:4px;font-size:10px}
+html:lang(es) .spatial-types>button {font-size:10px}
