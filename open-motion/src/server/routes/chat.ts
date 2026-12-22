@@ -1,17 +1,83 @@
+import { SequenceBrief, VideoScriptSchema } from "@openmotion/shared";
+import { VideoRevision, VideoBrief, generateVideo, createVideoProject } from "../services/videoScriptService.js";
+import { planSequence, DraftRequest, ApplyDraft, generateDraft, applyDraft } from "../services/draftService.js";
 import { HttpError } from "../middleware/error.js";
 import { Router } from "express";
-import type { infer as Infer } from "zod";
+import { historySummary } from "../../db/repositories/messages.js";
+import { z, type infer as Infer } from "zod";
 import { ChatRequestSchema, type ChatEvent } from "@openmotion/shared";
 import { validate, validated } from "../middleware/validate.js";
 import { createRateLimiter } from "../middleware/rateLimit.js";
 import { runAsync } from "../../utils/async.js";
 import { config } from "../../config.js";
-import { chat, chatStream, interruptChat, previewChatPlan, listProjectMessages, clearProjectMessages } from "../services/chatService.js";
+import { clearHistory, chat, chatStream, interruptChat, previewChatPlan, listProjectMessages, clearProjectMessages } from "../services/chatService.js";
 import { initSse } from "../sse.js";
 
 export const chatRouter = Router();
 
 const chatRateLimit = createRateLimiter(config.CHAT_RATE_LIMIT_MAX, config.RATE_LIMIT_WINDOW_MS);
+
+const ConfirmHistory = z.strictObject({
+  scope:z.literal("all-conversations"),messages:z.number().int().nonnegative(),
+  projects:z.number().int().nonnegative(),latest:z.string().nullable(),
+});
+
+chatRouter.get("/chat/history", (_req,res)=>{
+  res.set("Cache-Control","no-store").json(historySummary());
+});
+chatRouter.delete("/chat/history",validate(ConfirmHistory),runAsync(async(req,res)=>{
+  clearHistory(validated<Infer<typeof ConfirmHistory>>(req));
+  res.status(204).end();
+}));
+
+chatRouter.post("/chat/video",chatRateLimit,validate(VideoBrief),runAsync(async (req,res)=>{
+  const controller=new AbortController();
+  res.on("close",()=>controller.abort());
+  const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(90000)]);
+  try {
+    const result=await generateVideo(validated<Infer<typeof VideoBrief>>(req),signal);
+    if (!controller.signal.aborted) res.json(result);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  }
+}));
+
+chatRouter.post("/chat/video/update",chatRateLimit,validate(VideoRevision),runAsync(async(req,res)=>{
+  const {script,expected}=validated<Infer<typeof VideoRevision>>(req);
+  res.json(createVideoProject(script,expected));
+}));
+
+chatRouter.post("/chat/video/create",chatRateLimit,validate(VideoScriptSchema),runAsync(async(req,res)=>{
+  res.status(201).json(createVideoProject(validated<Infer<typeof VideoScriptSchema>>(req)));
+}));
+
+chatRouter.post("/chat/drafts/sequence",chatRateLimit,validate(SequenceBrief),runAsync(async(req,res)=>{
+  const controller=new AbortController();
+  res.on("close",()=>controller.abort());
+  const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(45000)]);
+  try {
+    const result=await planSequence(validated<Infer<typeof SequenceBrief>>(req),signal);
+    if(!controller.signal.aborted) res.json(result);
+  } catch(error) {
+    if(!controller.signal.aborted) throw error;
+  }
+}));
+
+chatRouter.post("/chat/drafts", chatRateLimit, validate(DraftRequest), runAsync(async (req, res) => {
+  const controller = new AbortController();
+  res.on("close", () => controller.abort());
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(90000)]);
+  try {
+    const result = await generateDraft(validated<Infer<typeof DraftRequest>>(req),signal);
+    if (!controller.signal.aborted) res.json(result);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  }
+}));
+
+chatRouter.post("/chat/drafts/apply", validate(ApplyDraft), runAsync(async (req, res) => {
+  res.json(applyDraft(validated<Infer<typeof ApplyDraft>>(req)));
+}));
 
 chatRouter.post("/projects/:id/chat/turns/:turnId/interrupt", (req, res) => {
   interruptChat(req.params.id, req.params.turnId);

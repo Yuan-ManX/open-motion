@@ -1,3 +1,5 @@
+import { ModelTaskError, readModelJob, resetModelJobs } from "../../agent/provider/modelJobs.js";
+import { HttpError } from "../middleware/error.js";
 import { Router } from "express";
 import { providerMode, getProviderConfigs, updateProviderKeys, updateLLMProviderMode, getLLMProviderMode, getProviderKeyStatus, PROVIDER_KEY_SPECS, type ProviderConfig } from "../../config.js";
 import { listConfiguredProviders, resetProvider } from "../../agent/provider/index.js";
@@ -205,6 +207,8 @@ providersRouter.post(
     }
 
     updateProviderKeys(filtered);
+    if("TRIPO_API_KEY" in filtered || "MESHY_API_KEY" in filtered)resetModelJobs();
+    clearDiscoveryCache();
 
     // Reset provider and router instances so new configs take effect
     resetProvider();
@@ -283,7 +287,7 @@ providersRouter.post(
     } catch (err) {
       const latencyMs = Date.now() - start;
       const message = "Provider request failed. Check the configured model, endpoint and credentials.";
-      logger.warn(`Provider test failed for "${providerName}"`, { err: message });
+      logger.warn("Provider test failed");
       res.json({
         ok: false,
         provider: providerName,
@@ -312,6 +316,9 @@ providersRouter.post(
       return;
     }
 
+    if(body.modality==="text-to-3d" && (typeof body.prompt!=="string" ||
+      (body.model!==undefined && typeof body.model!=="string") ||
+      (body.sourceImage!==undefined && typeof body.sourceImage!=="string")))throw new HttpError(400,"Invalid 3D request.");
     const result = await generateMedia({
       prompt: body.prompt,
       modality: body.modality as GenerationModality,
@@ -323,8 +330,21 @@ providersRouter.post(
       duration: body.duration,
       voiceId: body.voiceId,
       n: body.n,
+    }).catch(error=>{
+      if(error instanceof ModelTaskError)throw new HttpError(422,error.message);
+      throw error;
     });
-
-    res.json(result);
+    res.status(result.jobId?202:200).json(result);
   }),
 );
+
+providersRouter.get("/providers/3d/:jobId",runAsync(async(req,res)=>{
+  try {
+    const job=await readModelJob(req.params.jobId);
+    if(!job)throw new HttpError(404,"3D task unavailable or expired.");
+    res.json(job);
+  } catch(e) {
+    if(e instanceof ModelTaskError)throw new HttpError(422,e.message);
+    throw e;
+  }
+}));

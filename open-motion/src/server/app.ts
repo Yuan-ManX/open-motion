@@ -1,3 +1,4 @@
+import { spatialHash } from "../motion/generator/spatial.js";
 import express, { type Express } from "express";
 import path from "node:path";
 import fs from "node:fs";
@@ -53,7 +54,8 @@ export function createApp(): Express {
       return;
     }
     if (/^\/api\/(projects\/[^/]+\/preview\/?$|exports\/)/i.test(req.path)) {
-      res.setHeader("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; media-src https: data:; base-uri 'none'; form-action 'none'");
+      const script=/\/preview\/?$|\.html$/i.test(req.path) ? ` allow-scripts; script-src 'sha256-${spatialHash}'` : "";
+      res.setHeader("Content-Security-Policy", `sandbox${script}; default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; media-src https: data:; base-uri 'none'; form-action 'none'`);
     }
     next();
   });

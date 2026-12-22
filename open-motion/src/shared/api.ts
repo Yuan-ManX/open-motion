@@ -28,7 +28,7 @@ export const TemplateSchema = z.object({
 export type Template = z.infer<typeof TemplateSchema>;
 
 export const CreateProjectInputSchema = z.object({
-  name: z.string().optional(),
+  name: z.string().trim().min(1).max(120).optional(),
   templateId: z.string().optional(),
 });
 
@@ -252,12 +252,26 @@ export const ExportHtmlResponseSchema = z.object({
   html: z.string(),
   url: z.string(),
 });
+// The Agent and the export dialog use the same canvas size and sampling rate.
+export function videoExportDefaults(tokens?: z.infer<typeof MotionProjectSchema>["tokens"]) {
+  const even = (value:unknown, fallback:number) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n>0 ? Math.min(4096,Math.max(64,Math.round(n/2)*2)) : fallback;
+  };
+  const fps = Number(tokens?.videoFps);
+  return {
+    width: even(tokens?.artboardWidth,640),
+    height: even(tokens?.artboardHeight,360),
+    fps: Number.isInteger(fps) && fps>0 && fps<=60 ? fps : 30,
+  };
+}
+
 export const ExportVideoInputSchema = z.object({
   format: z.enum(["mp4", "gif", "webm"]).default("mp4"),
-  fps: z.number().int().positive().default(30),
-  width: z.number().int().positive().default(640),
-  height: z.number().int().positive().default(360),
-});
+  fps: z.number().int().positive().max(60).default(30),
+  width: z.number().int().positive().max(4096).default(640),
+  height: z.number().int().positive().max(4096).default(360),
+}).refine(v=>v.format!=="mp4" || (v.width%2===0 && v.height%2===0), "MP4 requires even dimensions");
 export const ExportJobResponseSchema = z.object({
   jobId: z.string(),
   status: z.enum(["pending", "running", "done", "failed"]),

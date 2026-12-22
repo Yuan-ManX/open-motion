@@ -16,11 +16,14 @@ import { exportFile } from "../../db/index.js";
 import { publicBaseUrl } from "../../config.js";
 
 export const exportRouter = Router();
+const htmlOptions = z.object({posterMs:z.number().finite().nonnegative().optional()}).optional();
 
 exportRouter.post(
   "/projects/:id/export/html",
+  validate(htmlOptions),
   runAsync(async (req, res) => {
-    const result = exportHtml(req.params.id);
+    const input = validated<z.infer<typeof htmlOptions>>(req);
+    const result = exportHtml(req.params.id, input?.posterMs);
     res.json({ url: result.url, filename: result.filename, html: result.html });
   }),
 );

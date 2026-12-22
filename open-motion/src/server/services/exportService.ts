@@ -24,9 +24,9 @@ export interface HtmlExportResult {
   filename: string;
 }
 
-export function exportHtml(projectId: string): HtmlExportResult {
+export function exportHtml(projectId: string, posterMs?: number): HtmlExportResult {
   ensureProjectExists(projectId);
-  const result = exportProjectHtml(projectId);
+  const result = exportProjectHtml(projectId, posterMs);
   if (!result) throw new HttpError(500, "export failed");
   return result;
 }

@@ -4,8 +4,8 @@ import type { ChatEvent, ChatPlanPreview, PlanReceipt } from "@openmotion/shared
 import { HttpError } from "../middleware/error.js";
 import { ensureProjectExists } from "./projectService.js";
 import { getProjectSpec } from "../../db/repositories/projects.js";
-import { listMessages, clearMessages } from "../../db/repositories/messages.js";
-import { clearMemory } from "../../agent/memory/store.js";
+import { listMessages, clearMessages, deleteHistory, type historySummary } from "../../db/repositories/messages.js";
+import { clearMemory, clearConversationWindows } from "../../agent/memory/store.js";
 import { orchestrate } from "../../agent/orchestrator.js";
 import { getProvider, getProviderForModel } from "../../agent/provider/index.js";
 import { runQualityPipeline } from "../../agent/qualityPipeline.js";
@@ -38,7 +38,7 @@ export interface ChatResult {
 }
 
 /** Resolve the provider, honouring a user-selected model when provided. */
-async function resolveProvider(model?: string) {
+export async function resolveProvider(model?: string) {
   if (model) {
     const specific = await getProviderForModel(model);
     if (specific) return specific;
@@ -131,6 +131,10 @@ export async function chat(
 
 // The opaque turn ID fences late stop requests from a newer turn in the same project.
 const activeChatProjects = new Map<string, { turnId: string; controller: AbortController }>();
+
+export function isChatActive(projectId: string): boolean {
+  return activeChatProjects.has(projectId);
+}
 
 export function interruptChat(projectId: string, turnId: string): void {
   const active = activeChatProjects.get(projectId);
@@ -227,4 +231,10 @@ export function clearProjectMessages(projectId: string): void {
   if (activeChatProjects.has(projectId)) throw new HttpError(409, "Stop the active turn first.");
   clearMessages(projectId);
   clearMemory(projectId);
+}
+
+export function clearHistory(expected:ReturnType<typeof historySummary>): void {
+  if(activeChatProjects.size) throw new HttpError(409,"Stop active Agent turns before clearing history.");
+  if(!deleteHistory(expected)) throw new HttpError(409,"History changed. Review it again before clearing.");
+  clearConversationWindows();
 }

@@ -1,3 +1,6 @@
+import { projectSummaries } from "../../db/repositories/projects.js";
+import { isChatActive } from "../services/chatService.js";
+import { HttpError } from "../middleware/error.js";
 import { Router } from "express";
 import { z } from "zod";
 import { CreateProjectInputSchema, SceneSchema } from "@openmotion/shared";
@@ -15,7 +18,7 @@ import {
 import { analyzeMotion, suggestNext } from "../../motion/analysis.js";
 
 const UpdateProjectSchema = z.object({
-  name: z.string().optional(),
+  name: z.string().trim().min(1).max(120).optional(),
   totalDurationMs: z.number().optional(),
   scenes: z.array(SceneSchema).optional(),
   tokens: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
@@ -25,8 +28,8 @@ export const projectsRouter = Router();
 
 projectsRouter.get(
   "/projects",
-  runAsync(async (_req, res) => {
-    res.json(listProjectsWithSpec());
+  runAsync(async (req, res) => {
+    res.json(req.query.view === "summary" ? projectSummaries() : listProjectsWithSpec());
   }),
 );
 
@@ -50,6 +53,7 @@ projectsRouter.put(
   "/projects/:id",
   validate(UpdateProjectSchema),
   runAsync(async (req, res) => {
+    if (isChatActive(req.params.id)) throw new HttpError(409,"Wait for the active Agent turn.");
     const patch = validated<z.infer<typeof UpdateProjectSchema>>(req);
     res.json(updateProjectOrThrow(req.params.id, patch));
   }),
@@ -58,6 +62,7 @@ projectsRouter.put(
 projectsRouter.delete(
   "/projects/:id",
   runAsync(async (req, res) => {
+    if (isChatActive(req.params.id)) throw new HttpError(409,"Wait for the active Agent turn.");
     deleteProjectOrThrow(req.params.id);
     res.status(204).end();
   }),
@@ -66,6 +71,7 @@ projectsRouter.delete(
 projectsRouter.post(
   "/projects/:id/duplicate",
   runAsync(async (req, res) => {
+    if (isChatActive(req.params.id)) throw new HttpError(409,"Wait for the active Agent turn.");
     res.status(201).json(duplicateProjectWithSpec(req.params.id));
   }),
 );
