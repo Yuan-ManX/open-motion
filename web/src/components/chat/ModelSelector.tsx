@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useEffect, useRef, useMemo } from "react";
 import * as api from "../../api/endpoints.js";
 import type { RegistryModel, ProvidersStatus } from "../../api/endpoints.js";
@@ -46,6 +47,7 @@ function capabilityTags(m: RegistryModel): string[] {
  * request so the backend router can honour it.
  */
 export function ModelSelector() {
+  const tr = useT();
   const [open, setOpen] = useState(false);
   const [models, setModels] = useState<RegistryModel[]>([]);
   const [status, setStatus] = useState<ProvidersStatus | null>(null);
@@ -126,13 +128,13 @@ export function ModelSelector() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         className="flex items-center gap-1 px-2 py-1 rounded-md text-xs text-gray-400 hover:text-gray-200 hover:bg-panel transition-colors"
-        title="Select model"
+        title={tr("Select model")}
         aria-haspopup="listbox"
         aria-expanded={open}
       >
         <span className="text-gray-500">◇</span>
         <span className="font-medium truncate max-w-[160px]">
-          {loading ? "Loading…" : selectedModel ? shortName(selectedModel) : "Select model"}
+          {loading ? tr("Loading…") : selectedModel ? shortName(selectedModel) : tr("Select model")}
         </span>
         <span className={`text-gray-600 transition-transform ${open ? "rotate-180" : ""}`}>▾</span>
       </button>
@@ -143,17 +145,17 @@ export function ModelSelector() {
           {status && (
             <div className="px-3 py-2 border-b border-edge flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
-              <span className="text-[10px] text-gray-500 uppercase tracking-wide">Mode</span>
+              <span className="text-[10px] text-gray-500 uppercase tracking-wide">{tr("Mode")}</span>
               <span className="text-[11px] text-gray-200 font-mono">{status.mode}</span>
               <span className="text-[10px] text-gray-600 ml-auto">
-                {status.configs.length} configured
+                {status.configs.length} {tr("configured")}
               </span>
             </div>
           )}
 
           {grouped.length === 0 && !loading && (
             <div className="px-3 py-4 text-center text-xs text-gray-600">
-              No models available. Start the backend to load the registry.
+              {tr("No models available. Start the backend to load the registry.")}
             </div>
           )}
 
@@ -187,7 +189,7 @@ export function ModelSelector() {
                             {shortName(m)}
                           </span>
                           {!m.available && (
-                            <span className="text-[8px] text-gray-700 border border-edge rounded px-0.5">offline</span>
+                            <span className="text-[8px] text-gray-700 border border-edge rounded px-0.5">{tr("offline")}</span>
                           )}
                         </div>
                         {m.description && (
