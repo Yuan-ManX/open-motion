@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useMemo, useState, useEffect } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -47,6 +48,7 @@ function PersonalityBar({ label, value }: { label: string; value: number }) {
 }
 
 export function BrandPackPanel() {
+  const tr = useT();
   const project = useProjectStore((s) => s.project);
   const projectId = useProjectStore((s) => s.projectId);
   const loadProject = useProjectStore((s) => s.loadProject);
@@ -137,7 +139,7 @@ export function BrandPackPanel() {
   if (!projectId) {
     return (
       <div className="px-4 py-6 text-center text-xs text-gray-600">
-        No project loaded.
+        {tr("No project loaded.")}
       </div>
     );
   }
@@ -217,7 +219,7 @@ export function BrandPackPanel() {
                   personalityFilter === "all" ? "border-accent text-accent" : "border-edge text-gray-500 hover:text-gray-300"
                 }`}
               >
-                All ({themes.length})
+                {tr("All (")}{themes.length})
               </button>
               {personalities.map(([p, count]) => (
                 <button
@@ -278,7 +280,7 @@ export function BrandPackPanel() {
                       }`}
                       title="Apply this motion identity to all components"
                     >
-                      {isApplying ? "Applying…" : isApplied ? "✓ Applied" : "Apply Identity"}
+                      {isApplying ? tr("Applying…") : isApplied ? "✓ Applied" : "Apply Identity"}
                     </button>
                     <button
                       onClick={() =>
@@ -304,7 +306,7 @@ export function BrandPackPanel() {
       <div className="px-3 py-2 border-b border-edge flex-shrink-0">
         <div className="flex items-center justify-between mb-2">
           <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
-            Brand Packs
+            {tr("Brand Packs")}
           </span>
           <span className="text-[9px] text-gray-600 font-mono">{packs.length}</span>
         </div>
@@ -348,7 +350,7 @@ export function BrandPackPanel() {
                 <div className="space-y-1 mb-2">
                   <PersonalityBar label="Energy" value={pack.energy} />
                   <PersonalityBar label="Formal" value={pack.formality} />
-                  <PersonalityBar label="Play" value={pack.playfulness} />
+                  <PersonalityBar label={tr("Play")} value={pack.playfulness} />
                   <PersonalityBar label="Precis" value={pack.precision} />
                 </div>
                 <div className="flex items-center gap-2 text-[9px] text-gray-600 font-mono mb-2">

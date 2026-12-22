@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { authHeaders } from "../../api/auth.js";
 import { useState, useCallback } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
@@ -42,6 +43,7 @@ const DEVICE_PRESETS = [
  * adaptation application.
  */
 export function AdaptivePanel() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const components = useProjectStore((s) => s.components);
   const send = useChatStore((s) => s.send);
@@ -252,7 +254,7 @@ export function AdaptivePanel() {
             disabled={loading === "css"}
             className="px-1.5 py-0.5 text-[9px] bg-panel2 hover:bg-panel3 rounded text-gray-300 disabled:opacity-40"
           >
-            {loading === "css" ? "..." : "Generate"}
+            {loading === "css" ? "..." : tr("Generate")}
           </button>
         </div>
         {css?.css ? (

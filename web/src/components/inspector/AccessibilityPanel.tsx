@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useCallback, useEffect } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -213,6 +214,7 @@ export function AccessibilityPanel() {
  * intersection before applying it.
  */
 function ProfilesSection() {
+  const tr = useT();
   const [profiles, setProfiles] = useState<AccessibilityProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -325,7 +327,7 @@ function ProfilesSection() {
                         <LimitRow label="Displacement" value={`${profile.maxDisplacementPx}px`} />
                         <LimitRow label="Rotation" value={`${profile.maxRotationDeg}°`} />
                         <LimitRow label="Opacity freq" value={`${profile.maxOpacityFrequencyHz}Hz`} />
-                        <LimitRow label="Duration" value={`${profile.maxDurationMs}ms`} />
+                        <LimitRow label={tr("Duration")} value={`${profile.maxDurationMs}ms`} />
                         <LimitRow label="Simultaneous" value={String(profile.maxSimultaneousAnimations)} />
                         <LimitRow label="Loops" value={profile.allowLoops ? "yes" : "no"} />
                         <LimitRow label="Parallax" value={profile.allowParallax ? "yes" : "no"} />

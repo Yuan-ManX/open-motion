@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { useState, useCallback, useEffect } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { apiGet, ApiError } from "../../api/client.js";
@@ -51,6 +52,7 @@ const ACTION_LABEL: Record<ReallocationSuggestion["action"], string> = {
  * reallocation suggestions when the composition is over budget.
  */
 export function BudgetPanel() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const [data, setData] = useState<BudgetData | null>(null);
   const [loading, setLoading] = useState(false);
@@ -101,7 +103,7 @@ export function BudgetPanel() {
           disabled={loading}
           className="px-1.5 py-0.5 text-[9px] bg-panel2 hover:bg-panel3 rounded text-gray-300 disabled:opacity-40"
         >
-          {loading ? "..." : "Refresh"}
+          {loading ? "..." : tr("Refresh")}
         </button>
       </div>
 
@@ -122,7 +124,7 @@ export function BudgetPanel() {
             <div className="flex gap-3 text-[10px] mb-2">
               <span className="text-gray-500">Demand</span>
               <span className="text-gray-200">{data.totalDemand}</span>
-              <span className="text-gray-500 ml-2">Budget</span>
+              <span className="text-gray-500 ml-2">{tr("Budget")}</span>
               <span className="text-gray-200">{data.budget}</span>
               <span className="text-gray-500 ml-2">Headroom</span>
               <span className={data.overBudget ? "text-red-400" : "text-gray-200"}>{data.headroom}</span>

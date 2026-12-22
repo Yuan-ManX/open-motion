@@ -1,3 +1,4 @@
+import { useT } from "../../i18n/locale.js";
 import { authHeaders } from "../../api/auth.js";
 import { useState, useCallback } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
@@ -112,6 +113,7 @@ function extractMetrics(result: AnalysisResult): Array<{ label: string; value: s
  * natural language (e.g. "analyze the physics of the motion").
  */
 export function AnalysisEnginesPanel() {
+  const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const components = useProjectStore((s) => s.components);
   const send = useChatStore((s) => s.send);
@@ -292,7 +294,7 @@ export function AnalysisEnginesPanel() {
                           {def?.label ?? eng.name}
                         </span>
                         {eng.error && (
-                          <span style={{ fontSize: 9, color: "var(--danger, #e5484d)" }}>failed</span>
+                          <span style={{ fontSize: 9, color: "var(--danger, #e5484d)" }}>{tr("failed")}</span>
                         )}
                       </div>
                       {eng.report && !eng.error && (
