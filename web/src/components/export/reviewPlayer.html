@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src data:; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>OpenMotion · {{Offline review}}</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color-scheme:dark;background:radial-gradient(ellipse at 50% 0,#25212a,transparent 65%),#0c0c10;color:#ebebf3;font:14px system-ui,sans-serif}
+main{max-width:1240px;margin:auto;padding:clamp(12px,3vw,44px)}
+header,footer,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{margin-bottom:24px}
+b{font-size:20px;letter-spacing:-.7px}
+b i{color:#ffa578;font-style:normal}
+small,output{font:12px ui-monospace,monospace;color:#bbb9c8}
+header small{margin-left:auto}
+section{position:relative;isolation:isolate;overflow:hidden;background:#050507;border-radius:12px}
+video,img{display:block;width:100%;max-height:68vh;object-fit:contain}
+img{position:absolute;inset:0;height:100%;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+section[data-loading] img{clip-path:none}
+section[data-still] img{position:static;clip-path:none}
+section[data-still] video{display:none}
+section input{position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:ew-resize;touch-action:pan-y}
+section:focus-within{outline:2px solid #ffb78e}
+#bar{pointer-events:none;position:absolute;inset:0 auto 0 var(--cut);width:2px;background:#fff;box-shadow:0 0 9px #0007}
+#bar:after{content:'‹ ›';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;border-radius:22px;border:2px solid #fff;background:#17171bea;padding:6px 9px;font-weight:bold}
+nav{margin:18px 0 14px}
+button{background:#25252e;border:0;color:inherit;font:inherit;font-weight:550;padding:10px 15px;border-radius:9px;cursor:pointer}
+button:hover{background:#393944}
+button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true]{color:#ffba94;background:#37291f}
+#play{background:#ffb28a;color:#21140a}
+nav input{accent-color:#ffab80;flex:1;min-width:80px}
+footer{border-top:1px solid #ffffff16;padding-top:15px;justify-content:space-between}
+output{color:#ffb28a}
+p{color:#ffbb96}
+@media(max-width:640px){nav input{order:-1;flex-basis:100%}nav{gap:6px}button{padding:9px 11px}output{margin-left:auto}header{gap:6px}header small{flex-basis:100%}}
+details{border-top:1px solid #ffffff19;margin-top:14px;padding-top:14px}
+summary{cursor:pointer;color:#ffbc96}
+#feedback{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+textarea{background:#131318;border:1px solid #ffffff26;border-radius:8px;font:14px system-ui;padding:10px;flex:1 1 280px;min-width:0}
+#notes{display:grid;gap:6px;margin-top:10px}
+#notes div{display:flex;gap:6px}
+#notes button:first-child{flex:1;white-space:pre-wrap;text-align:left;overflow-wrap:anywhere;min-width:0}
+#notes button[data-current=true]{color:#ffc6a7;background:#37291f}
+</style>
+</head>
+<body>
+<main data-fps="{{fps}}" data-pin="{{pin}}" data-last="{{last}}">
+  <header><b>Open<i>Motion</i></b> · {{Offline review}}<small>{{format}} · {{width}} × {{height}} · {{fps}} fps</small></header>
+  <section data-loading style="--cut:50%">
+    <video muted playsinline preload="auto" src="{{video}}"></video>
+    <img src="{{still}}" alt="{{Reference frame}}">
+    <div id="bar" hidden></div>
+    <input id="cut" type="range" min="0" max="100" value="50" aria-label="{{Compare versions}}" hidden>
+  </section>
+  <nav>
+    <button id="prev" aria-label="{{Previous frame}}" disabled>❮</button>
+    <button data-play="{{Play}}" data-pause="{{Pause}}" id="play" aria-label="{{Play}}" disabled>▶</button>
+    <button id="next" aria-label="{{Next frame}}" disabled>❯</button>
+    <input id="time" type="range" min="0" max="{{last}}" value="{{pin}}" aria-label="{{Review frame}}" disabled>
+    <output></output>
+    <button data-mute="{{Mute}}" data-unmute="{{Unmute}}" id="sound" disabled>{{Unmute}}</button>
+  </nav>
+  <footer>
+    <button id="compare" disabled>{{Compare at frame}} {{pin}}</button>
+    <small>{{Reference frame}} ← · → {{Browser playback}}</small>
+  </footer>
+  <p role="alert" hidden>{{This browser cannot play the video. Showing the reference frame.}}</p>
+  <details id="discussion" data-review="{{review}}" data-notes="{{notes}}">
+    <summary>{{Frame notes}} · <span id="count">0</span></summary>
+    <div id="feedback">
+      <textarea maxlength="500" rows="2" placeholder="{{Add a note}}" aria-label="{{Add a note}}"></textarea>
+      <button id="add" disabled>{{Add a note}} · <span id="at"></span></button>
+      <button id="download" disabled>{{Download feedback}}</button>
+    </div>
+    <small id="hint">{{Download your feedback before closing this page.}}</small>
+    <div id="notes" data-delete="{{Delete}}"></div>
+  </details>
+</main>
+<script>
+const get=s=>document.querySelector(s);
+const video=get('video'),stage=get('section'),compare=get('#compare'),time=get('#time'),play=get('#play');
+const {fps,pin,last}=Object.fromEntries(Object.entries(get('main').dataset).map(([k,v])=>[k,Number(v)]));
+let frame=pin, ready=false, tick=0;
+const panel=get('#discussion'),draft=get('textarea'),add=get('#add'),download=get('#download');
+const shared=JSON.parse(decodeURIComponent(panel.dataset.notes)),local=[];
+let anchor;
+panel.open=shared.length>0;
+function refresh(){
+  add.disabled=!ready || !draft.value.trim() || local.length>=100;
+  download.disabled=!local.length;
+  get('#at').textContent='F'+(anchor??frame);
+}
+function renderNotes(){
+  get('#notes').replaceChildren();
+  const entries=[...shared,...local].sort((a,b)=>a.frame-b.frame);
+  get('#count').textContent=String(entries.length);
+  for(const item of entries){
+    const row=document.createElement('div'),jump=document.createElement('button');
+    jump.textContent='F'+item.frame+'   '+item.text;
+    jump.dataset.frame=String(item.frame);
+    jump.dataset.current=String(item.frame===frame);
+    jump.onclick=()=>{if(ready)seek(item.frame)};
+    row.append(jump);
+    if(local.includes(item)){
+      const remove=document.createElement('button');
+      remove.textContent='×';
+      remove.setAttribute('aria-label',get('#notes').dataset.delete);
+      remove.onclick=()=>{local.splice(local.indexOf(item),1);renderNotes()};
+      row.append(remove);
+    }
+    get('#notes').append(row);
+  }
+  refresh();
+}
+draft.onfocus=()=>{if(ready)seek(frame)};
+draft.oninput=()=>{anchor=draft.value?(anchor??frame):undefined;refresh()};
+add.onclick=()=>{
+  if(add.disabled)return;
+  local.push({frame:anchor??frame,text:draft.value.trim()});
+  draft.value='';
+  anchor=undefined;
+  renderNotes();
+};
+download.onclick=()=>{
+  const file={type:'openmotion.notes',version:1,review:panel.dataset.review,notes:local};
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(file)],{type:'application/json'}));
+  link.download='openmotion-feedback.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};
+renderNotes();
+function display(index){
+  frame=Math.max(0,Math.min(last,index));
+  time.value=String(frame);
+  refresh();
+  for(const item of get('#notes').querySelectorAll('[data-current=true],[data-frame="'+frame+'"]')){
+    item.dataset.current=String(Number(item.dataset.frame)===frame);
+  }
+  get('output').textContent='F'+String(frame).padStart(3,'0')+' / '+last+' · '+(frame/fps).toFixed(3)+'s';
+  get('#prev').disabled=!ready || frame===0;
+  get('#next').disabled=!ready || frame===last;
+}
+function wipe(enabled){
+  for(const el of stage.querySelectorAll('img,#bar,#cut')) el.hidden=!enabled;
+  compare.setAttribute('aria-pressed',String(enabled));
+}
+function seek(index,split=false){
+  video.pause();
+  display(index);
+  video.currentTime=Math.min((frame+.1)/fps,video.duration);
+  wipe(split);
+}
+function follow(){
+  if(video.paused)return;
+  const next=Math.min(last,Math.floor(video.currentTime*fps));
+  if(next!==frame)display(next);
+  tick=requestAnimationFrame(follow);
+}
+function fallback(){
+  ready=false;
+  refresh();
+  cancelAnimationFrame(tick);
+  wipe(false);
+  stage.setAttribute('data-still','');
+  get('img').hidden=false;
+  get('p').hidden=false;
+  get('nav').hidden=true;
+  get('footer').hidden=true;
+}
+function start(){
+  if(ready || video.error)return;
+  ready=true;
+  stage.removeAttribute('data-still');
+  stage.removeAttribute('data-loading');
+  get('nav').hidden=false;
+  get('footer').hidden=false;
+  get('p').hidden=true;
+  play.disabled=time.disabled=compare.disabled=get('#sound').disabled=false;
+  seek(pin,true);
+}
+// Some decoders report metadata without ever producing the first frame.
+setTimeout(()=>{if(!ready)fallback()},8000);
+video.onloadeddata=start;
+video.onerror=fallback;
+video.onplay=()=>{
+  play.textContent='Ⅱ';
+  play.setAttribute('aria-label',play.dataset.pause);
+  cancelAnimationFrame(tick);
+  follow();
+};
+video.onpause=()=>{
+  play.textContent='▶';
+  play.setAttribute('aria-label',play.dataset.play);
+  cancelAnimationFrame(tick);
+};
+video.onended=()=>display(last);
+get('#cut').oninput=e=>stage.style.setProperty('--cut',e.target.value+'%');
+get('#sound').onclick=e=>{
+  video.muted=!video.muted;
+  e.currentTarget.textContent=video.muted?e.currentTarget.dataset.unmute:e.currentTarget.dataset.mute;
+};
+get('#prev').onclick=()=>seek(frame-1);
+get('#next').onclick=()=>seek(frame+1);
+time.oninput=()=>seek(Number(time.value));
+compare.onclick=()=>seek(pin,get('#cut').hidden);
+play.onclick=()=>{
+  if(!video.paused)return seek(frame);
+  wipe(false);
+  if(frame===last)seek(0);
+  video.play().catch(error=>{if(error.name!=='AbortError')fallback()});
+};
+document.onkeydown=e=>{
+  if(!ready || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.altKey || e.ctrlKey)return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault();
+    seek(frame+(e.key==='ArrowLeft'?-1:1));
+  }
+};
+display(pin);
+if(video.error)fallback();
+else if(video.readyState>=2)start();
+</script>
+</body>
+</html>
