@@ -3,7 +3,7 @@ import type { MotionComponent, Easing, KeyValue, TransformProperty } from "@open
 import { easingToCss, isTransformProperty } from "@openmotion/shared";
 
 const RESERVED_STYLE_KEYS = new Set([
-  "_content", "_tag", "_label", "_src", "_poster", "_loop", "_muted", "_autoplay", "_controls",
+  "_spatial", "_content", "_tag", "_label", "_src", "_poster", "_loop", "_muted", "_autoplay", "_controls",
   // Effect metadata tokens — stored on style for renderer/tool
   // coordination but never emitted as CSS properties themselves.
   "_motionBlur", "_motionBlurIntensity", "_motionBlurShutter",
@@ -165,6 +165,7 @@ function styleToCss(style: Record<string, string | number>): string {
 }
 
 export interface RenderedNode {
+  spatial?:string;
   tag: string;
   className: string;
   content: string;
@@ -471,6 +472,7 @@ export function renderSpec(components: MotionComponent[], speed = 1): RenderedSp
       tag,
       className,
       content: content || component.name,
+      spatial: typeof rawStyle._spatial==="string" ? rawStyle._spatial : undefined,
       name: component.name,
       componentId: component.id,
       src,

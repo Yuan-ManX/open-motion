@@ -1,3 +1,4 @@
+import { useT } from "../i18n/locale.js";
 import { VideoStudio, openVideo } from "../components/chat/VideoStudio.js";
 import { DraftStudio, openDraft } from "../components/chat/DraftStudio.js";
 import { useProjectStore } from "../store/projectStore.js";
@@ -19,6 +20,7 @@ import { useKeyboard } from "../hooks/useKeyboard.js";
 import { useState } from "react";
 
 export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: boolean; showAgent:()=>void}) {
+  const tr = useT();
   const [height, setHeight] = useState(204);
   const hasLayers = useProjectStore(s => s.components.length > 0);
   const projectId = useProjectStore((s) => s.projectId);
@@ -61,21 +63,21 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
             <button
               onClick={() => reset()}
               className="text-xs text-gray-400 hover:text-accent transition-colors"
-              title="Close project"
-              aria-label="Close project"
+              title={tr("Close project")}
+              aria-label={tr("Close project")}
             >
               ←
             </button>
           )}
-          <span className="text-sm font-semibold text-gray-200 tracking-tight">Agent</span>
+          <span className="text-sm font-semibold text-gray-200 tracking-tight">{tr("Agent")}</span>
           {chatMessages.length > 0 && !chatStreaming && (
             <button
               onClick={() => {
                 if (projectId) void clearChat(projectId);
               }}
               className="ml-auto text-gray-500 hover:text-red-400 transition-colors p-1 rounded hover:bg-panel2"
-              title="Clear conversation"
-              aria-label="Clear conversation"
+              title={tr("Clear conversation")}
+              aria-label={tr("Clear conversation")}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="3 6 5 6 21 6" />
@@ -105,7 +107,7 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
         {/* Toolbar */}
         <div className="project-tools px-4 py-2 border-b border-edge flex items-center gap-3 bg-panel flex-shrink-0">
           <span className="text-sm font-medium text-gray-200 truncate">
-            {project?.name ?? "Editor"}
+            {project?.name ?? tr("Editor")}
           </span>
 
           <div className="w-px h-4 bg-edge" />
@@ -113,30 +115,30 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
           <button
             onClick={() => setCommandPaletteOpen(true)}
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-gray-500 bg-panel2 border border-edge hover:border-accent hover:text-gray-300 transition-colors"
-            title="Command palette (Cmd+K)"
-            aria-label="Open command palette"
+            title={tr("Command palette (Cmd+K)")}
+            aria-label={tr("Open command palette")}
           >
             <span>⌕</span>
-            <span className="hidden lg:inline">Search…</span>
+            <span className="hidden lg:inline">{tr("Search…")}</span>
             <span className="text-[9px] font-mono text-gray-600 border border-edge rounded px-1 py-0.5">⌘K</span>
           </button>
 
           <button className="draft-trigger" disabled={chatStreaming || historyBusy} onClick={()=>openDraft()}>
-            <span aria-hidden="true">✦</span> Motion drafts
+            <span aria-hidden="true">✦</span> {tr("Motion drafts")}
           </button>
           <button className="video-trigger" disabled={loading || historyBusy || chatStreaming} onClick={()=>openVideo()}>
-            <span aria-hidden="true">&lt;/&gt; </span>Code to video
+            <span aria-hidden="true">&lt;/&gt; </span>{tr("Code to video")}
           </button>
           {historyError && <span role="alert" className="text-xs text-red-400">{historyError}</span>}
-          {historyBusy && <span role="status" className="text-xs text-gray-400">Saving…</span>}
+          {historyBusy && <span role="status" className="text-xs text-gray-400">{tr("Saving…")}</span>}
           {projectId && (
             <div className="flex items-center border border-edge rounded-md overflow-hidden">
               <button
                 onClick={undo}
                 disabled={!canUndo || historyBusy}
                 className="px-2 py-1 text-xs text-gray-300 bg-panel2 hover:bg-panel disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                title="Undo (Cmd+Z)"
-                aria-label="Undo"
+                title={tr("Undo (Cmd+Z)")}
+                aria-label={tr("Undo")}
               >
                 ↶
               </button>
@@ -144,8 +146,8 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
                 onClick={redo}
                 disabled={!canRedo || historyBusy}
                 className="px-2 py-1 text-xs text-gray-300 bg-panel2 hover:bg-panel disabled:opacity-30 disabled:cursor-not-allowed transition-colors border-l border-edge"
-                title="Redo (Cmd+Shift+Z)"
-                aria-label="Redo"
+                title={tr("Redo (Cmd+Shift+Z)")}
+                aria-label={tr("Redo")}
               >
                 ↷
               </button>
@@ -158,25 +160,25 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
               disabled={!projectId}
               className="px-3 py-1 rounded-md bg-accent hover:bg-accent2 disabled:opacity-30 disabled:cursor-not-allowed text-black text-xs font-medium transition-colors"
             >
-              Export
+              {tr("Export")}
             </button>
             <button
               onClick={() => setSettingsOpen(true)}
               className="px-2 py-1 rounded-md text-xs text-gray-400 bg-panel2 border border-edge hover:border-accent transition-colors flex items-center gap-1"
-              title="API settings — configure all model providers"
-              aria-label="API settings"
+              title={tr("API settings — configure all model providers")}
+              aria-label={tr("API settings")}
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="3" />
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
               </svg>
-              <span className="hidden lg:inline">Settings</span>
+              <span className="hidden lg:inline">{tr("Settings")}</span>
             </button>
             <button
               onClick={() => setShortcutsOpen(true)}
               className="px-2 py-1 rounded-md text-xs text-gray-400 bg-panel2 border border-edge hover:border-accent transition-colors"
-              title="Keyboard shortcuts (Cmd+/)"
-              aria-label="Keyboard shortcuts"
+              title={tr("Keyboard shortcuts (Cmd+/)")}
+              aria-label={tr("Keyboard shortcuts")}
             >
               ?
             </button>

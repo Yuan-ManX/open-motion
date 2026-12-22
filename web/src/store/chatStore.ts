@@ -1,3 +1,4 @@
+import { rememberModel } from "./modelJobs.js";
 import { create } from "zustand";
 import type { Message } from "@openmotion/shared";
 import type { ChatEvent } from "@openmotion/shared";
@@ -425,6 +426,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             break;
           }
           case "tool_result": {
+            if(event.tool==="generate_3d" && event.ok)rememberModel(projectId,event.result);
             const activity = get().toolActivity.map((a) =>
               a.callId === event.callId
                 ? { ...a, result: event.result, summary: event.summary, done: true, ok: event.ok }
