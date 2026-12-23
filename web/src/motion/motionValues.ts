@@ -186,7 +186,7 @@ export class MotionValue<T = number> {
     const startTime = performance.now() + delay;
 
     this.stopDriver();
-    const driver = (dt: number, now: number): number | null => {
+    const driver = (_dt: number, now: number): number | null => {
       if (now < startTime) return from;
       const elapsed = now - startTime;
       const t = Math.min(1, elapsed / duration);

@@ -298,18 +298,9 @@ export function distributeEvenly(
   );
   const first = sorted[0];
   const last = sorted[sorted.length - 1];
-  const totalSpan = axis === "x"
-    ? (last.left + last.width) - first.left - sorted.reduce((sum, r) => sum + r.width, 0) + first.width + last.width - first.width
-    : (last.top + last.height) - first.top - sorted.reduce((sum, r) => sum + r.height, 0) + first.height + last.height - first.height;
-  // Simpler approach: equal gap between consecutive start positions,
-  // using sorted order + fixed component widths/heights.
-  const count = sorted.length;
   const extentStart = axis === "x" ? first.left : first.top;
-  const extentEnd = axis === "x"
-    ? (last.left + last.width) - sorted[count - 1].width
-    : (last.top + last.height) - sorted[count - 1].height;
-  const usable = extentEnd - extentStart;
-  const gap = count > 1 ? usable / (count - 1) : 0;
+  const extentEnd = axis === "x" ? last.left : last.top;
+  const gap = (extentEnd - extentStart) / (sorted.length - 1);
 
   const result: Array<{ id: string; stylePatch: Record<string, number> }> = [];
   sorted.forEach((r, i) => {
