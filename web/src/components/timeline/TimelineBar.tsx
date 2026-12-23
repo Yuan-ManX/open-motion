@@ -60,7 +60,6 @@ export function TimelineBar({ onReplay }: Props) {
   const selectComponent = useUiStore((s) => s.selectComponent);
   const selectedIds = useUiStore((s) => s.selectedIds);
   const selectLayer = useLayerSelection();
-  const clearSelection = useUiStore((s) => s.clearSelection);
   const speed = useUiStore((s) => s.playbackSpeed);
   const setSpeed = useUiStore((s) => s.setPlaybackSpeed);
 

@@ -7,7 +7,6 @@ import {
   MotionValue,
   motionValue as createMotionValue,
   motionString as createMotionString,
-  startTicking,
   stopTicking,
 } from "../motion/motionValues.js";
 import { canvasFlipRegistry, FlipRegistry, enterElement, exitElement } from "../motion/layoutAnimations.js";
@@ -160,7 +159,6 @@ export function useExitAnimation(
   const optsRef = useRef(options);
   optsRef.current = options;
   const ref = useRef<HTMLElement | null>(null);
-  const deferredRef = useRef<(() => void) | null>(null);
 
   const setRef = useCallback((el: HTMLElement | null) => {
     ref.current = el;
