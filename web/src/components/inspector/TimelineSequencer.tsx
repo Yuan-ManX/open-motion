@@ -118,7 +118,6 @@ export function TimelineSequencer() {
                 <TimelineTrack
                   key={comp.id}
                   component={comp}
-                  index={idx}
                   maxDuration={maxDuration}
                   isSelected={selectedId === comp.id}
                   isDragOver={dragOverIndex === idx}
@@ -171,7 +170,6 @@ export function TimelineSequencer() {
 
 function TimelineTrack({
   component,
-  index,
   maxDuration,
   isSelected,
   isDragOver,
@@ -182,7 +180,6 @@ function TimelineTrack({
   onDrop,
 }: {
   component: MotionComponent;
-  index: number;
   maxDuration: number;
   isSelected: boolean;
   isDragOver: boolean;

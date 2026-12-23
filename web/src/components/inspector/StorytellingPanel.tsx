@@ -48,7 +48,6 @@ const GENRES = [
  */
 export function StorytellingPanel() {
   const projectId = useProjectStore((s) => s.projectId);
-  const components = useProjectStore((s) => s.components);
   const send = useChatStore((s) => s.send);
   const [arc, setArc] = useState<StoryArcData | null>(null);
   const [pacing, setPacing] = useState<PacingData | null>(null);
