@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { MotionComponent, MotionProject, MotionSpec, ProjectResponse } from "@openmotion/shared";
+import type { MotionComponent, MotionProject, MotionSpec } from "@openmotion/shared";
 import * as api from "../api/endpoints.js";
 import { useUiStore } from "./uiStore.js";
 

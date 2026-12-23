@@ -77,7 +77,7 @@ export function createShaderRenderer(
   const resLoc = gl.getUniformLocation(program, "u_resolution");
   const paramLocs: Record<string, WebGLUniformLocation | null> = {};
 
-  for (const [name, value] of Object.entries(initialParams)) {
+  for (const name of Object.keys(initialParams)) {
     paramLocs[name] = gl.getUniformLocation(program, `u_${name}`);
   }
 

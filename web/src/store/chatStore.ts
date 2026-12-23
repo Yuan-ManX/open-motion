@@ -4,7 +4,7 @@ import type { Message } from "@openmotion/shared";
 import type { ChatEvent } from "@openmotion/shared";
 import { apiPost } from "../api/client.js";
 import { streamChat } from "../api/sse.js";
-import { listMessages, clearMessages, createComponent, patchComponent } from "../api/endpoints.js";
+import { listMessages, clearMessages } from "../api/endpoints.js";
 import { useProjectStore } from "./projectStore.js";
 import { useUiStore } from "./uiStore.js";
 import { pasteLayers, useClipboardStore } from "./clipboardStore.js";
@@ -437,13 +437,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
               ? [...state.completedStepIndices, state.activeStepIndex]
               : state.completedStepIndices;
             const plan = state.plan;
-            let nextActive = -1;
-            if (plan) {
-              const nextIdx = plan.steps.findIndex(
-                (s, i) => !completed.includes(i),
-              );
-              nextActive = nextIdx;
-            }
+            const nextActive = plan?.steps.findIndex((_, i) => !completed.includes(i)) ?? -1;
             set({ toolActivity: activity, completedStepIndices: completed, activeStepIndex: nextActive });
 
             // Track spec changes for fallback refresh after stream ends.
