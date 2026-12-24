@@ -6,7 +6,7 @@ import { draft, kf, type ComponentDraft } from "../motion/templates/helper.js";
 import { detectEmotionFromText, synthesizeFromEmotion } from "./motionEmotion.js";
 import { simulateSpring, simulateGravityDrop, runPreset } from "./motionPhysics.js";
 import { inferIntent } from "./motionSemantics.js";
-import { generatePathMotion, runPathPreset } from "./motionPath.js";
+import { generatePathMotion } from "./motionPath.js";
 import { predictPerception } from "./motionPerception.js";
 
 // Valid easing preset names for runtime validation.
