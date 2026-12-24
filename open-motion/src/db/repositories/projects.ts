@@ -28,7 +28,7 @@ export function createProject(opts: CreateProjectOpts = {}): MotionProject {
   const id = createId("p_");
   const ts = now();
   const tpl = opts.templateId ? instantiateTemplate(opts.templateId, id) : [];
-  const name = opts.name ?? (opts.templateId ? "Untitled motion" : "Untitled motion");
+  const name = opts.name ?? "Untitled motion";
   const sourceTemplateId = opts.templateId ?? null;
   db.prepare(
     `INSERT INTO projects (id, name, description, scenes_json, tokens_json, global_timing_json, status, source_template_id, created_at, updated_at)

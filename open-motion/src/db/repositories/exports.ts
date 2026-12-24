@@ -1,6 +1,6 @@
 import type { ExportJobStatus } from "@openmotion/shared";
 import { createId, now } from "../../utils/id.js";
-import { getDb, parseJson } from "../index.js";
+import { getDb } from "../index.js";
 
 interface ExportRow {
   id: string;

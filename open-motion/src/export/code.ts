@@ -1,7 +1,7 @@
 import { getProjectSpec } from "../db/repositories/projects.js";
 import { generateSpecCss } from "../motion/generator/css.js";
 import { generateReactFile } from "../motion/generator/react.js";
-import type { MotionComponent, MotionSpec } from "@openmotion/shared";
+import type { MotionComponent } from "@openmotion/shared";
 
 export interface CodeExport {
   code: string;

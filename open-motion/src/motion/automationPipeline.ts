@@ -1,4 +1,4 @@
-import type { MotionSpec, MotionComponent } from "@openmotion/shared";
+import type { MotionSpec } from "@openmotion/shared";
 import { instantiateTemplate, TEMPLATES } from "./templates/index.js";
 import { applyChoreography, CHOREOGRAPHY_PATTERNS, type ChoreographyPatternId } from "./choreography.js";
 import { synthesizeEasing } from "./easingSynthesizer.js";
@@ -341,7 +341,7 @@ export async function runMotionPipeline(options: PipelineOptions): Promise<Pipel
 
   try {
     if (intent.intensity > 0.7) {
-      const synthResult = synthesizeMotion({
+      synthesizeMotion({
         projectId: spec.project.id,
         componentName: `synth-${Date.now()}`,
         pattern: "ocean-wave",
