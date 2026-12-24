@@ -1,6 +1,6 @@
 import { config, getProviderConfigs, type ProviderConfig } from "../../config.js";
 import { logger } from "../../utils/logger.js";
-import { MODEL_REGISTRY, type ModelEntry, type ModelCapabilities, type ExtendedProvider } from "./registry.js";
+import { MODEL_REGISTRY, type ModelEntry, type ModelCapabilities } from "./registry.js";
 
 /** A dynamically discovered model from a local or remote API. */
 export interface DiscoveredModel {
