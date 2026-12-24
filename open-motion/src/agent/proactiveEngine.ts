@@ -132,7 +132,6 @@ export function suggestProactive(ctx: ProactiveContext): ProactiveSuggestion[] {
   const { spec, lastTool, lastToolOk } = ctx;
   const out: ProactiveSuggestion[] = [];
   const comps = spec.components;
-  const compCount = comps.length;
   const last = ctx.lastComponentId ? comps.find((c) => c.id === ctx.lastComponentId) : comps[comps.length - 1];
 
   // Tool-specific nudges --------------------------------------------------
