@@ -9,7 +9,7 @@
 import { listShaderEffects } from "../motion/shaders.js";
 import { createHash } from "node:crypto";
 import type { MotionSpec, ToolName } from "@openmotion/shared";
-import { classifyIntent, resolveTemplateId, resolvePresetName } from "./intents.js";
+import { resolveTemplateId, resolvePresetName } from "./intents.js";
 
 export type ActionType =
   | "create_layer"
@@ -167,7 +167,6 @@ export function composeStructuredPlan(userMessage: string, spec: MotionSpec, sel
   const otherActions = shader ? userMessage.replace(shader[0], " ".repeat(shader[0].length)) : userMessage;
   const text = userMessage.toLowerCase();
   const firstId = spec.components[0]?.id;
-  const intent = classifyIntent(userMessage);
   const drafts: ActionDraft[] = [];
 
   // 1a. Apply effect to an existing component: "add/apply <effect> to <component>"
