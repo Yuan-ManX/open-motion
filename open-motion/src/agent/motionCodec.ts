@@ -61,18 +61,6 @@ function easingToCss(easing: Easing): string {
   return "ease";
 }
 
-function easingToLottie(easing: Easing): { c: { k: [number, number, number, number] }; i: { x: number[]; y: number[] }; o: { x: number[]; y: number[] } } {
-  const linear: { c: { k: [number, number, number, number] }; i: { x: number[]; y: number[] }; o: { x: number[]; y: number[] } } = { c: { k: [0, 0, 0, 1] }, i: { x: [0.5], y: [0.5] }, o: { x: [0.5], y: [0.5] } };
-  if (easing.type === "bezier") {
-    return {
-      c: { k: [0, 0, 0, 1] },
-      i: { x: [easing.p1[0]], y: [easing.p1[1]] },
-      o: { x: [easing.p2[0]], y: [easing.p2[1]] },
-    };
-  }
-  return linear;
-}
-
 function getBezierPoints(easing: Easing): [number, number, number, number] {
   if (easing.type === "bezier") {
     return [easing.p1[0], easing.p1[1], easing.p2[0], easing.p2[1]];
@@ -406,7 +394,6 @@ export function encodeReactSpring(spec: MotionSpec, options: Partial<CodecOption
 
 /** Encode a MotionSpec to SMIL (SVG animation) format. */
 export function encodeSmil(spec: MotionSpec, options: Partial<CodecOptions> = {}): CodecResult {
-  const opts: CodecOptions = { comments: true, minify: false, indent: 2, ...options };
   const lines: string[] = [];
 
   lines.push(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600">`);
@@ -425,7 +412,6 @@ export function encodeSmil(spec: MotionSpec, options: Partial<CodecOptions> = {}
       const rotate = kf.props.rotate ?? 0;
       return `translate(${tx} ${ty}) scale(${scale}) rotate(${rotate})`;
     });
-    const transformTimes = kfs.map((kf) => (kf.time * comp.durationMs / 1000).toFixed(2)).join(";");
 
     lines.push(`    <animateTransform`);
     lines.push(`      attributeName="transform"`);
