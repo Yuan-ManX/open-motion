@@ -26,7 +26,6 @@ import { verifyMotion, formatVerificationReport } from "./motionVerification.js"
 import {
   selfCorrectMotion,
   formatSelfCorrectionReport,
-  type SelfCorrectionReport,
 } from "./motionSelfCorrect.js";
 import { replanAfterFailure } from "./replanner.js";
 import { extractSkill } from "./memory/skillGenerator.js";
@@ -46,7 +45,6 @@ import {
   consume,
   mayExtendForConsolidation,
   describeBudget,
-  type IterationBudget,
 } from "./iterationBudget.js";
 import {
   shouldUsePlanMode,
@@ -56,11 +54,8 @@ import {
   initPlanExecution,
   completeAction,
   failAction,
-  planProgress,
-  isPlanFinished,
   type PlanExecutionState,
   type StructuredPlan,
-  type PlanAction,
 } from "./planExecutor.js";
 import { setPlanState, clearPlanState, isPlanCancellationRequested } from "./tools/agentTools.js";
 import {
@@ -88,7 +83,6 @@ import {
 } from "./motionStorytelling.js";
 import {
   recordLineage,
-  getLineage,
   getLineageTree,
   generateLineageReport,
   getProjectLineageSummary,
@@ -259,7 +253,6 @@ import {
   blendEmotions,
   planEmotionJourney,
   listEmotions,
-  getEmotion,
   formatEmotionReport,
   formatDetectionReport,
   formatBlendReport,
@@ -3699,9 +3692,16 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
   // the intent is unknown or the selector returns null. This reduces prompt
   // size and focuses the model's attention on applicable tools.
   const selectedNames = selectTools(userMessage, allToolSpecs.map((t) => t.name as ToolName));
-  const tools = selectedNames
-    ? allToolSpecs.filter((t) => selectedNames.includes(t.name as ToolName))
-    : allToolSpecs;
+  // Paid model generation requires an explicit provider command and is single-use per turn.
+  const command=userMessage.trim().match(/^\/(meshy|tripo)\s+([\s\S]+)$/i);
+  let submitted=false;
+  const toolContext:ToolContext={projectId,claimModelJob:()=>{
+    if(!command||submitted||signal?.aborted)return;
+    submitted=true;
+    return {model:command[1].toLowerCase(),prompt:command[2].trim()};
+  }};
+  const tools = allToolSpecs.filter(t=>t.name==="generate_3d"
+    ? !!command : !selectedNames || selectedNames.includes(t.name as ToolName));
   if (selectedNames) {
     logger.info("tool surface pruned by intent", {
       total: allToolSpecs.length,
@@ -3846,7 +3846,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
 
       const planResult = await executeStructuredPlan(
         structuredPlan,
-        { projectId },
+        toolContext,
         onEvent,
         allToolCalls,
         allToolResults,
@@ -3981,7 +3981,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
           call.args as Record<string, unknown>,
           projectId,
         );
-        const result = miResult ?? (await executeToolWithGuardrails(call.tool as string, call.args as Record<string, unknown>, { projectId }, onEvent)).result;
+        const result = miResult ?? (await executeToolWithGuardrails(call.tool as string, call.args as Record<string, unknown>, toolContext, onEvent)).result;
         const toolDurationMs = Date.now() - toolStart;
         recordToolExecution(projectId, call.tool, result.ok, toolDurationMs);
         if (isToolUnreliable(projectId, call.tool)) {
@@ -4237,7 +4237,7 @@ export async function orchestrate(opts: OrchestrateOptions): Promise<void> {
         call.args as Record<string, unknown>,
         projectId,
       );
-      const result = miResult ?? (await executeToolWithGuardrails(call.tool as string, call.args as Record<string, unknown>, { projectId }, onEvent)).result;
+      const result = miResult ?? (await executeToolWithGuardrails(call.tool as string, call.args as Record<string, unknown>, toolContext, onEvent)).result;
       const toolDurationMs = Date.now() - toolStart;
       // Record analytics for observability and recovery heuristics
       recordToolExecution(projectId, call.tool, result.ok, toolDurationMs);
