@@ -1,6 +1,6 @@
 /** Motion Weather Engine — models motion compositions as weather systems. */
 
-import type { MotionSpec, MotionComponent } from "@openmotion/shared";
+import type { MotionSpec } from "@openmotion/shared";
 
 // ---------------------------------------------------------------------------
 // Types
