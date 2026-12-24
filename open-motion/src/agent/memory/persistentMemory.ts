@@ -1,4 +1,3 @@
-import type { MotionSpec } from "@openmotion/shared";
 import {
   listMemory,
   searchMemory,
@@ -6,7 +5,6 @@ import {
   deleteMemory,
   updateMemoryRelevance,
   searchGeneratedSkills,
-  listGeneratedSkills,
   type AgentMemoryEntry,
   type GeneratedSkill,
 } from "../../db/repositories/memory.js";
