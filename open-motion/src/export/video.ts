@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import type { MotionSpec } from "@openmotion/shared";
+import { videoDurationMs, videoFrameCount, type MotionSpec } from "@openmotion/shared";
 import { getProjectSpec } from "../db/repositories/projects.js";
 import {
   createExportJob,
@@ -12,7 +12,7 @@ import { ensureDirs, exportsDir, renderedDir } from "../db/index.js";
 import { generateStandaloneHtml } from "../motion/generator/html.js";
 import { now } from "../utils/id.js";
 import { logger } from "../utils/logger.js";
-import { hasPuppeteer, hasFfmpeg, getFfmpegPath } from "../utils/env.js";
+import { hasPuppeteer, getFfmpegPath } from "../utils/env.js";
 import { recordFrames } from "./recorder.js";
 
 export type VideoFormat = "mp4" | "gif" | "webm";
@@ -34,16 +34,6 @@ interface AudioSource {
   url: string;
   delayMs: number;
   loop: boolean;
-}
-
-function computeTotalDuration(spec: MotionSpec): number {
-  let max = 0;
-  for (const c of spec.components) {
-    const iters = c.iterationCount === "infinite" ? 1 : Number(c.iterationCount) || 1;
-    max = Math.max(max, c.delayMs + c.durationMs * iters);
-  }
-  // Frame-authored clips can be shorter than the default canvas hold.
-  return Math.max(max, spec.project.tokens.videoSource ? 1 : 500);
 }
 
 /** Extract audio sources from components with _tag audio or video. */
@@ -77,6 +67,9 @@ function ffmpegArgs(
 ): string[] {
   const input = join(framesDir, "frame_%06d.png");
   const args: string[] = ["-n", "-framerate", String(fps), "-i", input];
+
+  // RGB capture frames otherwise select VP9 Profile 1, which some players cannot decode.
+  const vp9 = ["-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p", "-b:v", "0", "-crf", "32"];
 
   // Add audio inputs
   for (const src of format === "gif" ? [] : audioSources) {
@@ -123,9 +116,7 @@ function ffmpegArgs(
       args.push(
         "-map", "0:v",
         "-map", "[aout]",
-        "-c:v", "libvpx-vp9",
-        "-b:v", "0",
-        "-crf", "40",
+        ...vp9,
         `-vf`, `scale=${width}:${height}`,
         "-c:a", "libopus",
         "-b:a", "128k",
@@ -145,9 +136,7 @@ function ffmpegArgs(
       );
     } else if (format === "webm") {
       args.push(
-        "-c:v", "libvpx-vp9",
-        "-b:v", "0",
-        "-crf", "40",
+        ...vp9,
         `-vf`, `scale=${width}:${height}`,
         outFile,
       );
@@ -206,8 +195,8 @@ async function _runVideoJob(
   opts: { format: VideoFormat; fps: number; width: number; height: number },
 ): Promise<void> {
   const spec = getProjectSpec(projectId);
-  const [puppet, ffmpeg] = await Promise.all([hasPuppeteer(), hasFfmpeg()]);
-  if (!puppet || !ffmpeg) {
+  const [puppet, ffmpegPath] = await Promise.all([hasPuppeteer(), getFfmpegPath()]);
+  if (!puppet || !ffmpegPath) {
     updateExportJob(jobId, {
       status: "failed",
       error: exportFailures.dependencies,
@@ -227,8 +216,8 @@ async function _runVideoJob(
 
   updateExportJob(jobId, { status: "running" });
 
-  const totalDurationMs = computeTotalDuration(spec);
-  const frameCount = Math.round(totalDurationMs * opts.fps / 1000);
+  const totalDurationMs = videoDurationMs(spec.components, spec.project);
+  const frameCount = videoFrameCount(totalDurationMs, opts.fps);
   if (frameCount > 18000 || frameCount * opts.width * opts.height > 8e9) {
     updateExportJob(jobId, {status:"failed",error:exportFailures.limit,completedAt:now()});
     return;
@@ -236,16 +225,6 @@ async function _runVideoJob(
   const framesDir = join(renderedDir, "jobs", jobId);
   const filename = `${projectId}-${jobId}.${opts.format}`;
   const outFile = join(exportsDir, filename);
-  const ffmpegPath = await getFfmpegPath();
-  if (!ffmpegPath) {
-    updateExportJob(jobId, {
-      status: "failed",
-      error: exportFailures.dependencies,
-      completedAt: now(),
-    });
-    return;
-  }
-
   let stage: "storage" | "capture" | "encoding" = "storage";
   try {
     ensureDirs();

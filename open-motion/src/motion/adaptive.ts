@@ -1,4 +1,4 @@
-import type { Easing, MotionComponent, MotionSpec } from "@openmotion/shared";
+import type { Easing, MotionSpec } from "@openmotion/shared";
 import { easingPreset } from "../shared/motion/easing.js";
 
 /**

@@ -1,3 +1,5 @@
+import { videoFrameCount } from "@openmotion/shared";
+import { spatialCapture } from "../motion/generator/spatial.js";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { getBrowserPath } from "../utils/env.js";
@@ -27,10 +29,12 @@ export async function recordFrames(opts: RecordOptions): Promise<string[]> {
   });
 
   const frames: string[] = [];
-  const count = Math.max(1, Math.round(opts.durationMs * opts.fps / 1000));
+  const count = videoFrameCount(opts.durationMs, opts.fps);
 
   try {
     const page = await browser.newPage();
+    // Rendering a video always samples authored motion, independent of the host OS.
+    await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"no-preference"}]);
     await page.setJavaScriptEnabled(false);
     await page.setViewport({
       width: opts.width,
@@ -45,9 +49,11 @@ export async function recordFrames(opts: RecordOptions): Promise<string[]> {
       for (const animation of document.getAnimations()) animation.pause();
       for (const media of document.querySelectorAll("video,audio")) (media as HTMLMediaElement).pause();
     });
+    if(opts.html.includes("<canvas data-spatial=")) await page.evaluate(spatialCapture);
     for (let i = 0; i < count; i++) {
       await page.evaluate(async (time) => {
         for (const animation of document.getAnimations()) animation.currentTime = time;
+        await (window as Window & {__omDrawSpatial?:()=>Promise<void>}).__omDrawSpatial?.();
         for (const video of document.querySelectorAll("video")) {
           if (!Number.isFinite(video.duration) || video.duration <= 0) continue;
           const delay = parseFloat(getComputedStyle(video).animationDelay) || 0;

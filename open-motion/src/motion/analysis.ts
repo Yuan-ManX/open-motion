@@ -1,4 +1,4 @@
-import type { Easing, MotionComponent, MotionSpec } from "@openmotion/shared";
+import type { Easing, MotionSpec } from "@openmotion/shared";
 
 export type InsightSeverity = "info" | "warning" | "critical";
 
@@ -32,15 +32,6 @@ function easingFamily(easing: Easing | undefined): string {
   if (easing.type === "spring") return "bounce";
   if (easing.type === "bezier") return "bezier";
   return "linear";
-}
-
-/** Collect the set of animated property names from a component's keyframes. */
-function animatedPropertySet(comp: MotionComponent): Set<string> {
-  const props = new Set<string>();
-  for (const kf of comp.keyframes) {
-    for (const key of Object.keys(kf.properties)) props.add(key);
-  }
-  return props;
 }
 
 /**

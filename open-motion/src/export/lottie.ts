@@ -1,5 +1,5 @@
 import { getProjectSpec } from "../db/repositories/projects.js";
-import type { Easing, MotionComponent, MotionSpec } from "@openmotion/shared";
+import type { Easing, MotionComponent } from "@openmotion/shared";
 
 export interface LottieExport {
   code: string;
