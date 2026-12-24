@@ -13,7 +13,7 @@ import { TOOL_NAMES, type ToolName } from "@openmotion/shared";
 import { executeTool, type ToolContext, type ToolResult } from "./tools/registry.js";
 import { inferIntent } from "./motionSemantics.js";
 import { listCollaborationModules, planCollaboration, executeCollaboration } from "./motionCollaboration.js";
-import { detectEmotionFromText, synthesizeFromEmotion } from "./motionEmotion.js";
+import { detectEmotionFromText } from "./motionEmotion.js";
 
 // ---------------------------------------------------------------------------
 // Types
