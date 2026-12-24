@@ -1108,15 +1108,16 @@ export const queryExecutors: Partial<Record<ToolName, Executor>> = {
     return { ok: true, summary: `Generated video via ${result.provider}/${result.model}`, specChanged: false, data: result };
   },
 
-  generate_3d: async (args) => {
-    const sourceImage = args.sourceImage as string | undefined;
-    const result = await generateMedia({
-      prompt: args.prompt as string,
-      modality: "text-to-3d",
-      model: args.model as string | undefined,
-      sourceImage,
-    });
-    return { ok: true, summary: `Generated 3D model via ${result.provider}/${result.model}`, specChanged: false, data: result };
+  generate_3d: async (_args, ctx) => {
+    if(!isModalityAvailable("text-to-3d"))return {ok:false,summary:"Configure Meshy or Tripo, or open the local 3D stage.",specChanged:false};
+    const command=ctx.claimModelJob?.();
+    if(!command)return {ok:false,summary:"No pending 3D order. Open the 3D stage to review and submit a cloud model.",specChanged:false};
+    const result=await generateMedia({...command,modality:"text-to-3d"});
+    const {jobId,provider,status,progress}=result;
+    const ok=!!jobId && (status==="queued"||status==="running"||status==="ready");
+    return {ok,specChanged:false,data:{jobId,provider,status,progress},
+      summary:!ok?"3D generation failed.":status==="ready"?"3D model ready in the 3D stage.":
+        "3D task submitted. It is not ready yet. Track progress in the 3D stage. Do not resubmit."};
   },
 
   list_models: (args) => {
