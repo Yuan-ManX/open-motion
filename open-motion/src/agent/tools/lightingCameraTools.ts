@@ -6,7 +6,7 @@
 import type { ToolName } from "@openmotion/shared";
 import { getProject, updateProject } from "../../db/repositories/projects.js";
 import { createId } from "../../utils/id.js";
-import { listComponents, getComponent } from "../../db/repositories/components.js";
+import { listComponents } from "../../db/repositories/components.js";
 import type { ToolContext, ToolResult } from "./registry.js";
 import { ok, fail, resolveComponent, patchStyle, num } from "./specUtils.js";
 

@@ -162,37 +162,6 @@ function hexWithOpacity(color: string, opacity: number): string {
   return color;
 }
 
-interface MaskEntry {
-  shape: "rectangle" | "ellipse" | "path";
-  mode: "add" | "subtract" | "intersect" | "difference" | "lighten" | "darken";
-  x: number; y: number; width: number; height: number;
-  path?: string;
-  feather: number; expansion: number; inverted: boolean;
-  name: string; enabled: boolean;
-}
-
-interface TextAnimatorEntry {
-  property: "position" | "scale" | "rotation" | "opacity" | "color";
-  rangeStart: number; rangeEnd: number;
-  unit: "character" | "word";
-  offset: number; valueDelta: number; staggerMs: number; easing: string;
-  enabled: boolean;
-}
-
-/** Read the mask list from a component's style._masks token. */
-function getMasks(comp: MotionComponent): MaskEntry[] {
-  const raw = (comp.style as Record<string, string | number>)._masks;
-  if (typeof raw !== "string") return [];
-  try { return JSON.parse(raw) as MaskEntry[]; } catch { return []; }
-}
-
-/** Read the text animator list from a component's style._textAnimators token. */
-function getTextAnimators(comp: MotionComponent): TextAnimatorEntry[] {
-  const raw = (comp.style as Record<string, string | number>)._textAnimators;
-  if (typeof raw !== "string") return [];
-  try { return JSON.parse(raw) as TextAnimatorEntry[]; } catch { return []; }
-}
-
 /** Build a CSS polygon() clip-path for a regular N-gon inscribed in the
  *  element's bounding box. */
 function buildPolygonClipPath(sides: number): string {
@@ -2589,7 +2558,6 @@ export const motionExecutors: Partial<Record<ToolName, Executor>> = {
       x: number; y: number; rotate: number; scale: number;
     };
     const decay = Math.max(0, Math.min(1, Number(args.decay ?? 0.15)));
-    const existing = listComponents(ctx.projectId);
     const baseOrder = source.orderIndex;
     const createdIds: string[] = [];
     let cursorX = Number(source.style?.left ?? 0);
