@@ -591,7 +591,6 @@ export const advancedExecutors: Partial<Record<ToolName, Executor>> = {
   run_reflection_loop: async (args, ctx) => {
     const loaded = loadSpec(ctx);
     if ("error" in loaded) return loaded.error;
-    const maxPasses = typeof args.maxPasses === "number" ? args.maxPasses : 2;
     const autoApply = args.autoApply !== false;
     const mutator = async (patch: ReflectionPatch): Promise<void> => {
       if (!autoApply) return;
