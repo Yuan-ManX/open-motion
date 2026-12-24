@@ -265,8 +265,6 @@ function computeRhythmicAlignment(spec: MotionSpec, viewer: ViewerState): { alig
 
   // Compute the stagger pattern
   const delays = spec.components.map((c: MotionComponent) => c.delayMs);
-  const durations = spec.components.map((c: MotionComponent) => c.durationMs);
-  const totalSpan = Math.max(...delays.map((d: number, i: number) => d + durations[i])) - Math.min(...delays);
 
   // Attention cycle: ~2 seconds for focused viewers, ~1 second for distracted
   const attentionCycleMs = viewer.attention > 0.7 ? 2000 : viewer.attention > 0.4 ? 1500 : 1000;

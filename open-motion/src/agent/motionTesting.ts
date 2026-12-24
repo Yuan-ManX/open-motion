@@ -102,7 +102,6 @@ const MAX_SIMULTANEOUS = 10;
 const MAX_KEYFRAMES = 20;
 const FLASH_THRESHOLD_HZ = 3;
 const WCAG_AA_CONTRAST = 4.5;
-const WCAG_AA_LARGE_CONTRAST = 3.0;
 
 // ---------------------------------------------------------------------------
 // Scoring helpers

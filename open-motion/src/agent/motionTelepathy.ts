@@ -2,7 +2,7 @@
  * Motion Telepathy Engine — predicts user intent from partial input.
  */
 
-import type { MotionSpec, MotionComponent } from "@openmotion/shared";
+import type { MotionSpec } from "@openmotion/shared";
 
 // ---------------------------------------------------------------------------
 // Types
