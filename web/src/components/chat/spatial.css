@@ -24,7 +24,7 @@
 .spatial-check>div button {flex:1;padding:2px 1px;background:transparent;display:flex;align-items:end}
 .spatial-check button i {flex:1;background:#74788a;border-radius:2px}
 .spatial-check button[data-crop=true] i,.spatial-check button:hover i {background:#ffa172}
-.spatial-check button[data-crop=true],.video-studio .scene-actions .insert-spatial {color:#ffb192}
+.spatial-check button[data-crop=true] {color:#ffb192}
 @media(max-width:620px) {
   .spatial-types {flex-wrap:wrap;gap:5px}
   .spatial-types span,.spatial-types strong {display:none}

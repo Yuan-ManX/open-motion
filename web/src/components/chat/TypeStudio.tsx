@@ -1,16 +1,23 @@
+import type { StudioToolbar } from "./StudioBar.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { compileVideo, frameMs, textUnits, VideoScriptSchema, type MotionComponent,
+import { compileScene, entranceFrames, typeEntrances, frameMs, textUnits, VideoScriptSchema, type MotionComponent,
   type TypeStyle, type TypeTarget, type VideoScene, type VideoScript } from "@openmotion/shared";
 import { apiPost } from "../../api/client.js";
 import { useT } from "../../i18n/locale.js";
 import { ScenePoster } from "./ScenePoster.js";
-import { DraftPlayer } from "./DraftPlayer.js";
+import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
 import { getSelectedModel } from "./ModelSelector.js";
 
 type Shot=Exclude<VideoScene,{kind:"motion"}>;
 const targets=["title","caption"] as const;
 const names={title:"Title",caption:"Caption"};
 const faces={sans:"Sans",serif:"Serif",mono:"Mono"};
+const curves={
+  rise:"M2 17C9 17 9 4 26 4",
+  focus:"M2 17C16 17 12 4 26 4 M2 13C14 13 12 4 26 4 M2 9C13 9 12 4 26 4",
+  reveal:"M2 17H7L22 4H26",
+  spring:"M2 17C7 17 8 -3 14 5S20 5 26 6",
+};
 const clamp=(value:number,low=0,high=100)=>Math.min(high,Math.max(low,value));
 
 function bounds(layer:MotionComponent,measure:CanvasRenderingContext2D|null) {
@@ -28,29 +35,40 @@ function bounds(layer:MotionComponent,measure:CanvasRenderingContext2D|null) {
   return {left,top:Number(s.top),width,height:size*1.18,size,face,color:String(s.color)};
 }
 
-export function TypeStudio({script,index,original,initial,close,apply}:{
-  script:VideoScript;index:number;original:Shot;initial:TypeTarget;close:()=>void;apply:(doc:VideoScript)=>void;
+export function TypeStudio({script,index,original,initial,close,apply,toolbar}:{
+  toolbar:StudioToolbar;script:VideoScript;index:number;original:Shot;initial:TypeTarget;close:()=>void;apply:(doc:VideoScript)=>void;
 }) {
   const tr=useT();
-  const dialog=useRef<HTMLDialogElement>(null);
   const request=useRef<AbortController>();
   const [shot,setShot]=useState(original);
   const [target,select]=useState<TypeTarget>(initial);
   const [mode,setMode]=useState<"edit"|"compare"|"play">("edit");
   const [inline,setInline]=useState(false);
-  const [match,setMatch]=useState(false);
-  const [skip,setSkip]=useState<number[]>([]);
+  // Title and caption can each target a different set of scenes.
+  const [excluded,setExcluded]=useState<Partial<Record<TypeTarget,number[]>>>({});
+  const skip=excluded[target]??[];
+  function setSkip(indices?:number[]){
+    setExcluded(previous=>({...previous,[target]:indices}));
+  }
   const [brief,setBrief]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const drag=useRef<{id:number;x:number;y:number;cx:number;cy:number;scale:number;resize?:{dx:number;dy:number;size:number}}>();
   const [guides,setGuides]=useState({x:false,y:false});
   const [beforeAgent,setBeforeAgent]=useState<Shot>();
-  const render=(scene:Shot)=>compileVideo({...script,scenes:[scene]},"type");
-  const before=useMemo(()=>render(original),[original,script]);
-  const movie=useMemo(()=>render(shot),[shot,script]);
+  const playback=useRef<DraftPlayback>(null);
+  const [replay,setReplay]=useState(0);
+  const before=useMemo(()=>compileScene(script,index,original),[original,script,index]);
+  const movie=useMemo(()=>compileScene(script,index,shot),[shot,script,index]);
   const {width,height}=movie;
   const style=shot.typography?.[target]??{};
+  const timing=entranceFrames(shot.frames,script.fps,style.enterMs);
+  const settled=frameMs(Math.floor(shot.frames*.68),script.fps);
+  useLayoutEffect(()=>{
+    if(mode==="edit")return;
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches)playback.current?.seek(settled);
+    else playback.current?.playFrom(0);
+  },[mode,replay,settled]);
   const measure=useMemo(()=>document.createElement("canvas").getContext("2d"),[]);
   const boxes=targets.map(field=>{
     const layer=movie.components.find(c=>c.name===(field==="title"?"Headline":"Caption"));
@@ -60,21 +78,24 @@ export function TypeStudio({script,index,original,initial,close,apply}:{
   const size=style.size??Math.round(box?.size??18);
   const color=box?.color??(shot.kind==="spatial"?shot.accent:"#e2dde8");
   const eligible=script.scenes.filter((s,i)=>s.kind!=="motion" && !!(i===index?shot:s)[target]).length;
-  const sync=match && !!shot[target] && !!Object.keys(style).length;
-  const scenes=script.scenes.map((s,i)=>{
+  const sync=!!excluded[target] && !!shot[target] && !!Object.keys(style).length;
+  const scenes=useMemo(()=>script.scenes.map((s,i)=>{
     if(i===index)return shot;
-    if(!sync || skip.includes(i) || s.kind==="motion" || !s[target])return s;
-    return {...s,typography:{...s.typography,[target]:style}};
-  });
+    if(s.kind==="motion")return s;
+    let typography=s.typography;
+    for(const field of targets){
+      const patch=shot.typography?.[field];
+      const omitted=excluded[field];
+      if(!patch || !shot[field] || !s[field] || !omitted || omitted.includes(i))continue;
+      typography={...typography,[field]:{...typography?.[field],...patch}};
+    }
+    return typography===s.typography?s:{...s,typography};
+  }),[script,shot,index,excluded]);
   const changed=scenes.filter((s,i)=>s!==script.scenes[i] && JSON.stringify(s)!==JSON.stringify(script.scenes[i])).length;
   const valid=!!shot.title.trim();
-  useLayoutEffect(()=>{
-    const el=dialog.current!;
-    el.showModal();
-    return ()=>{request.current?.abort();el.close();};
-  },[]);
+  useLayoutEffect(()=>()=>request.current?.abort(),[]);
   function focus(field:TypeTarget) {
-    if(target!==field){setMatch(false);select(field);setInline(false);setError("");setBeforeAgent(undefined);setBrief("");}
+    if(target!==field){select(field);setInline(false);setError("");setBeforeAgent(undefined);setBrief("");}
     setMode("edit");
   }
   function update(field:TypeTarget,patch:TypeStyle) {
@@ -82,11 +103,19 @@ export function TypeStudio({script,index,original,initial,close,apply}:{
     setShot(prev=>({...prev,typography:{...prev.typography,[field]:{...prev.typography?.[field],...patch}}}));
     setMode("edit");
   }
+  function previewEntrance(){
+    setMode(mode==="compare"?"compare":"play");
+    setReplay(v=>v+1);
+  }
+  function changeEntrance(patch:TypeStyle){
+    update(target,patch);
+    previewEntrance();
+  }
   function reset(){
     const typography={...shot.typography};
     delete typography[target];
     setShot({...shot,typography:Object.keys(typography).length?typography:undefined});
-    setBeforeAgent(undefined);setMatch(false);setMode("edit");
+    setBeforeAgent(undefined);setSkip();setMode("edit");
   }
   function write(value:string) {
     setBeforeAgent(undefined);setShot(prev=>({...prev,[target]:value}));setMode("edit");
@@ -104,20 +133,18 @@ export function TypeStudio({script,index,original,initial,close,apply}:{
       if(controller.signal.aborted)return;
       const next=VideoScriptSchema.parse(result.script).scenes[0];
       if(next.kind==="motion" || next.kind!==shot.kind)throw new Error("Unknown scene.");
-      setBeforeAgent(shot);setShot(next);setMode("edit");setBrief("");
+      setBeforeAgent(shot);setShot(next);setBrief("");
+      const after=next.typography?.[target];
+      if(after?.entrance!==style.entrance || after?.enterMs!==style.enterMs)previewEntrance();
+      else setMode("edit");
     } catch(e){
       if(!controller.signal.aborted)setError(e instanceof Error?e.message:"Could not write script.");
     } finally {setBusy(false);}
   }
   const textProps={value:shot[target],maxLength:target==="title"?48:72,disabled:busy,
     onChange:(e:React.ChangeEvent<HTMLInputElement>)=>write(e.target.value)};
-  return <dialog ref={dialog} className="track-timing type-studio" aria-label={tr("Edit text")}
-    onCancel={e=>{e.preventDefault();if(inline)setInline(false);else close();}} onKeyDown={e=>e.stopPropagation()}>
-    <header>
-      <strong>{tr("Edit text")}</strong>
-      <span>{tr("Scene")} {String(index+1).padStart(2,"0")} · {script.format}</span>
-      <button aria-label={tr("Close")} onClick={close}>×</button>
-    </header>
+  return <>
+    {toolbar({index,locked:busy || !valid,pending:changed?{...script,scenes}:undefined})}
     <div className="timing-layout">
       <section>
         <div className="type-bar">
@@ -128,7 +155,7 @@ export function TypeStudio({script,index,original,initial,close,apply}:{
         </div>
         <DraftPlayer key={mode} width={width} height={height} duration={movie.durationMs} fps={script.fps}
           layers={movie.components} compareLayers={mode==="compare"?before.components:undefined}
-          stillMs={mode==="play"?undefined:frameMs(Math.floor(shot.frames*.68),script.fps)}
+          playback={playback} stillMs={mode==="edit"?settled:undefined}
           overlay={mode==="edit" && !busy && <>
             <div className="type-safe" aria-hidden="true"/>
             {guides.x && <i className="type-axis vertical"/>}
@@ -141,7 +168,8 @@ export function TypeStudio({script,index,original,initial,close,apply}:{
               if(inline && selected)return <input key={field} autoFocus className="type-inline"
                 style={{...position,left:Math.min(left,width-120),width:Math.min(width,Math.max(w+rect.size,120)),fontSize:rect.size,color:rect.color,fontFamily:rect.face==="mono"?"monospace":rect.face==="serif"?"Georgia":"Arial"}}
                 {...textProps} onFocus={e=>e.target.select()} onBlur={()=>setInline(false)}
-                onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing)setInline(false);}}/>;
+                onKeyDown={e=>{if(e.nativeEvent.isComposing)return;
+                  if(e.key==="Escape" || e.key==="Enter"){e.preventDefault();setInline(false);}}}/>;
               const cx=(left+w/2)/width*100,cy=(top+h/2)/height*100;
               return <button key={field} type="button" style={position} className="type-box" aria-pressed={selected}
                 aria-label={tr(names[field])} onClick={()=>focus(field)} onDoubleClick={()=>setInline(true)}
@@ -191,11 +219,29 @@ export function TypeStudio({script,index,original,initial,close,apply}:{
             })}
           </>}/>
         <small>{tr(mode==="compare"?"Drag to compare":mode==="play"?"Preview":"Drag to move · Double-click to edit · Arrow keys to nudge")}</small>
+        <fieldset className="type-motion" aria-label={tr("Entrance")} disabled={busy || !shot[target]}>
+          <div className="type-presets">
+            {typeEntrances.map(entrance=>
+              <button key={entrance} data-entrance={entrance} aria-pressed={(style.entrance??"rise")===entrance}
+                onClick={()=>changeEntrance({entrance})}>
+                <svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true">
+                  <path d={curves[entrance]} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                </svg>
+                {tr(entrance[0].toUpperCase()+entrance.slice(1))}
+              </button>)}
+          </div>
+          <label className="type-duration">
+            {tr("Entrance")}
+            <input type="range" aria-label={tr("Entrance duration")} min="2" max={timing.max} value={timing.count}
+              onChange={e=>changeEntrance({enterMs:Math.round(e.target.valueAsNumber*1000/script.fps)})}/>
+            <output>{timing.fitted && tr("Fitted")+" · "}{timing.count}f · {Math.round(timing.count*1000/script.fps)} ms</output>
+          </label>
+        </fieldset>
         {sync && <div className="type-shots">
           {scenes.map((s,i)=>s.kind==="motion" || !s[target]?null:
             <button key={i} aria-pressed={!skip.includes(i)} disabled={i===index || busy}
               onClick={()=>setSkip(skip.includes(i)?skip.filter(j=>j!==i):[...skip,i])}>
-              <ScenePoster scene={s} format={script.format} fps={script.fps}/>
+              <ScenePoster scene={s} script={script} index={i}/>
               <span>{skip.includes(i)?"○":"✓"} {String(i+1).padStart(2,"0")} · {s.title}</span>
             </button>)}
         </div>}
@@ -203,7 +249,9 @@ export function TypeStudio({script,index,original,initial,close,apply}:{
       <aside>
         <fieldset disabled={busy} className="type-controls">
           <div className="type-switch">{targets.map(field=>
-            <button key={field} aria-pressed={target===field} onClick={()=>focus(field)}>{tr(names[field])}</button>)}</div>
+            <button key={field} aria-pressed={target===field} onClick={()=>focus(field)}>
+              {tr(names[field])}{excluded[field] && shot[field] && shot.typography?.[field] && " ✓"}
+            </button>)}</div>
           <label className="type-text"><input {...textProps} aria-label={tr(names[target])} placeholder={tr(names[target])}/>
             <small>{shot[target].length}/{textProps.maxLength}</small></label>
           <div className="type-fonts">{(["sans","serif","mono"] as const).map(face=>
@@ -226,7 +274,7 @@ export function TypeStudio({script,index,original,initial,close,apply}:{
         </fieldset>
         <form onSubmit={e=>{e.preventDefault();void direct();}}>
           <label htmlFor="type-prompt">✦ {tr("Agent")} · {tr(names[target])}</label>
-          <input id="type-prompt" maxLength={400} placeholder={tr("Center, serif, 84px, #ffad78")} value={brief}
+          <input id="type-prompt" maxLength={400} placeholder={tr("Focus, 600ms, #ffad78")} value={brief}
             disabled={busy} onChange={e=>setBrief(e.target.value)}/>
           <div className="type-bar">
             {beforeAgent && <button type="button" disabled={busy} onClick={()=>{
@@ -240,7 +288,7 @@ export function TypeStudio({script,index,original,initial,close,apply}:{
           {error && <small role="alert">{tr(error)}</small>}
         </form>
         {eligible>1 && !!shot[target] && <label className="type-match">
-          <input type="checkbox" checked={match} disabled={busy || !Object.keys(style).length} onChange={e=>{setMatch(e.target.checked);setSkip([]);}}/>
+          <input type="checkbox" checked={sync} disabled={busy || !Object.keys(style).length} onChange={e=>setSkip(e.target.checked?[]:undefined)}/>
           {tr("Match this style across scenes")} · {sync?eligible-skip.length:eligible}
         </label>}
       </aside>
@@ -251,5 +299,5 @@ export function TypeStudio({script,index,original,initial,close,apply}:{
       <button className="motion-primary" disabled={!valid || !changed || busy}
         onClick={()=>apply(VideoScriptSchema.parse({...script,scenes}))}>{tr("Apply")} · {changed}</button>
     </footer>
-  </dialog>;
+  </>;
 }
