@@ -1,6 +1,5 @@
 /** Quantum Entanglement Template — twin particles with phase-shifted correlation. */
 
-import type { EasingPreset } from "@openmotion/shared";
 import { easingPreset } from "@openmotion/shared";
 import { draft, kf, type TemplateDef } from "./helper.js";
 

@@ -58,7 +58,6 @@ import { listGoals, clearGoals } from "../../agent/memory/goalContinuity.js";
 import { verifyMotion, formatVerificationReport } from "../../agent/motionVerification.js";
 import {
   estimateConversationTokens,
-  estimateMessageTokens,
   computeContextBudget,
   selectMessagesForBudget,
   CONTEXT_WINDOW_DEFAULTS,
@@ -68,12 +67,12 @@ import { executeTool } from "../../agent/tools/registry.js";
 import { capture, listCheckpoints, isSpecMutating, rollback, rollbackTo, clearCheckpoints } from "../../agent/checkpointManager.js";
 import { runPreHooks, runPostHooks } from "../../agent/pluginHooks.js";
 import { buildCapabilityManifest } from "../../agent/capabilityManifest.js";
-import { COLLABORATION_MODULES, planCollaboration, executeCollaboration, collaborate, detectModules, listCollaborationModules, formatCollaborationPlan, formatCollaborationResult } from "../../agent/motionCollaboration.js";
+import { planCollaboration, collaborate, detectModules, listCollaborationModules, formatCollaborationPlan, formatCollaborationResult } from "../../agent/motionCollaboration.js";
 import { collaborateStream, type CollaborationStreamEvent } from "../../agent/collaborationStream.js";
 import { logger } from "../../utils/logger.js";
 import { TOOL_NAMES } from "@openmotion/shared";
 import { composeStructuredPlan, shouldUsePlanMode } from "../../agent/planExecutor.js";
-import { setPlan, getPlan, cancelPlan, clearPlan, summarizePlan, getPlanProgress, isPlanDone } from "../../agent/planStore.js";
+import { setPlan, cancelPlan, clearPlan, summarizePlan, getPlanProgress, isPlanDone } from "../../agent/planStore.js";
 import { getProjectSpec } from "../../db/repositories/projects.js";
 import { unifiedSearch, rebuildFtsIndexes, type SearchScope } from "../services/searchService.js";
 import {
@@ -96,7 +95,6 @@ import {
 } from "../../agent/motionStorytelling.js";
 import {
   recordLineage,
-  getLineage,
   getLineageTree,
   getOperationHistory,
   generateLineageReport,

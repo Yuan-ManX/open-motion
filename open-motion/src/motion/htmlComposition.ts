@@ -1,6 +1,6 @@
-import type { MotionSpec, MotionComponent, Easing } from "@openmotion/shared";
+import type { MotionSpec, Easing } from "@openmotion/shared";
 import { easingToCss } from "../shared/motion/easing.js";
-import { buildCompositionTree, flattenToTimeline, type CompositionResult } from "./compositionEngine.js";
+import { buildCompositionTree, flattenToTimeline } from "./compositionEngine.js";
 
 /**
  * HTML composition generator with seek protocol.
@@ -58,37 +58,6 @@ export function generateHtmlComposition(
   const loop = options.loop ?? false;
 
   const composition = flattenToTimeline(buildCompositionTree(spec), fps);
-  const componentMap = new Map<string, MotionComponent>();
-  for (const comp of spec.components) {
-    componentMap.set(comp.id, comp);
-  }
-
-  // Generate CSS for each component
-  const componentStyles = spec.components.map((comp) => {
-    const entry = composition.timeline.find((t) => t.componentId === comp.id);
-    const startMs = entry?.startMs ?? comp.delayMs;
-    const durationMs = entry?.durationMs ?? comp.durationMs;
-    const easingStr = typeof comp.easing === "object" ? easingToCss(comp.easing as Easing) : "ease-out";
-    const iterCount = comp.iterationCount === "infinite" ? "infinite" : String(comp.iterationCount);
-
-    const staticStyles = Object.entries(comp.style ?? {})
-      .filter(([key]) => !key.startsWith("_"))
-      .map(([key, val]) => `${camelToKebab(key)}: ${val}`)
-      .join("; ");
-
-    return {
-      id: comp.id,
-      name: comp.name,
-      startMs,
-      durationMs,
-      easingStr,
-      iterCount,
-      direction: comp.direction,
-      fillMode: comp.fillMode,
-      staticStyles,
-      delayMs: comp.delayMs,
-    };
-  });
 
   // Generate WAAPI keyframes for each component
   const waapiScripts = spec.components.map((comp) => {

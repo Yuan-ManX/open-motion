@@ -130,7 +130,6 @@ function generateStandardReact(
   src: string | null,
   ts: boolean,
 ): string {
-  const animName = animationName(component.name);
   const keyframes = generateKeyframes(component);
   const animation = animationProperty(component);
   const fullStyle = { ...cssStyle, animation };
