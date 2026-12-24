@@ -151,7 +151,6 @@ function getProviderPool(): ProviderEntry[] {
       const contextWindow = registryEntry?.contextWindow ?? 128000;
       const costTier = estimateCostTier(cfg.model, registryEntry);
       entries.push({ provider, config: cfg, priority, contextWindow, costTier, capabilities: registryEntry?.capabilities });
-      const displayName = cfg.providerName ?? cfg.type;
       logger.info("Provider registered", { contextWindow, costTier });
     } catch (err) {
       logger.warn(`Failed to create ${cfg.type} provider`, { err: String(err) });
