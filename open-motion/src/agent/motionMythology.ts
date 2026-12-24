@@ -245,9 +245,6 @@ function isTricksterComponent(comp: MotionComponent): { confidence: number; reas
 function classifyNarrative(stages: JourneyStage[], spec: MotionSpec): MythologyAnalysis["narrativeStructure"] {
   if (stages.length === 0) return "fragmented";
   if (stages.length === 3) {
-    // Check if the last stage returns to the beginning (circular)
-    const firstStart = stages[0].startMs;
-    const lastEnd = stages[2].endMs;
     // Check for looping (circular)
     const hasInfinite = spec.components.some((c) => c.iterationCount === "infinite");
     if (hasInfinite) return "circular";
@@ -313,7 +310,6 @@ function computeCatharsis(tensionCurve: Array<{ timeMs: number; tension: number 
 
   // Find peak tension
   const peakTension = Math.max(...tensionCurve.map((t) => t.tension));
-  const peakIdx = tensionCurve.findIndex((t) => t.tension === peakTension);
 
   // Find final tension
   const finalTension = tensionCurve[tensionCurve.length - 1].tension;

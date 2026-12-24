@@ -22,31 +22,32 @@ export function validateScope(draft: MotionDraft, count: number): void {
 }
 
 function localStudy(prompt: string, targets: MotionComponent[], previous?: MotionDraft): MotionDraft {
-  const seconds = prompt.match(/(\d+(?:\.\d+)?)\s*(ms|毫秒|秒|s(?:econds?)?\b)/i);
-  const multiplier = /faster|加快|快一点/i.test(prompt) ? .75 : /slower|放慢|慢一点/i.test(prompt) ? 1.3 : 1;
+  const seconds = prompt.match(/(\d+(?:\.\d+)?)\s*(ms|毫秒|秒|초|segundos?\b|s(?:econds?)?\b)/i);
+  const multiplier = /faster|加快|快一点|速く|더 빠르게|acelerar|más rápido/i.test(prompt) ? .75 : /slower|放慢|慢一点|遅く|더 느리게|ralentizar|más lento/i.test(prompt) ? 1.3 : 1;
   const duration = seconds ? Number(seconds[1]) * (/^(ms|毫秒)$/i.test(seconds[2]) ? 1 : 1000)
     : (previous?.durationMs ?? (targets.length ? 1600 : 4000)) * multiplier;
   const durationMs = Math.min(30000, Math.max(500, Math.round(duration)));
   if (targets.length) {
     const tracks = targets.map((target,index) => {
       const start = Math.round(index * 42 / targets.length);
-      const frames: Pose[] = /spin|旋转/i.test(prompt)
+      const frames: Pose[] = /spin|旋转|回転|회전|girar/i.test(prompt)
         ? [[start,0,0,.5,-180,0],[100,0,0,1,0,1]]
-        : /pulse|呼吸/i.test(prompt) ? [[start,0,0,1,0,1],[58,0,0,1.12,0,.8],[100,0,0,1,0,1]]
-        : /bounce|弹/i.test(prompt) ? [[start,0,48,.85,0,0],[66,0,-10,1.04,0,1],[84,0,4,1,0,1],[100,0,0,1,0,1]]
+        : /pulse|呼吸|脉冲|パルス|펄스|pulso/i.test(prompt) ? [[start,0,0,1,0,1],[58,0,0,1.12,0,.8],[100,0,0,1,0,1]]
+        : /bounce|弹|バウンス|바운스|rebote/i.test(prompt) ? [[start,0,48,.85,0,0],[66,0,-10,1.04,0,1],[84,0,4,1,0,1],[100,0,0,1,0,1]]
         : [[start,0,32,1,0,0],[100,0,0,1,0,1]];
-      if (previous && !/bounce|弹|spin|旋转|pulse|呼吸|rise|上升/i.test(prompt)) return previous.tracks[index];
+      if (previous && !/bounce|弹|バウンス|바운스|rebote|spin|旋转|回転|회전|girar|pulse|呼吸|脉冲|パルス|펄스|pulso|rise|上升/i.test(prompt)) return previous.tracks[index];
       return {kind:"target" as const,name:target.name.slice(0,84) || "Layer",ease:"ease-out-cubic" as const,frames};
     });
     return { title:"Layer choreography", durationMs, tracks };
   }
-  const name = /wave|music|pulse|波形|脉冲|音乐/i.test(prompt) ? "Pulse"
-    : /eclipse|moon|planet|日食|星球|月食/i.test(prompt) ? "Eclipse" : "Orbit";
-  const title = prompt.match(/["“「]([^"”」\n]{1,32})["”」]/)?.[1];
+  const pulse = /wave|music|pulse|波形|脉冲|音乐|音楽|パルス|펄스|pulso|música/i.test(prompt);
+  const eclipse = /eclipse|moon|planet|日食|日蚀|星球|月食|일식/i.test(prompt);
+  const name = pulse ? "Pulse" : eclipse ? "Eclipse" : "Orbit";
+  const title = prompt.match(/["“「«]([^"”」»\n]{1,32})["”」»]/)?.[1];
   const color = prompt.match(/#[\da-f]{6}\b/i)?.[0] ??
-    ([ [/blue|蓝/i,"#568aff"], [/pink|粉/i,"#ff66b4"], [/green|绿/i,"#65eeac"],
-      [/purple|紫/i,"#bc7bff"], [/orange|橙/i,"#ff8246"] ] as const).find(([pattern])=>pattern.test(prompt))?.[1];
-  if (previous && !/orbit|wave|music|pulse|eclipse|moon|planet|轨道|波形|脉冲|音乐|日食|星球|月食/i.test(prompt)) {
+    ([ [/blue|蓝|青|파랑|파란|azul/i,"#568aff"], [/pink|粉|ピンク|분홍|rosa/i,"#ff66b4"], [/green|绿|緑|초록|verde/i,"#65eeac"],
+      [/purple|紫|보라|morado/i,"#bc7bff"], [/orange|橙|オレンジ|오렌지|naranja/i,"#ff8246"] ] as const).find(([pattern])=>pattern.test(prompt))?.[1];
+  if (previous && !pulse && !eclipse && !/orbit|轨道|軌道|궤도|órbita/i.test(prompt)) {
     const main = previous.tracks.filter(t => t.kind === "text").sort((a,b)=>(b.font??0)-(a.font??0))[0];
     return { ...previous, durationMs, title:title ?? previous.title, tracks:previous.tracks.map(t => {
       if (t === main && title) return { ...t, name:title, text:title, font:Math.max(5,Math.min(t.font??60,420/title.length)) };
