@@ -1,5 +1,5 @@
 import { useT } from "../i18n/locale.js";
-import { VideoStudio, openVideo } from "../components/chat/VideoStudio.js";
+import { VideoStudio, openVideoAt } from "../components/chat/VideoStudio.js";
 import { DraftStudio, openDraft } from "../components/chat/DraftStudio.js";
 import { useProjectStore } from "../store/projectStore.js";
 import { useUiStore } from "../store/uiStore.js";
@@ -123,12 +123,18 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
             <span className="text-[9px] font-mono text-gray-600 border border-edge rounded px-1 py-0.5">⌘K</span>
           </button>
 
-          <button className="draft-trigger" disabled={chatStreaming || historyBusy} onClick={()=>openDraft()}>
-            <span aria-hidden="true">✦</span> {tr("Motion drafts")}
-          </button>
-          <button className="video-trigger" disabled={loading || historyBusy || chatStreaming} onClick={()=>openVideo()}>
-            <span aria-hidden="true">&lt;/&gt; </span>{tr("Code to video")}
-          </button>
+          <div className="creation-tools" role="group" aria-label={tr("Motion")}>
+            <button className="draft-trigger" disabled={chatStreaming || historyBusy} onClick={()=>openDraft()}>
+              <span aria-hidden="true">✦</span> {tr("Motion drafts")}
+            </button>
+            <button className="video-trigger" disabled={loading || historyBusy || chatStreaming} onClick={()=>{
+              const ui=useUiStore.getState();
+              ui.setIsPlaying(false);
+              openVideoAt(ui.playheadMs);
+            }}>
+              <span aria-hidden="true">&lt;/&gt; </span>{tr("Code to video")}
+            </button>
+          </div>
           {historyError && <span role="alert" className="text-xs text-red-400">{historyError}</span>}
           {historyBusy && <span role="status" className="text-xs text-gray-400">{tr("Saving…")}</span>}
           {projectId && (
