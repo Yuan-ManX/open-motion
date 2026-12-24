@@ -1,3 +1,4 @@
+import { StudioBar, type StudioMode, type StudioToolbar } from "./StudioBar.js";
 import { TypeStudio } from "./TypeStudio.js";
 import { useT } from "../../i18n/locale.js";
 import { CameraPath } from "./CameraPath.js";
@@ -15,7 +16,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { modal, type Entry } from "./videoSession.js";
 import { MotionSceneEditor } from "./DraftStudio.js";
 import {
-  compileVideo, spatialStudy, sceneTransitions, styleScene, matchesVideoSource, retimeVideo, frameMs, sampleVideo, videoFrames, VideoScriptSchema,
+  compileVideo, studies, study, studyColors, spatialStudy, sceneTransitions, styleScene, matchesVideoSource, retimeVideo, frameMs, sampleVideo, videoFrames, VideoScriptSchema,
   type TypeTarget, type Spatial, type MotionDraft, type MotionSpec, type VideoScene, type VideoScript,
 } from "@openmotion/shared";
 import { apiPost } from "../../api/client.js";
@@ -24,7 +25,7 @@ import { useUiStore } from "../../store/uiStore.js";
 import { getSelectedModel } from "./ModelSelector.js";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
 import "./video.css";
-export { openVideo, openVideoScene, resumeScratch } from "./videoSession.js";
+export { openVideo, openVideoAt, openVideoScene, resumeScratch } from "./videoSession.js";
 
 export function VideoStudio() {
   const entry=modal(s=>s.entry);
@@ -46,7 +47,51 @@ function readSource(draft?:MotionDraft):VideoScript {
   return sampleVideo;
 }
 
-function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry) {
+function sceneAt(script:VideoScript,ms:number) {
+  let frames=0;
+  for(const [i,scene] of script.scenes.entries()){
+    frames+=scene.frames;
+    if(ms<frameMs(frames,script.fps))return i;
+  }
+  return script.scenes.length-1;
+}
+
+function SceneLibrary({script,index,insert,disabled}:{
+  script:VideoScript;index:number;insert:(scene:VideoScene)=>void;disabled:boolean;
+}) {
+  const tr=useT();
+  const choices=useMemo(()=>{
+    const {fps}=script;
+    const remaining=60*fps-videoFrames(script);
+    const templates:[string,VideoScene][]=[
+      ["Signal",{...sampleVideo.scenes[0],title:tr("New scene"),caption:"",frames:Math.round(2.5*fps)}],
+      ["3D stage",{...spatialStudy.scenes[0],frames:fps*5}],
+      ["Code",{...sampleVideo.scenes[1],frames:fps*3}],
+      ["Chart",{...sampleVideo.scenes[2],frames:Math.round(2.5*fps)}],
+    ];
+    for(const name of studies){
+      const draft=study(name,name,studyColors[name],"scene");
+      templates.push([name,{kind:"motion",title:name,caption:"",accent:studyColors[name],
+        frames:Math.round(draft.durationMs*fps/1000),tracks:draft.tracks}]);
+    }
+    return templates.map(([label,template])=>{
+      const scene={...template,frames:Math.max(12,Math.min(template.frames,remaining))};
+      const scenes=script.scenes.slice();
+      scenes.splice(index,0,scene);
+      return {label,scene,preview:{...script,scenes}};
+    });
+  },[script,index,tr]);
+  return <div className="video-strip scene-library" aria-label={tr("New scene")} role="group">
+    {choices.map(({label,scene,preview})=>
+      <button key={label} disabled={disabled} data-insert={label} style={{borderTopColor:scene.accent}}
+        onClick={()=>insert(scene)}>
+        <ScenePoster script={preview} scene={scene} index={index}/>
+        <small>+ {scene.frames}f</small><b>{tr(label)}</b>
+      </button>)}
+  </div>;
+}
+
+function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spatial}:Entry) {
   const tr = useT();
   const file=useRef<HTMLInputElement>(null);
   const strip=useRef<HTMLDivElement>(null);
@@ -56,6 +101,8 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
   const request=useRef<AbortController|null>(null);
   const local=useUiStore(s=>s.health?.provider==="mock");
   const [brief,setBrief]=useState(initial);
+  const [adding,setAdding]=useState(false);
+  const returnMode=useRef<"scenes"|"script">("scenes");
   const [base]=useState(()=>useProjectStore.getState());
   const key=draftKey(scratch?null:base.projectId,spatial);
   const [restored]=useState(()=>draft?undefined:useVideoDrafts.getState().items[key]);
@@ -83,11 +130,19 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
   const [past,setPast]=useState<Step[]>([]);
   const [future,setFuture]=useState<Step[]>([]);
   const lastEdit=useRef({field:"",time:0});
-  const [timing,setTiming]=useState<{pattern:TimingPattern;only:boolean;fromPrompt:boolean}>();
-  const [typeset,setTypeset]=useState<TypeTarget>();
-  const [motion,setMotion]=useState(false);
-  const [code,setCode]=useState(false);
-  const [active,setActive]=useState(focused?sceneIndex:Math.min(restored?.active??0,script.scenes.length-1));
+  const [view,setView]=useState<
+    {mode:"scenes"|"script"} | {mode:"design";field:TypeTarget} |
+    {mode:"timing";pattern:TimingPattern;only:boolean;fromPrompt:boolean}
+  >({mode:"scenes"});
+  const code=view.mode==="script";
+  const editing=view.mode==="design" || view.mode==="timing";
+  const setCode=(show:boolean)=>setView({mode:show?"script":"scenes"});
+  const resumeAt=canUpdate && !restored && position!==undefined ? position : undefined;
+  const [active,setActive]=useState(()=>{
+    if(focused)return sceneIndex;
+    if(resumeAt===undefined)return Math.min(restored?.active??0,script.scenes.length-1);
+    return sceneAt(script,resumeAt);
+  });
   const [busy,setBusy]=useState<"write"|"save"|"open"|null>(null);
   const [error,setError]=useState("");
   const [issue,setIssue]=useState("");
@@ -98,6 +153,7 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
   const previewCut=useRef(false);
   const movie=useMemo(()=>compileVideo(script,"preview"),[script]);
   const total=videoFrames(script);
+  const canInsert=script.scenes.length<8 && total+12<=60*script.fps;
   const scene=script.scenes[active];
   const [cameraAt,setCameraAt]=useState(0);
   const cameraHead=useRef<HTMLDivElement>(null);
@@ -113,6 +169,8 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
   };
   const close=()=>{
     if(review) {rejectReview();return;}
+    if(editing){navigate(returnMode.current,active);return;}
+    if(adding){setAdding(false);return;}
     if(busy==="save") return;
     if(changed || issue || restored) {
       request.current?.abort();
@@ -122,7 +180,8 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
   useLayoutEffect(()=>{
     const el=dialog.current!;
     el.showModal();
-    if(restored || focused) select(active);
+    if(restored || focused)select(active);
+    else if(resumeAt!==undefined)player.current?.seek(Math.min(resumeAt,movie.durationMs-1));
     if(focused) {
       el.querySelector<HTMLTextAreaElement>("#video-brief")?.focus({preventScroll:true});
     }
@@ -139,13 +198,13 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
       } else player.current?.seek(seekAfterEdit.current);
       seekAfterEdit.current=null;
     }
-  },[movie,review]);
+  },[movie,review,editing]);
 
   useLayoutEffect(()=>{
     strip.current?.children[active]?.scrollIntoView({block:"nearest",inline:"nearest"});
-  },[active,review]);
+  },[active,review,editing,adding]);
   function select(i:number) {
-    setActive(i);
+    setActive(i);setAdding(false);
     player.current?.seek(frameMs(first(i)+Math.floor(script.scenes[i].frames*.68),script.fps));
   }
   function remember(field="") {
@@ -194,11 +253,11 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
     display(doc,i);
   }
   function display(doc:VideoScript,i:number) {
-    setActive(i);setScript(doc);setSource(format(doc));setIssue("");setError("");setStatus("");
+    setAdding(false);setActive(i);setScript(doc);setSource(format(doc));setIssue("");setError("");setStatus("");
     seekAfterEdit.current=frameMs(first(i,doc)+Math.floor(doc.scenes[i].frames*.68),doc.fps);
   }
   function editSource(text:string) {
-    setSource(text);setError("");setStatus("");
+    setAdding(false);setSource(text);setError("");setStatus("");
     try {
       const result=VideoScriptSchema.safeParse(JSON.parse(text));
       if(!result.success) {
@@ -252,16 +311,19 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
     if(lens && model.path?.length)seekAfterEdit.current=cameraTime(cameraKey?.at??0);
     else if(time>=frameMs(first(active),script.fps) && time<frameMs(first(active+1),script.fps))seekAfterEdit.current=time;
   }
-  function arrange(mode:"spatial"|"copy"|"delete"|"left"|"right"|"add") {
+  function insert(next:VideoScene) {
+    if(!canInsert || busy || issue)return;
+    const scenes=script.scenes.slice();
+    scenes.splice(active+1,0,next);
+    replace({...script,scenes},active+1);
+    setScoped(true);setCode(false);
+  }
+  function arrange(mode:"copy"|"delete"|"left"|"right") {
     const scenes=[...script.scenes];
     let i=active;
     if(mode==="delete") { scenes.splice(i,1); i=Math.min(i,scenes.length-1); }
-    else if(mode==="spatial"){
-      scenes.splice(++i,0,{...spatialStudy.scenes[0],frames:script.fps*5});
-      setCode(false);setScoped(true);
-    } else if(mode==="add"||mode==="copy") {
-      scenes.splice(++i,0,mode==="copy"?scene:{...sampleVideo.scenes[0],title:"New scene",caption:""});
-    } else {
+    else if(mode==="copy")scenes.splice(++i,0,scene);
+    else {
       i+=mode==="left"?-1:1;
       [scenes[i],scenes[active]]=[scene,scenes[i]];
     }
@@ -272,10 +334,11 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
     if(!pattern) return setError(tr("Preset not found in this browser."));
     player.current?.seek(player.current.position());
     setError("");
-    setTiming({pattern,only:!!name && scoped,fromPrompt:!!name});
+    setAdding(false);setView({mode:"timing",pattern,only:!!name && scoped,fromPrompt:!!name});
   }
   async function write() {
     if(!brief.trim() || issue || busy) return;
+    setAdding(false);
     const named=requestedPreset(brief);
     if(named) return openTiming(named);
     const controller=new AbortController();
@@ -301,11 +364,21 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
   }
   async function save(render:boolean) {
     if(busy || issue) return;
+    const cursor=player.current?.position()??frameMs(first(active),script.fps);
     setBusy("save");setError("");
     try {
       const current=useProjectStore.getState();
       if(!copy && (base.project!==current.project || base.components!==current.components || current.historyBusy)){
         throw new Error("The canvas changed. Reopen or save as a copy.");
+      }
+      if(!copy && !changed && !render){
+        const ui=useUiStore.getState();
+        ui.setIsPlaying(false);
+        ui.setPlayheadMs(cursor);
+        if(restored)removeDraft(key);
+        onSaved?.();
+        modal.setState({entry:null});
+        return;
       }
       if(copy) {
         const spec=await apiPost<MotionSpec>("/chat/video/create",script);
@@ -327,7 +400,10 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
       onSaved?.();
       modal.setState({entry:null});
       if(render) ui.setExportOpen(true);
-      else requestAnimationFrame(()=>ui.triggerReplay());
+      else if(!copy){
+        ui.setIsPlaying(false);
+        ui.setPlayheadMs(cursor);
+      } else requestAnimationFrame(()=>ui.triggerReplay());
     } catch(e) { setError(e instanceof Error?e.message:"Could not create project.");setBusy(null); }
   }
   function download() {
@@ -336,10 +412,35 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
     link.download="openmotion.video.json";link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }
-  return <><dialog ref={dialog} className="draft-studio video-studio" role="dialog" aria-label={tr("Code to video")}
+  function navigate(mode:StudioMode,index:number,doc?:VideoScript) {
+    if(busy || issue)return;
+    setAdding(false);
+    if(doc){
+      replace(doc,index);
+      if(view.mode==="timing" && view.fromPrompt)setBrief("");
+    } else if(editing){
+      setActive(index);
+      seekAfterEdit.current=frameMs(first(index)+Math.floor(script.scenes[index].frames*.68),script.fps);
+    }
+    if(mode==="timing")openTiming();
+    else if(mode==="design")setView({mode,field:view.mode==="design"?view.field:"title"});
+    else setView({mode});
+  }
+  const toolbar:StudioToolbar=state=><StudioBar {...state} mode={view.mode} script={script}
+    navigate={navigate} close={close} actions={editing?undefined:<>
+      <button disabled={!past.length||!!busy||!!issue} title="Undo (⌘/Ctrl Z)" aria-label={tr("Undo script")} onClick={()=>travel(false)}>↶</button>
+      <button disabled={!future.length||!!busy||!!issue} title="Redo (⇧⌘/Ctrl Z)" aria-label={tr("Redo script")} onClick={()=>travel(true)}>↷</button>
+    </>}/>;
+  useLayoutEffect(()=>{
+    if(view.mode==="scenes" || view.mode==="script")returnMode.current=view.mode;
+    if(dialog.current)dialog.current.scrollTop=0;
+  },[view.mode,review]);
+  const layout=view.mode==="timing"?"track-timing shot-rhythm":view.mode==="design"?
+    scene.kind==="motion"?"draft-studio motion-workspace":"track-timing type-studio":"draft-studio video-studio";
+  return <dialog ref={dialog} className={"video-workspace "+layout} role="dialog" aria-label={tr("Code to video")}
     onKeyDown={e=>{
       e.stopPropagation();
-      if(!review && (e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z" &&
+      if(!review && !editing && (e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z" &&
         !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)){
         e.preventDefault();travel(e.shiftKey);
       }
@@ -358,7 +459,14 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
         <button onClick={()=>{if(restored) removeDraft(key);modal.setState({entry:null});}}>{tr("Discard")}</button>
       </div>
     </dialog>
-    {review ? <VideoReview original={script} proposal={review.script} sceneIndex={review.sceneIndex}
+    {view.mode==="design" ? (scene.kind==="motion" ?
+      <MotionSceneEditor key={active} script={script} index={active} toolbar={toolbar}
+        onClose={close} onApply={doc=>navigate(returnMode.current,active,doc)}/> :
+      <TypeStudio key={active} script={script} index={active} original={scene} initial={view.field}
+        toolbar={toolbar} close={close} apply={doc=>navigate(returnMode.current,active,doc)}/>
+    ) : view.mode==="timing" ? <SceneTiming script={script} active={active} initial={view.pattern} only={view.only}
+      toolbar={toolbar} close={close} apply={(doc,index)=>navigate(returnMode.current,index,doc)}/> :
+    review ? <VideoReview original={script} proposal={review.script} sceneIndex={review.sceneIndex}
       imported={!!review.imported} repaired={review.repaired} onReject={rejectReview} onApply={doc=>{
         if(review.sceneIndex===undefined) {setLoop(false);setScoped(false);}
         replace(doc,review.sceneIndex??0);
@@ -366,40 +474,14 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
         setReview(null);setCode(review.imported==="json");
         if(doc.scenes[review.sceneIndex??0].kind==="spatial") setScoped(true);
       }}/> : <>
-    <header>
-      <strong><span>&lt;/&gt;</span> {tr("Code to video")}</strong>
-      <button disabled={!past.length||!!busy||!!issue} title="Undo (⌘/Ctrl Z)" aria-label={tr("Undo script")} onClick={()=>travel(false)}>↶</button>
-      <button disabled={!future.length||!!busy||!!issue} title="Redo (⇧⌘/Ctrl Z)" aria-label={tr("Redo script")} onClick={()=>travel(true)}>↷</button>
-      <button className="scene-timing-open" disabled={!!busy || !!issue} onClick={()=>openTiming()}>≋ {tr("Scene timing")}</button>
-      <input ref={file} hidden type="file" accept={videoFileTypes} onChange={async e=>{
-        const item=e.target.files?.[0];
-        e.target.value="";
-        if(!item || busy || issue) return;
-        setBusy("open");setError("");setStatus("");
-        try {
-          const imported=await readVideoFile(item,script);
-          const kind=item.name.toLowerCase().endsWith(".json")?"json":"code";
-          if(JSON.stringify(imported)===JSON.stringify(VideoScriptSchema.parse(script))) {
-            setStatus("Already open.");
-            setCode(kind==="json");
-          } else setReview({script:imported,imported:kind});
-        } catch(error) {
-          setError(error instanceof Error?error.message:"Could not read file.");
-        } finally {setBusy(null);}
-      }}/>
-      <button disabled={!!busy||!!issue} title={tr("Import video JSON or up to 64 lines of code locally")}
-        onClick={()=>file.current?.click()}>{tr("↑ Code / JSON")}</button>
-      <button disabled={!!issue} onClick={download}>↓ JSON</button>
-      <button className="draft-close" aria-label={tr("Close video studio")} disabled={busy==="save"} onClick={close}>×</button>
-    </header>
+    {toolbar({index:active,locked:!!busy || !!issue,select})}
     <div className="draft-body">
       <section>
         <div className="video-meta">
-          <input aria-label={tr("Video title")} key={script.title} disabled={!!busy || !!issue} defaultValue={script.title} maxLength={48}
+          <label htmlFor="studio-title">{tr("Project")}</label>
+          <input id="studio-title" aria-label={tr("Video title")} key={script.title} disabled={!!busy || !!issue} defaultValue={script.title} maxLength={48}
             onBlur={e=>{const title=e.target.value.trim();e.target.value=script.title;if(title!==script.title)replace({...script,title},active);}}
             onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}/>
-          {scene.kind!=="motion" && <button type="button" className="type-trigger" disabled={!!busy || !!issue}
-            title={tr("Edit text")} aria-label={tr("Edit text")} onClick={()=>{select(active);setTypeset("title");}}><b>Aa</b> {tr("Edit text")}</button>}
           <small>{movie.width} × {movie.height} · {total} {tr("frames")}</small>
           <select aria-label={tr("Aspect ratio")} disabled={!!busy || !!issue} value={script.format}
             onChange={e=>replace({...script,format:e.target.value as VideoScript["format"]},active)}>
@@ -417,12 +499,17 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
           </select>
         </div>
         <DraftPlayer playback={player} layers={movie.components} width={movie.width} height={movie.height}
-          onEditText={(layer,frame)=>{
-            const i=script.scenes.findIndex((_,j)=>frame<first(j+1));
-            if(i<0 || busy || issue || script.scenes[i].kind==="motion")return;
-            select(i);setTypeset(layer);
+          onScrub={frame=>{
+            if(busy || issue)return;
+            setAdding(false);
+            setActive(sceneAt(script,frameMs(frame,script.fps)));
           }}
-          overlay={scene.kind==="spatial" && !busy && !issue && <SpatialPose
+          onEditText={(layer,frame)=>{
+            const i=sceneAt(script,frameMs(frame,script.fps));
+            if(busy || issue || script.scenes[i].kind==="motion")return;
+            select(i);setView({mode:"design",field:layer});
+          }}
+          overlay={!code && scene.kind==="spatial" && !busy && !issue && <SpatialPose
             handle={pose} model={cameraKey?{...scene.model,tilt:cameraKey.tilt}:scene.model} change={changeModel}
             pause={()=>player.current?.seek(player.current.position())}/>}
           loopStart={loop ? frameMs(first(active),script.fps) : 0}
@@ -445,13 +532,14 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
               }
             }
           }}/>
-        {scene.kind==="spatial" && <SpatialControls model={scene.model} frames={scene.frames} fps={script.fps} point={cameraKey}
+        {!code && scene.kind==="spatial" && <SpatialControls model={scene.model} frames={scene.frames} fps={script.fps} point={cameraKey}
           disabled={!!busy||!!issue} change={changeModel}
           seek={frame=>player.current?.seek(frameMs(first(active)+frame,script.fps))}
           load={loadMesh}/>}
+        {adding ? <SceneLibrary script={script} index={active+1} insert={insert} disabled={!!issue || !!busy || !canInsert}/> :
         <div className="video-strip" ref={strip}>
           {script.scenes.map((s,i)=><button key={i} aria-pressed={i===active} title={s.title}
-            disabled={!!busy} data-over={over===i}
+            disabled={!!busy || !!issue} data-over={over===i}
             onPointerDown={e=>{
               suppressClick.current=false;
               if(issue || !e.isPrimary || e.button!==0 || e.pointerType==="touch") return;
@@ -485,18 +573,20 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
               if(e.detail===0 || !suppressClick.current) select(i);
               suppressClick.current=false;
             }}>
-            <ScenePoster scene={s} format={script.format} fps={script.fps}/>
+            <ScenePoster scene={s} script={script} index={i}/>
             <small>{String(i+1).padStart(2,"0")}  /  {s.frames}f{s.transition && s.transition!=="cut" ? " · "+s.transition : ""}</small><b>{s.title}</b>
           </button>)}
-        </div>
+        </div>}
         <div className="draft-foot">
           <fieldset className="scene-actions" aria-label={tr("Arrange selected scene")} disabled={!!issue||!!busy}>
-            <button aria-label={tr("Move earlier")} disabled={!active} onClick={()=>arrange("left")}>←</button>
-            <button aria-label={tr("Move later")} disabled={active===script.scenes.length-1} onClick={()=>arrange("right")}>→</button>
-            <button disabled={script.scenes.length>=8} onClick={()=>arrange("add")}>{tr("+ Add")}</button>
-            <button className="insert-spatial" disabled={script.scenes.length>=8} onClick={()=>arrange("spatial")}>+ 3D</button>
-            <button disabled={script.scenes.length>=8} onClick={()=>arrange("copy")}>{tr("Duplicate")}</button>
-            <button disabled={script.scenes.length<=1} onClick={()=>arrange("delete")}>{tr("Delete")}</button>
+            <button className="add-scene" disabled={!canInsert && !adding} aria-expanded={adding}
+              onClick={()=>setAdding(!adding)}>{tr(adding?"Cancel":"+ Add")}</button>
+            {adding ? <span>{tr("Insert after scene {n}",{n:active+1})}</span> : <>
+              <button aria-label={tr("Move earlier")} disabled={!active} onClick={()=>arrange("left")}>←</button>
+              <button aria-label={tr("Move later")} disabled={active===script.scenes.length-1} onClick={()=>arrange("right")}>→</button>
+              <button disabled={!canInsert || total+scene.frames>script.fps*60} onClick={()=>arrange("copy")}>{tr("Duplicate")}</button>
+              <button disabled={script.scenes.length<=1} onClick={()=>arrange("delete")}>{tr("Delete")}</button>
+            </>}
           </fieldset>
           <button aria-pressed={loop} className="loop-scene" onClick={()=>{
             if(!loop) player.current?.seek(frameMs(first(active),script.fps));
@@ -505,48 +595,44 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
         </div>
       </section>
       <aside>
-        <form onSubmit={e=>{e.preventDefault();void write();}}>
-          <div className="video-scope">
-            <label htmlFor="video-brief">{local?tr("Outline"):tr("Direct with AI")}</label>
-            <div className="draft-modes">
-              <button type="button" disabled={!!busy} aria-pressed={!scoped} onClick={()=>setScoped(false)}>{tr("Full video")}</button>
-              <button type="button" disabled={!!busy} aria-pressed={scoped} onClick={()=>setScoped(true)}>{tr("Scene {n} only",{n:active+1})}</button>
-            </div>
-          </div>
-          <textarea id="video-brief" value={brief} maxLength={2400} onChange={e=>setBrief(e.target.value)} disabled={!!busy}
-            onKeyDown={e=>{
-              if((e.metaKey || e.ctrlKey) && e.key==="Enter" && !e.nativeEvent.isComposing) {
-                e.preventDefault();void write();
-              }
-            }}
-            placeholder={scoped && scene.kind==="spatial"?tr("Gold coil, orbit 180°, light sweep"):scoped?(local?'"Nova"  #74abff  wipe\nCaption: A new beginning'+
-              (scene.kind==="chart"?"\nValues: 24, 56, 92":scene.kind==="code"?"\nLines: t = frame / fps | draw(t)":"") :tr("Describe the change. Timing stays fixed.")):local?"Launch\nCode: Plot | x = sin(t)\nChart: Reach | 24, 56, 92":tr("Describe a video or ask for a change…")}/>
-          <div className="draft-submit">
-            <small>{requestedPreset(brief)?tr("Saved presets"):local?tr("Local · ⌘ / Ctrl ↵"):getSelectedModel() || tr("Auto model")}</small>
-            {busy==="write"?<button key="cancel" type="button" onClick={e=>{e.preventDefault();request.current?.abort();}}>{tr("Cancel")}</button>:
-              <button key="write" type="submit" disabled={!!busy || !!issue || !brief.trim()}>{requestedPreset(brief)?tr("Scene timing"):scoped?tr("Update scene"):local?tr("Build scenes"):tr("Write script")} ↗</button>}
-          </div>
-        </form>
-        {scene.kind==="spatial"&&<CloudModel project={base.projectId??"scratch"} prompt={brief} load={loadMesh} disabled={!!busy||!!issue}/>}
-        <div className="draft-modes">
-          <button aria-pressed={!code} disabled={!!issue} onClick={()=>setCode(false)}>{tr("Scene")} {active+1}</button>
-          <button aria-pressed={code} onClick={()=>setCode(true)}>{tr("Script")}</button>
-          <button disabled={!!busy} onClick={()=>replace(sampleVideo)}>{tr("Example")}</button>
-        </div>
         {code ? <>
+          <div className="draft-modes script-files">
+            <input ref={file} hidden type="file" accept={videoFileTypes} onChange={async e=>{
+              const item=e.target.files?.[0];
+              e.target.value="";
+              if(!item || busy || issue) return;
+              setBusy("open");setError("");setStatus("");
+              try {
+                const imported=await readVideoFile(item,script);
+                const kind=item.name.toLowerCase().endsWith(".json")?"json":"code";
+                if(JSON.stringify(imported)===JSON.stringify(VideoScriptSchema.parse(script))) {
+                  setStatus("Already open.");
+                  setCode(kind==="json");
+                } else setReview({script:imported,imported:kind});
+              } catch(error) {
+                setError(error instanceof Error?error.message:"Could not read file.");
+              } finally {setBusy(null);}
+            }}/>
+            <button disabled={!!busy||!!issue} title={tr("Import video JSON or up to 64 lines of code locally")}
+              onClick={()=>file.current?.click()}>{tr("↑ Code / JSON")}</button>
+            <button disabled={!!issue} onClick={download}>↓ JSON</button>
+            <button disabled={!!busy || !!issue} onClick={()=>replace(sampleVideo)}>{tr("Example")}</button>
+          </div>
           <textarea aria-label={tr("Video script")} className="program" disabled={!!busy} value={source} spellCheck={false}
             maxLength={512000} onChange={e=>editSource(e.target.value)}/>
           {issue && <div role="alert">{issue} <button onClick={()=>{setSource(format(script));setIssue("");}}>{tr("Restore valid script")}</button></div>}
-        </> : <fieldset disabled={!!busy} className="scene-fields" key={active+"-"+scene.kind}>
+        </> : <>
+        <fieldset disabled={!!busy} className="scene-fields" key={active+"-"+scene.kind}>
           <label>{tr("Layout")}<select aria-label={tr("Scene layout")} value={scene.kind} onChange={e=>{
-            const template:VideoScene=e.target.value==="spatial"?spatialStudy.scenes[0]:sampleVideo.scenes.find(s=>s.kind===e.target.value) ?? {
-              ...sampleVideo.scenes[0],kind:"motion",tracks:[
-                {kind:"orb",name:"Star",color:scene.accent,box:[250,110,140,140],ease:"smooth",
-                  frames:[[0,-120,0,.3,0,0],[50,0,0,1,0,1],[100,90,0,.7,0,1]]},
-              ],
-            };
+            const template:VideoScene=e.target.value==="spatial"?spatialStudy.scenes[0]:
+              sampleVideo.scenes.find(s=>s.kind===e.target.value) ?? {
+                ...sampleVideo.scenes[0],kind:"motion",tracks:study("Orbit",scene.title,scene.accent,"scene").tracks,
+              };
             if(template.kind==="spatial")setScoped(true);
-            change({...template,...(scene.transition ? {transition:scene.transition} : {}),title:scene.title,caption:scene.caption,accent:scene.accent,frames:scene.frames});
+            change({...template,
+              ...(template.kind!=="motion" && scene.kind!=="motion" && scene.typography ? {typography:scene.typography}:{}),
+              ...(template.kind!=="motion" && template.kind!=="spatial" && "stagger" in scene && scene.stagger ? {stagger:scene.stagger}:{}),
+              ...(scene.transition ? {transition:scene.transition} : {}),title:scene.title,caption:scene.caption,accent:scene.accent,frames:scene.frames});
           }}><option value="signal">{tr("Signal")}</option><option value="spatial">{tr("3D stage")}</option><option value="motion">{tr("Motion layers")}</option><option value="code">{tr("Code")}</option><option value="chart">{tr("Chart")}</option></select></label>
           <label>{tr("Transition")}<select aria-label={tr("Scene transition")} value={scene.transition??"cut"} onChange={e=>{
             previewCut.current=true;
@@ -581,13 +667,31 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
             onBlur={e=>{const input=e.currentTarget.value;e.currentTarget.value=scene.values.join(", ");
               change({...scene,values:input.split(/[,，]/).map(v=>v.trim()?Number(v):NaN)});}}
             onKeyDown={e=>{if(e.key==="Enter") e.currentTarget.blur();}}/></label>}
-          {scene.kind==="motion" && <button type="button" className="video-trigger" onClick={()=>{
-            player.current?.seek(frameMs(first(active)+Math.floor(scene.frames*.68),script.fps));
-            setMotion(true);
-          }}>
-            {tr("Edit motion ·")} {scene.tracks.length} {scene.tracks.length===1?tr("track"):tr("tracks")} ↗
-          </button>}
-        </fieldset>}
+        </fieldset>
+        <form onSubmit={e=>{e.preventDefault();void write();}}>
+          <div className="video-scope">
+            <label htmlFor="video-brief">{local?tr("Outline"):tr("Direct with AI")}</label>
+            <div className="draft-modes">
+              <button type="button" disabled={!!busy} aria-pressed={!scoped} onClick={()=>setScoped(false)}>{tr("Full video")}</button>
+              <button type="button" disabled={!!busy} aria-pressed={scoped} onClick={()=>setScoped(true)}>{tr("Scene {n} only",{n:active+1})}</button>
+            </div>
+          </div>
+          <textarea id="video-brief" value={brief} maxLength={2400} onChange={e=>setBrief(e.target.value)} disabled={!!busy}
+            onKeyDown={e=>{
+              if((e.metaKey || e.ctrlKey) && e.key==="Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();void write();
+              }
+            }}
+            placeholder={scoped && scene.kind==="spatial"?tr("Gold coil, orbit 180°, light sweep"):scoped?(local?'"Nova"  #74abff  wipe\nCaption: A new beginning'+
+              (scene.kind==="chart"?"\nValues: 24, 56, 92":scene.kind==="code"?"\nLines: t = frame / fps | draw(t)":"") :tr("Describe the change. Timing stays fixed.")):local?"Launch\nCode: Plot | x = sin(t)\nChart: Reach | 24, 56, 92":tr("Describe a video or ask for a change…")}/>
+          <div className="draft-submit">
+            <small>{requestedPreset(brief)?tr("Saved presets"):local?tr("Local · ⌘ / Ctrl ↵"):getSelectedModel() || tr("Auto model")}</small>
+            {busy==="write"?<button key="cancel" type="button" onClick={e=>{e.preventDefault();request.current?.abort();}}>{tr("Cancel")}</button>:
+              <button key="write" type="submit" disabled={!!busy || !!issue || !brief.trim()}>{requestedPreset(brief)?tr("Scene timing"):scoped?tr("Update scene"):local?tr("Build scenes"):tr("Write script")} ↗</button>}
+          </div>
+        </form>
+        {scene.kind==="spatial"&&<CloudModel project={base.projectId??"scratch"} prompt={brief} load={loadMesh} disabled={!!busy||!!issue}/>}
+        </>}
         <div className="draft-commit">
           {error && <p role="alert">{error}</p>}
           {canUpdate && <label className="save-copy"><input type="checkbox" checked={copy} disabled={!!busy}
@@ -600,21 +704,5 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
       </aside>
     </div>
     </>}
-  </dialog>
-  {typeset && scene.kind!=="motion" && <TypeStudio script={script} index={active} original={scene} initial={typeset}
-    close={()=>setTypeset(undefined)} apply={doc=>{replace(doc,active);setTypeset(undefined);}}/>}
-  {timing && <SceneTiming script={script} active={active} initial={timing.pattern} only={timing.only}
-    close={()=>setTiming(undefined)} apply={(doc,index)=>{
-      replace(doc,index);
-      if(timing.fromPrompt)setBrief("");
-      setTiming(undefined);
-    }}/>}
-  {motion && scene.kind==="motion" && <MotionSceneEditor script={script} index={active}
-    onClose={()=>setMotion(false)} onApply={tracks=>{
-      const scenes=script.scenes.slice();
-      scenes[active]={...scene,tracks};
-      replace({...script,scenes},active);
-      setMotion(false);
-    }}/>}
-  </>;
+  </dialog>;
 }
