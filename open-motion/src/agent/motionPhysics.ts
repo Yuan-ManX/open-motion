@@ -2,7 +2,7 @@
  * Motion Physics Engine — analyzes motion through physics principles.
  */
 
-import type { MotionSpec, MotionComponent } from "@openmotion/shared";
+import type { MotionSpec } from "@openmotion/shared";
 import { easingPreset } from "@openmotion/shared";
 import { draft, kf, type ComponentDraft } from "../motion/templates/helper.js";
 
@@ -144,7 +144,6 @@ function computeKinematics(spec: MotionSpec): KinematicState[] {
     for (let i = 0; i < kfs.length; i++) {
       const kf = kfs[i];
       const timeMs = comp.delayMs + kf.offset * comp.durationMs;
-      const timeS = timeMs / 1000;
 
       // Compute displacement from first keyframe
       const firstProps = (kfs[0].properties ?? {}) as Record<string, string | number>;
