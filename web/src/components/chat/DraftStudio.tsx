@@ -1,10 +1,11 @@
+import type { StudioToolbar } from "./StudioBar.js";
 import { useT } from "../../i18n/locale.js";
-import { openVideo } from "./videoSession.js";
+import { modal, openVideo } from "./videoSession.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { requestedPreset } from "../timeline/timingLibrary.js";
 import { MotionSequence } from "./MotionSequence.js";
-import { movingTrack, compileVideo, frameMs, videoSizes, type VideoScript, EASING_PRESETS, type DraftTrack, type Pose, compileDraft, studies, study, type DraftResult, type MotionDraft, type MotionSpec } from "@openmotion/shared";
+import { movingTrack, compileScene, frameMs, videoSizes, type VideoScript, EASING_PRESETS, type DraftTrack, type Pose, compileDraft, studies, study, type DraftResult, type MotionDraft, type MotionSpec } from "@openmotion/shared";
 import { apiPost } from "../../api/client.js";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
@@ -16,16 +17,18 @@ import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
 import "./draft.css";
 
 interface Clip {
+  toolbar:StudioToolbar;
   script:VideoScript;
   index:number;
   onClose:()=>void;
-  onApply:(tracks:DraftTrack[])=>void;
+  onApply:(doc:VideoScript)=>void;
 }
 
 export function MotionSceneEditor(clip:Clip) {
   const scene=clip.script.scenes[clip.index];
   if(scene.kind!=="motion") return null;
-  const durationMs=frameMs(scene.frames,clip.script.fps);
+  const start=clip.script.scenes.slice(0,clip.index).reduce((sum,s)=>sum+s.frames,0);
+  const durationMs=frameMs(start+scene.frames,clip.script.fps)-frameMs(start,clip.script.fps);
   return <Workspace entry={{clip,sample:{title:scene.title,durationMs,tracks:scene.tracks}}}/>;
 }
 
@@ -50,6 +53,7 @@ type Take = { number:number; previous?:MotionDraft; past?:Point[]; future?:Point
 function Workspace({entry}: {entry: Entry}) {
   const tr = useT();
   const clip=entry.clip;
+  const transferred=modal(s=>!clip && !!s.entry?.draft);
   const dialog = useRef<HTMLDialogElement>(null);
   const playback = useRef<DraftPlayback>(null);
   const request = useRef<AbortController | null>(null);
@@ -90,13 +94,9 @@ function Workspace({entry}: {entry: Entry}) {
   function buildPreview(shot?:MotionDraft) {
     if(clip && shot) {
       // Keep the original timeline boundaries, transitions and aspect ratio.
-      const scenes=clip.script.scenes.slice();
-      const scene=scenes[clip.index];
+      const scene=clip.script.scenes[clip.index];
       if(scene.kind!=="motion") return [];
-      scenes[clip.index]={...scene,tracks:shot.tracks};
-      const movie=compileVideo({...clip.script,scenes},"track-preview");
-      const id=movie.scenes[clip.index].id;
-      return movie.components.filter(c=>c.sceneId===id).map(c=>({...c,delayMs:0,durationMs:shot.durationMs}));
+      return compileScene(clip.script,clip.index,{...scene,tracks:shot.tracks}).components;
     }
     const base = selection ? snapshot.components : [];
     const layers = shot ? compileDraft(shot,projectId ?? "preview",base,targetIds,width,height) : base;
@@ -113,10 +113,11 @@ function Workspace({entry}: {entry: Entry}) {
   }
 
   useLayoutEffect(() => {
-    const el = dialog.current!;
-    el.showModal();
-    return () => { el.close(); request.current?.abort(); };
-  },[]);
+    if(transferred)return;
+    const el = dialog.current;
+    el?.showModal();
+    return () => { el?.close(); request.current?.abort(); };
+  },[transferred]);
   useLayoutEffect(()=>{
     const selected=strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
     const list=strip.current;
@@ -124,7 +125,7 @@ function Workspace({entry}: {entry: Entry}) {
     const bounds=list.getBoundingClientRect(),box=selected.getBoundingClientRect();
     if(box.right>bounds.right) list.scrollLeft+=box.right-bounds.right;
     else if(box.left<bounds.left) list.scrollLeft-=bounds.left-box.left;
-  },[take?.number,selection,original,sequencing]);
+  },[take?.number,selection,original,sequencing,transferred]);
 
   const close = () => {
     if(sequencing){setSequencing(false);return;}
@@ -225,7 +226,7 @@ function Workspace({entry}: {entry: Entry}) {
   }
   async function apply() {
     if (!take || busy) return;
-    if(clip) {clip.onApply(take.draft.tracks);return;}
+    if(clip) {clip.onApply(pending??clip.script);return;}
     const current = useProjectStore.getState();
     if (current.historyBusy || current.loading || current.projectId!==snapshot.projectId ||
       current.components!==snapshot.components || current.project!==snapshot.project ||
@@ -269,14 +270,21 @@ function Workspace({entry}: {entry: Entry}) {
   const previewDuration = preview.reduce((n,c)=>Math.max(n,c.delayMs+c.durationMs*(c.iterationCount==="infinite" ? 1 : c.iterationCount)),
     original || !draft ? 500 : draft.durationMs);
   const tooMany = targetIds.length>16;
-  return <dialog ref={dialog} role="dialog" className="draft-studio motion-workspace" aria-label={sequencing?tr("Sequence motion"):clip?tr("Scene motion"):tr("Motion drafts")}
-    onKeyDown={e=>{
-      e.stopPropagation();
-      if(!sequencing && (e.metaKey || e.ctrlKey) && e.key.toLowerCase()==="z" &&
-          !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
-        e.preventDefault();travel(e.shiftKey);
-      }
-    }} onCancel={e=>{e.preventDefault();close();}}>
+  const pending=useMemo(()=>{
+    if(!clip || !draft || JSON.stringify(draft.tracks)===JSON.stringify(entry.sample?.tracks))return;
+    const scenes=clip.script.scenes.slice();
+    const scene=scenes[clip.index];
+    if(scene.kind!=="motion")return;
+    // Keep a linked headline and scene title together, leaving custom names alone.
+    const old=scene.tracks.filter(t=>t.kind==="text").sort((a,b)=>(b.font??0)-(a.font??0))[0];
+    const next=draft.tracks.find(t=>t.kind==="text" && t.name===old?.name);
+    const text=next?.text?.trim();
+    const title=old?.text===scene.title && text && text.length<=48 && !/[\r\n]/.test(text)?text:scene.title;
+    scenes[clip.index]={...scene,tracks:draft.tracks,title};
+    return {...clip.script,scenes};
+  },[clip,draft,entry.sample]);
+  if(transferred)return null;
+  const content=<>
     {sequencing && draft ? <MotionSequence draft={draft} layers={preview} render={buildPreview}
       width={width} height={height} fps={clip?.script.fps}
       background={projectId? String(snapshot.project?.tokens.artboardBackground??""):undefined}
@@ -286,14 +294,14 @@ function Workspace({entry}: {entry: Entry}) {
         setFocus(focus);setFrame(active);setSequencing(false);
         if(directsSequence) setPrompt("");
       }}/> : <>
-    <header>
-      <strong><span>✦</span> {clip?tr("Scene")+" "+(clip.index+1)+" · "+tr("Motion"):tr("Motion drafts")}</strong>
-      {clip ? <small>{clip.script.format} · {clip.script.fps} fps</small> : !!ids.length && <div className="draft-modes">
+    {clip ? clip.toolbar({index:clip.index,locked:!!busy || !!invalid,pending}) : <header>
+      <strong><span>✦</span> {tr("Motion drafts")}</strong>
+      {!!ids.length && <div className="draft-modes">
         <button aria-pressed={!selection} disabled={!!busy} onClick={()=>changeScope(false)}>{snapshot.components.length ? tr("New project") : tr("New scene")}</button>
         {!!ids.length && <button aria-pressed={selection} disabled={!!busy} onClick={()=>changeScope(true)}>{tr("Selection ·")} {ids.length}</button>}
       </div>}
       <button className="draft-close" aria-label={tr("Close draft")} disabled={busy==="save"} onClick={close}>×</button>
-    </header>
+    </header>}
     <div className="draft-body">
       <section>
         <div className="take-strip" ref={strip}>
@@ -359,7 +367,7 @@ function Workspace({entry}: {entry: Entry}) {
             placeholder={scope==="pose"?tr("X 24, Y -18, scale 1.1, opacity 90%"):scope==="track"?
               (selection?tr("Reverse and smooth this motion…"):tr("Pulse with a smooth ease, #73cfff")):selection ? tr("Stagger a soft rise across the selection…") : draft ? tr("Make it slower with a blue glow…") : tr("A 4s orange orbital title, “NOVA”")}/>
           <div className="draft-presets">{(scope==="pose"?["Y -32","Scale 1.2","Opacity 60%"]:scope==="track"?["Pulse","Reverse","Smooth"]:selection ? ["Bounce","Spin","Pulse"] : draft ? ["Faster","Slower","Blue"] : studies).map(label=>
-            <button type="button" key={label} disabled={!!busy || original} onClick={()=>{setPrompt(label);dialog.current?.querySelector("textarea")?.focus();}}>{tr(label)}</button>)}</div>
+            <button type="button" key={label} disabled={!!busy || original} onClick={e=>{setPrompt(label);e.currentTarget.closest("aside")?.querySelector("textarea")?.focus();}}>{tr(label)}</button>)}</div>
           <div className="draft-submit">
             <small>{take?.source==="model" ? (take.repaired ? tr("AI · repaired") : tr("AI model")) : source==="mock" || take?.source==="local" ? tr("Local studies") : getSelectedModel() || tr("Auto model")}</small>
             {busy==="design" ? <button key="cancel" type="button" onClick={e=>{ e.preventDefault(); request.current?.abort(); }}>{tr("Cancel")}</button> :
@@ -401,5 +409,17 @@ function Workspace({entry}: {entry: Entry}) {
       </aside>
     </div>
     </>}
+  </>;
+  function keys(e:React.KeyboardEvent) {
+    e.stopPropagation();
+    if(!sequencing && (e.metaKey || e.ctrlKey) && e.key.toLowerCase()==="z" &&
+        !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)){
+      e.preventDefault();travel(e.shiftKey);
+    }
+  }
+  if(clip)return <div className="clip-workspace" onKeyDown={keys}>{content}</div>;
+  return <dialog ref={dialog} role="dialog" className="draft-studio motion-workspace" aria-label={sequencing?tr("Sequence motion"):tr("Motion drafts")}
+    onKeyDown={keys} onCancel={e=>{e.preventDefault();close();}}>
+    {content}
   </dialog>;
 }

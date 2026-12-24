@@ -6,8 +6,9 @@ import { renderSpec } from "../../motion/cssRenderer.js";
 
 export interface DraftPlayback { position:()=>number; seek: (ms:number)=>void; playFrom: (ms:number)=>void }
 
-export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,height,duration,compact=false,background,playback,fps,onFrame,onTime,onEditText,loopStart=0,loopEnd=duration}: {
+export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,height,duration,compact=false,background,playback,fps,onFrame,onTime,onScrub,onEditText,loopStart=0,loopEnd=duration}: {
   overlay?:React.ReactNode;
+  onScrub?:(frame:number)=>void;
   onEditText?:(field:TypeTarget,frame:number)=>void;
   stillMs?:number; speed?:number;
   compareLayers?:MotionComponent[];
@@ -154,12 +155,20 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
       <button type="button" aria-pressed={split===0} onClick={()=>setSplit(0)}>{tr("After")}</button>
     </div>}
     {stillMs===undefined && <div className="shot-transport">
-      <button type="button" aria-label={playing ? tr("Pause draft") : tr("Play draft")} onClick={()=>setPlaying(v=>!v)}>
+      <button type="button" aria-label={playing ? tr("Pause draft") : tr("Play draft")} onClick={()=>{
+        if(playing && fps && slider.current)onScrub?.(slider.current.valueAsNumber);
+        setPlaying(v=>!v);
+      }}>
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d={playing ? "M3 2h4v12H3zm6 0h4v12H9z" : "M3 2v12l11-6z"}/></svg>
       </button>
       {!compact && <output ref={clock}/>}
       <input ref={slider} aria-label={tr("Scrub draft")} type="range" min={fps ? Math.round(loopStart*fps/1000) : 0} max={fps ? Math.round(loopEnd*fps/1000)-1 : duration} step={1}
-        onChange={e=>{setPlaying(false);seek(fps ? Math.floor(e.target.valueAsNumber*1000/fps) : e.target.valueAsNumber);}}/>
+        onChange={e=>{
+          const value=e.currentTarget.valueAsNumber;
+          setPlaying(false);
+          seek(fps ? Math.floor(value*1000/fps) : value);
+          if(fps)onScrub?.(value);
+        }}/>
       <span>{(duration/1000).toFixed(2)}s</span>
     </div>}
   </div>;
