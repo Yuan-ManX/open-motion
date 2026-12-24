@@ -1,6 +1,6 @@
-import type { MotionComponent, MotionSpec, Easing, Keyframe, KeyValue } from "@openmotion/shared";
-import { PRESET_BEZIER, easingPreset } from "../shared/motion/easing.js";
-import { buildCompositionTree, flattenToTimeline, type CompositionResult, type TimelineEntry } from "./compositionEngine.js";
+import type { MotionComponent, MotionSpec, Easing, KeyValue } from "@openmotion/shared";
+import { PRESET_BEZIER } from "../shared/motion/easing.js";
+import { buildCompositionTree, flattenToTimeline, type TimelineEntry } from "./compositionEngine.js";
 
 /**
  * Seek-driven deterministic frame rendering engine.

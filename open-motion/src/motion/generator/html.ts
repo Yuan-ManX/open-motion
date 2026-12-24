@@ -1,8 +1,9 @@
-import { layerTag } from "@openmotion/shared";
+import { spatialPlayback } from "./spatial.js";
+import { layerTag, readSpatial, previewTiming } from "@openmotion/shared";
 import type { MotionSpec } from "@openmotion/shared";
 import { generateSpecCss } from "./css.js";
 
-const RESERVED_STYLE_KEYS = new Set(["_content", "_tag", "_label", "_src", "_poster", "_loop", "_muted", "_autoplay", "_controls"]);
+const RESERVED_STYLE_KEYS = new Set(["_spatial", "_content", "_tag", "_label", "_src", "_poster", "_loop", "_muted", "_autoplay", "_controls"]);
 
 /** Strip reserved (non-CSS) keys from a style record, returning CSS-only style + meta. */
 function splitStyle(style: Record<string, string | number>): {
@@ -41,8 +42,8 @@ function splitStyle(style: Record<string, string | number>): {
 }
 
 /** Build a standalone, runnable HTML document from a MotionSpec. */
-export function generateStandaloneHtml(spec: MotionSpec): string {
-  const componentsWithMeta = spec.components
+export function generateStandaloneHtml(spec: MotionSpec, posterMs?: number): string {
+  const componentsWithMeta = [...spec.components]
     .sort((a, b) => a.orderIndex - b.orderIndex)
     .map((c) => ({ ...c, _meta: splitStyle(c.style) }));
 
@@ -52,8 +53,11 @@ export function generateStandaloneHtml(spec: MotionSpec): string {
     selector: null,
     style: c._meta.cssStyle,
   }));
-  const css = generateSpecCss(cssComponents).replaceAll("<", "\\3c ");
+  const timing = previewTiming(cssComponents, spec.project);
+  const poster = posterMs === undefined ? timing.poster : timing.sample(posterMs);
+  const css = generateSpecCss(cssComponents, poster).replaceAll("<", "\\3c ");
 
+  let spatial=false;
   const bodyNodes = componentsWithMeta
     .map((c) => {
       const cls = ` class="om-c-${escapeHtml(c.id)}"`;
@@ -73,12 +77,34 @@ export function generateStandaloneHtml(spec: MotionSpec): string {
       if (isMedia) {
         return `    <${meta.tag}${cls}${attrs} data-om-name="${escapeHtml(c.name)}"></${meta.tag}>`;
       }
+      const stage=readSpatial(c.style._spatial);
+      if(stage && meta.tag==="div"){
+        spatial=true;
+        return `    <div${cls} data-om-name="${escapeHtml(c.name)}"><canvas data-spatial="${escapeAttr(JSON.stringify(stage))}" width="576" height="576" style="display:block;width:100%;height:100%"></canvas></div>`;
+      }
       const content = meta.content
         ? escapeHtml(meta.content)
         : escapeHtml(c.name);
       return `    <${meta.tag}${cls} data-om-name="${escapeHtml(c.name)}">${content}</${meta.tag}>`;
     })
     .join("\n");
+
+  // Authored coordinates are local to the artboard, including when the
+  // recording viewport is larger than the project or has a different aspect.
+  const tokens = spec.project.tokens;
+  const width = Number(tokens.artboardWidth);
+  const height = Number(tokens.artboardHeight);
+  const framed = width > 0 && width <= 16384 && height > 0 && height <= 16384;
+  const color = String(tokens.artboardBackground ?? "");
+  const background = /^(?:#[0-9a-f]{3,8}|transparent)$/i.test(color) ? color
+    : "radial-gradient(120% 120% at 50% 0%, #161616 0%, #000000 60%)";
+  const boardStyle = framed ? `
+  body { display: block; padding: 0; overflow: hidden; background: #000; }
+  [data-om-board] {
+    position: absolute; top: 50%; left: 50%; width: ${width}px; height: ${height}px;
+    overflow: hidden; background: ${background}; transform: translate(-50%, -50%);
+    transform: translate(-50%, -50%) scale(min(calc(100vw / ${width}px), calc(100vh / ${height}px)));
+  }` : "";
 
   const title = escapeHtml(spec.project.name || "OpenMotion");
 
@@ -101,12 +127,14 @@ export function generateStandaloneHtml(spec: MotionSpec): string {
     padding: 48px;
   }
   [data-om-name] { will-change: transform, opacity; }
+${boardStyle}
 
 ${css}
 </style>
 </head>
 <body>
-${bodyNodes}
+${framed ? `<div data-om-board>${bodyNodes}</div>` : bodyNodes}
+  ${spatial ? `<script>${spatialPlayback}</script>` : ""}
   <script>
     // Replay helper: shift+R restarts all animations.
     document.addEventListener('keydown', (e) => {

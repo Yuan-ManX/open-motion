@@ -205,7 +205,7 @@ export function generateCompositionReact(
   composition: CompositionResult,
   componentName = "MotionComposition",
 ): string {
-  const { fps, frameCount, totalDurationMs } = composition;
+  const { fps } = composition;
   const components = spec.components;
 
   const componentImports = new Set<string>();

@@ -92,15 +92,27 @@ export function generateComponentCss(component: MotionComponent): GeneratedCss {
 }
 
 /** Generate the full stylesheet for a spec (all components). */
-export function generateSpecCss(components: MotionComponent[]): string {
-  const blocks = components
+export function generateSpecCss(components: MotionComponent[], posterMs?: number): string {
+  const still: string[] = [];
+  const blocks = [...components]
     .sort((a, b) => a.orderIndex - b.orderIndex)
     .map((c) => {
       const g = generateComponentCss(c);
+      if (posterMs !== undefined && g.keyframesBlock) {
+        // A distinct animation restarts at time zero on a live OS preference change.
+        // Shifting every delay by the same amount keeps inactive shots hidden.
+        const name = "still-" + g.animationName;
+        const selector = c.selector || `.om-c-${c.id}`;
+        const delay = c.delayMs - (c.playState === "paused" ? 0 : posterMs);
+        still.push(g.keyframesBlock.replace(g.animationName, name),
+          `${selector} { animation-name: ${name} !important; animation-play-state: paused !important; animation-delay: ${delay}ms !important; transition: none !important; }`);
+      }
       return [g.keyframesBlock, g.ruleBlock].filter(Boolean).join("\n");
     })
     .filter(Boolean);
   const main = blocks.join("\n\n");
+
+  if (still.length) return `${main}\n\n@media (prefers-reduced-motion: reduce) {\n${still.join("\n")}\n}`;
 
   // Accessibility: respect the user's OS-level motion preference by disabling
   // all animations when prefers-reduced-motion is set.
