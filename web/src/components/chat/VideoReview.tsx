@@ -24,7 +24,8 @@ function describe(scene:VideoScene,key:string,tr:ReturnType<typeof useT>) {
   }
   if(key==="typography") return "typography" in scene && scene.typography ?
     Object.entries(scene.typography).map(([field,style])=>tr(field)+" · "+Object.entries(style??{})
-      .map(([k,v])=>tr(k)+" "+v).join(" · ")).join("\n"):"—";
+      .map(([k,v])=>k==="enterMs"?tr("Entrance duration")+" "+v+" ms":
+        k==="entrance"?tr("Entrance")+" "+tr(String(v)[0].toUpperCase()+String(v).slice(1)):tr(k)+" "+v).join(" · ")).join("\n"):"—";
   if(key==="stagger") return "stagger" in scene && scene.stagger ?
     tr("Total stagger")+" · "+Math.round(scene.stagger.spread*100)+"%" : "—";
   if(key==="transition") return tr(scene.transition??"cut");
