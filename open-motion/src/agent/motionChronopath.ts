@@ -4,7 +4,7 @@
  *  models the spatial-temporal path the eye traces across the screen.
  */
 
-import type { MotionComponent, MotionSpec, Easing } from "@openmotion/shared";
+import type { MotionSpec, Easing } from "@openmotion/shared";
 
 // ---------------------------------------------------------------------------
 // Types
