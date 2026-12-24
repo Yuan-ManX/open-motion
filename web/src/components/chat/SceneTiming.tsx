@@ -1,3 +1,4 @@
+import type { StudioToolbar } from "./StudioBar.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { compileVideo, frameMs, sceneTrackCount, timeScene, type VideoScript } from "@openmotion/shared";
 import { useT } from "../../i18n/locale.js";
@@ -5,18 +6,18 @@ import { TimingPresets } from "../timeline/TimingPresets.js";
 import { type TimingPattern } from "../timeline/timingLibrary.js";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
 
-export function SceneTiming({script,active,initial,only,close,apply}:{
-  script:VideoScript; active:number; initial:TimingPattern; only:boolean;
+export function SceneTiming({script,active,initial,only,close,apply,toolbar}:{
+  toolbar:StudioToolbar;script:VideoScript; active:number; initial:TimingPattern; only:boolean;
   close:()=>void; apply:(script:VideoScript,index:number)=>void;
 }) {
   const tr=useT();
-  const modal=useRef<HTMLDialogElement>(null);
   const player=useRef<DraftPlayback>(null);
   const [pattern,select]=useState<TimingPattern>({origin:initial.origin,curve:initial.curve,gap:initial.gap});
   const [gap,setGap]=useState(String(initial.gap));
   const [selected,setSelected]=useState(()=>script.scenes.map((_,i)=>!only || i===active));
   const [focus,setFocus]=useState(()=>only || timeScene(script.scenes[active],script.fps,initial)
     ? active : Math.max(0,script.scenes.findIndex(s=>timeScene(s,script.fps,initial))));
+  const [touched,setTouched]=useState(false);
   const [compare,setCompare]=useState(false);
   const rows=useMemo(()=>script.scenes.map(scene=>timeScene(scene,script.fps,pattern)),[script,pattern]);
   const proposal=useMemo(()=>({...script,scenes:script.scenes.map((s,i)=>selected[i]?rows[i]?.scene??s:s)}),[script,selected,rows]);
@@ -29,19 +30,12 @@ export function SceneTiming({script,active,initial,only,close,apply}:{
   const end=frameMs(script.scenes.slice(0,focus+1).reduce((n,s)=>n+s.frames,0),script.fps);
   const valid=gap!=="" && Number(gap)>=0 && Number(gap)<=75000;
   useLayoutEffect(()=>{
-    const el=modal.current!;
-    el.showModal();
-    return ()=>el.close();
-  },[]);
-  useLayoutEffect(()=>{
     if(matchMedia("(prefers-reduced-motion: reduce)").matches) player.current?.seek(start+(end-start)*.34);
     else player.current?.playFrom(start);
   },[start,end,preview]);
 
-  return <dialog ref={modal} className="track-timing shot-rhythm" aria-label={tr("Scene timing")}
-    onCancel={close} onKeyDown={e=>e.stopPropagation()}>
-    <header><strong>{tr("Scene timing")}</strong><span>{script.fps} fps · {tr("Timing locked")}</span>
-      <button aria-label={tr("Close")} onClick={close}>×</button></header>
+  return <>
+    {toolbar({index:focus,select:setFocus,locked:!valid,pending:touched && changed?proposal:undefined})}
     <div className="timing-layout">
       <section>
         <DraftPlayer playback={player} layers={preview.components} width={preview.width} height={preview.height}
@@ -56,22 +50,22 @@ export function SceneTiming({script,active,initial,only,close,apply}:{
       </section>
       <aside>
         <TimingPresets count={Math.max(...script.scenes.map(sceneTrackCount))} pattern={valid?pattern:null}
-          select={p=>{select({origin:p.origin,curve:p.curve,gap:p.gap});setGap(String(p.gap));}}/>
+          select={p=>{setTouched(true);select({origin:p.origin,curve:p.curve,gap:p.gap});setGap(String(p.gap));}}/>
         <label className="scene-gap">{tr("Mean gap")} (ms)
           <input type="number" min={0} max={75000} step="any" value={gap} onChange={e=>{
-            setGap(e.target.value);
+            setTouched(true);setGap(e.target.value);
             if(e.target.validity.valid && e.target.value) select({...pattern,gap:e.target.valueAsNumber});
           }}/>
         </label>
         <div className="timing-subhead"><strong>{tr("Scenes")} · {checked}/{script.scenes.length}</strong>
-          <button disabled={!available} onClick={()=>setSelected(rows.map(()=>checked!==available))}>
+          <button disabled={!available} onClick={()=>{setTouched(true);setSelected(rows.map(()=>checked!==available));}}>
             {checked===available?tr("Clear selection"):tr("Select all")}
           </button>
         </div>
         <div className="scene-timing-list">
           {rows.map((row,i)=><div key={i}>
             <input type="checkbox" aria-label={tr("Scene")+" "+(i+1)} checked={!!row && selected[i]} disabled={!row}
-              onChange={()=>{setSelected(selected.map((v,j)=>j===i?!v:v));setFocus(i);}}/>
+              onChange={()=>{setTouched(true);setSelected(selected.map((v,j)=>j===i?!v:v));setFocus(i);}}/>
             <button onClick={()=>setFocus(i)} aria-pressed={focus===i}>
               <span>{String(i+1).padStart(2,"0")} · {script.scenes[i].title}</span>
               <small>{!row?tr("Skipped"):!selected[i]?"—":(row.fit?tr("Fitted")+" · ":"")+row.spreadMs+" ms"}</small>
@@ -87,5 +81,5 @@ export function SceneTiming({script,active,initial,only,close,apply}:{
         {tr("Apply")} · {changed}
       </button>
     </footer>
-  </dialog>;
+  </>;
 }

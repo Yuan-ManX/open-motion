@@ -1,19 +1,19 @@
 import { SpatialCanvas } from "../canvas/SpatialCanvas.js";
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import type { VideoScene, VideoScript } from "@openmotion/shared";
-import { compileVideo } from "@openmotion/shared";
+import { compileScene } from "@openmotion/shared";
 import { renderSpec } from "../../motion/cssRenderer.js";
 
 // Render one paused pose per card without any extra playback clocks.
-export const ScenePoster=memo(function ScenePoster({scene,format,fps}:{
-  scene:VideoScene; format:VideoScript["format"]; fps:VideoScript["fps"];
+export const ScenePoster=memo(function ScenePoster({scene,script,index}:{
+  scene:VideoScene; script:VideoScript; index:number;
 }) {
   const host=useRef<HTMLSpanElement>(null);
   const board=useRef<HTMLSpanElement>(null);
   const {width,height,durationMs,css,nodes}=useMemo(()=>{
-    const movie=compileVideo({title:scene.title,format,fps,scenes:[scene]},"poster");
+    const movie=compileScene(script,index,scene);
     return {...movie,...renderSpec(movie.components)};
-  },[scene,format,fps]);
+  },[scene,script,index]);
   useLayoutEffect(()=>{
     const viewport=host.current!;
     const resize=()=>{
