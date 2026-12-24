@@ -14,7 +14,7 @@
  */
 
 import type { MotionSpec, MotionComponent } from "@openmotion/shared";
-import { critiqueMotion, formatCritiqueReport, type CritiqueReport, type Finding, type CritiqueDimension } from "./motionCritique.js";
+import { critiqueMotion, type CritiqueReport, type CritiqueDimension } from "./motionCritique.js";
 import { autoFixAccessibility, type AutoFixOptions } from "./motionAutoFix.js";
 import { recordFailure } from "./memory/failureMemory.js";
 import { recordLineage } from "./motionLineage.js";
