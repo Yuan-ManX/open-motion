@@ -72,7 +72,6 @@ export function MotionCanvas() {
   const canvasZoom = useUiStore((s) => s.canvasZoom);
   const setCanvasPan = useUiStore((s) => s.setCanvasPan);
   const setCanvasZoom = useUiStore((s) => s.setCanvasZoom);
-  const resetCanvasView = useUiStore((s) => s.resetCanvasView);
   const spaceHeld = useUiStore((s) => s.spaceHeld);
   const snapToGrid = useUiStore((s) => s.snapToGrid);
   const setSnapToGrid = useUiStore((s) => s.setSnapToGrid);
@@ -842,7 +841,7 @@ export function MotionCanvas() {
                     }
                   }
                 },
-                onMouseUp: (e: React.MouseEvent) => {
+                onMouseUp: () => {
                   const cl = findListener("pointerUp");
                   if (cl && cl.action) executeListenerAction(cl.action as Record<string, unknown>);
                 },

@@ -1,13 +1,14 @@
 import { useT } from "../../i18n/locale.js";
 import { SpatialCanvas } from "../canvas/SpatialCanvas.js";
 import { useId, useImperativeHandle, type Ref, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type MotionComponent } from "@openmotion/shared";
+import { type MotionComponent, type TypeTarget } from "@openmotion/shared";
 import { renderSpec } from "../../motion/cssRenderer.js";
 
 export interface DraftPlayback { position:()=>number; seek: (ms:number)=>void; playFrom: (ms:number)=>void }
 
-export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,height,duration,compact=false,background,playback,fps,onFrame,onTime,loopStart=0,loopEnd=duration}: {
+export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,height,duration,compact=false,background,playback,fps,onFrame,onTime,onEditText,loopStart=0,loopEnd=duration}: {
   overlay?:React.ReactNode;
+  onEditText?:(field:TypeTarget,frame:number)=>void;
   stillMs?:number; speed?:number;
   compareLayers?:MotionComponent[];
   loopStart?:number; loopEnd?:number;
@@ -117,8 +118,23 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
   }
   const mainArt=useMemo(()=>artwork(rendered),[rendered]);
   const comparison=useMemo(()=>reference && artwork(reference),[reference]);
+  function openText(event:React.MouseEvent) {
+    if(!onEditText || !stage.current || !slider.current)return;
+    // Hit-test the visible glyphs at the playhead, not the selected storyboard card.
+    const nodes=stage.current.querySelectorAll<HTMLElement>('[data-draft-layer="Headline"],[data-draft-layer="Caption"]');
+    for(const el of Array.from(nodes).reverse()){
+      if(!el.textContent?.trim() || Number(getComputedStyle(el).opacity)<.1)continue;
+      const range=document.createRange();
+      range.selectNodeContents(el);
+      const r=range.getBoundingClientRect();
+      if(event.clientX>=r.left && event.clientX<=r.right && event.clientY>=r.top-4 && event.clientY<=r.bottom+4){
+        onEditText(el.dataset.draftLayer==="Headline"?"title":"caption",slider.current.valueAsNumber);
+        return;
+      }
+    }
+  }
   return <div className={compact ? "shot-player shot-compact" : "shot-player"}>
-    <div className="shot-viewport" ref={viewport}>
+    <div className="shot-viewport" ref={viewport} onDoubleClick={onEditText?openText:undefined}>
       <div className="shot-stage" ref={stage} style={{width,height,background:backdrop}}>
         {mainArt}
         {overlay}

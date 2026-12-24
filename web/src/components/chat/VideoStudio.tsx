@@ -1,3 +1,4 @@
+import { TypeStudio } from "./TypeStudio.js";
 import { useT } from "../../i18n/locale.js";
 import { CameraPath } from "./CameraPath.js";
 import { CloudModel } from "./CloudModel.js";
@@ -13,10 +14,9 @@ import { useChatStore } from "../../store/chatStore.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { modal, type Entry } from "./videoSession.js";
 import { MotionSceneEditor } from "./DraftStudio.js";
-export { openVideo, openVideoScene, resumeScratch } from "./videoSession.js";
 import {
   compileVideo, spatialStudy, sceneTransitions, styleScene, matchesVideoSource, retimeVideo, frameMs, sampleVideo, videoFrames, VideoScriptSchema,
-  type Spatial, type MotionDraft, type MotionSpec, type VideoScene, type VideoScript,
+  type TypeTarget, type Spatial, type MotionDraft, type MotionSpec, type VideoScene, type VideoScript,
 } from "@openmotion/shared";
 import { apiPost } from "../../api/client.js";
 import { useProjectStore } from "../../store/projectStore.js";
@@ -24,6 +24,7 @@ import { useUiStore } from "../../store/uiStore.js";
 import { getSelectedModel } from "./ModelSelector.js";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
 import "./video.css";
+export { openVideo, openVideoScene, resumeScratch } from "./videoSession.js";
 
 export function VideoStudio() {
   const entry=modal(s=>s.entry);
@@ -83,6 +84,7 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
   const [future,setFuture]=useState<Step[]>([]);
   const lastEdit=useRef({field:"",time:0});
   const [timing,setTiming]=useState<{pattern:TimingPattern;only:boolean;fromPrompt:boolean}>();
+  const [typeset,setTypeset]=useState<TypeTarget>();
   const [motion,setMotion]=useState(false);
   const [code,setCode]=useState(false);
   const [active,setActive]=useState(focused?sceneIndex:Math.min(restored?.active??0,script.scenes.length-1));
@@ -396,6 +398,8 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
           <input aria-label={tr("Video title")} key={script.title} disabled={!!busy || !!issue} defaultValue={script.title} maxLength={48}
             onBlur={e=>{const title=e.target.value.trim();e.target.value=script.title;if(title!==script.title)replace({...script,title},active);}}
             onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}/>
+          {scene.kind!=="motion" && <button type="button" className="type-trigger" disabled={!!busy || !!issue}
+            title={tr("Edit text")} aria-label={tr("Edit text")} onClick={()=>{select(active);setTypeset("title");}}><b>Aa</b> {tr("Edit text")}</button>}
           <small>{movie.width} × {movie.height} · {total} {tr("frames")}</small>
           <select aria-label={tr("Aspect ratio")} disabled={!!busy || !!issue} value={script.format}
             onChange={e=>replace({...script,format:e.target.value as VideoScript["format"]},active)}>
@@ -413,6 +417,11 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
           </select>
         </div>
         <DraftPlayer playback={player} layers={movie.components} width={movie.width} height={movie.height}
+          onEditText={(layer,frame)=>{
+            const i=script.scenes.findIndex((_,j)=>frame<first(j+1));
+            if(i<0 || busy || issue || script.scenes[i].kind==="motion")return;
+            select(i);setTypeset(layer);
+          }}
           overlay={scene.kind==="spatial" && !busy && !issue && <SpatialPose
             handle={pose} model={cameraKey?{...scene.model,tilt:cameraKey.tilt}:scene.model} change={changeModel}
             pause={()=>player.current?.seek(player.current.position())}/>}
@@ -592,6 +601,8 @@ function Composer({brief:initial,draft,onSaved,sceneIndex,scratch,spatial}:Entry
     </div>
     </>}
   </dialog>
+  {typeset && scene.kind!=="motion" && <TypeStudio script={script} index={active} original={scene} initial={typeset}
+    close={()=>setTypeset(undefined)} apply={doc=>{replace(doc,active);setTypeset(undefined);}}/>}
   {timing && <SceneTiming script={script} active={active} initial={timing.pattern} only={timing.only}
     close={()=>setTiming(undefined)} apply={(doc,index)=>{
       replace(doc,index);

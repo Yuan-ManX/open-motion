@@ -22,6 +22,9 @@ function describe(scene:VideoScene,key:string,tr:ReturnType<typeof useT>) {
     return [tr(shape),tr(finish),tr("Start")+" "+(scene.model.yaw??0)+"°",tr("Orbit")+" "+orbit+"°",
       tr("Tilt")+" "+tilt+"°",tr("Zoom")+" "+zoom+"%",tr("Key light")+" "+light+"°",...(scene.model.path??[]).map(k=>k.at+"% → "+k.zoom+"% / "+k.tilt+"° / "+k.light+"° "+tr(k.ease))].join(" · ");
   }
+  if(key==="typography") return "typography" in scene && scene.typography ?
+    Object.entries(scene.typography).map(([field,style])=>tr(field)+" · "+Object.entries(style??{})
+      .map(([k,v])=>tr(k)+" "+v).join(" · ")).join("\n"):"—";
   if(key==="stagger") return "stagger" in scene && scene.stagger ?
     tr("Total stagger")+" · "+Math.round(scene.stagger.spread*100)+"%" : "—";
   if(key==="transition") return tr(scene.transition??"cut");
@@ -34,10 +37,10 @@ function describe(scene:VideoScene,key:string,tr:ReturnType<typeof useT>) {
 
 // Keep the headline and palette together with their backing animation tracks.
 function differences(before:VideoScene,after:VideoScene) {
-  const fields=["title","accent","caption","transition","lines","lineStart","values","tracks","model","kind","stagger"];
+  const fields=["title","accent","caption","transition","lines","lineStart","values","tracks","model","kind","stagger","typography"];
   const changes=fields.filter(k=>!same(Reflect.get(before,k),Reflect.get(after,k)));
   const coupled=before.kind!==after.kind || changes.includes("tracks");
-  const groups=coupled ? [["kind","title","accent","tracks","lines","lineStart","values","model","stagger"],["caption"],["transition"]]
+  const groups=coupled ? [["kind","title","accent","tracks","lines","lineStart","values","model","stagger","typography"],["caption"],["transition"]]
     : fields.map(k=>[k]);
   return groups.map(group=>group.filter(k=>changes.includes(k))).filter(keys=>keys.length);
 }

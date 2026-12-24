@@ -4,7 +4,6 @@ import { useProjectStore } from "../../store/projectStore.js";
 import { pasteLayers, useClipboardStore } from "../../store/clipboardStore.js";
 import { useChatStore } from "../../store/chatStore.js";
 import * as api from "../../api/endpoints.js";
-import type { MotionComponent } from "@openmotion/shared";
 
 interface MenuItem {
   label: string;
@@ -24,7 +23,6 @@ export function ContextMenu() {
   const lockedIds = useUiStore((s) => s.lockedIds);
   const components = useProjectStore((s) => s.components);
   const projectId = useProjectStore((s) => s.projectId);
-  const loadProject = useProjectStore((s) => s.loadProject);
   const addComponentLocal = useProjectStore((s) => s.addComponentLocal);
   const removeComponentLocal = useProjectStore((s) => s.removeComponentLocal);
   const copyToClipboard = useClipboardStore((s) => s.copy);
@@ -146,10 +144,6 @@ export function ContextMenu() {
         { label: "Paste", icon: "⎘", shortcut: "⌘V", action: handlePaste },
         { label: "Select All", icon: "▭", shortcut: "⌘A", action: handleSelectAll },
       ];
-
-  // Filter out separators for keyboard nav, but keep for rendering
-  const menuItems = items.filter((item) => item.label !== "—");
-  const separatorIndices = items.map((item, i) => (item.label === "—" ? i : -1)).filter((i) => i !== -1);
 
   return (
     <div
