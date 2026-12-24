@@ -6,9 +6,11 @@ type Study = typeof studies[number];
 const still: Pose[] = [[0,0,0,1,0,1],[100,0,0,1,0,1]];
 const typeIn: Pose[] = [[0,0,22,.97,0,0],[22,0,0,1,0,1],[85,0,0,1,0,1],[100,0,0,1,0,1]];
 
-export function study(name: Study, title: string = name, tint?: string): MotionDraft {
+export const studyColors = {Orbit:"#ff7946",Pulse:"#b5fc6e",Eclipse:"#718cff"};
+
+export function study(name: Study, title: string = name, tint?: string, context:"sample"|"scene"="sample"): MotionDraft {
   const tracks: DraftTrack[] = [];
-  const color = tint ?? ({Orbit:"#ff7946",Pulse:"#b5fc6e",Eclipse:"#718cff"})[name];
+  const color = tint ?? studyColors[name];
   const layer = (kind: DraftTrack["kind"], label: string, box: DraftTrack["box"], fill: string,
     frames: Pose[], accent?: string) => tracks.push({name:label, kind, box, color:fill, accent, frames, ease:"ease-in-out"});
   const text = (label: string, x: number, y: number, size: number, fill: string, frames = still) => {
@@ -44,12 +46,14 @@ export function study(name: Study, title: string = name, tint?: string): MotionD
     for (let i=0;i<6;i++) layer("ring",`Orbit ${i+1}`,[267,145-i*4,365,75+i*8],color,
       [[0,0,0,1,-19-i,.45],[55,0,0,1,9+i*3,.92],[100,0,0,1,-19-i,.45]],"#e3eaff");
   }
-  text("O P E N M O T I O N",36,35,9,"#fff5ed");
-  text("0"+(studies.indexOf(name)+1)+"   /   03",540,35,10,"#fff5ed");
-  text("MOTION STUDY",36,108,10,color,typeIn);
+  if(context==="sample"){
+    text("O P E N M O T I O N",36,35,9,"#fff5ed");
+    text("0"+(studies.indexOf(name)+1)+"   /   03",540,35,10,"#fff5ed");
+    text("MOTION STUDY",36,108,10,color,typeIn);
+  }
   const units = Array.from(title).reduce((n,c)=>n+(/[^\x00-\x7F]/.test(c) ? 1 : .59),0);
   text(title,32,126,Math.min(96,275/units),"#fff5ed",typeIn);
   layer("bar","Accent",[36,272,94,3],color,[[0,-26,0,.1,0,0],[25,0,0,1,0,1],[100,0,0,1,0,1]],"#fff2cb");
-  text(name==="Orbit" ? "KINETIC TYPE" : name==="Pulse" ? "WAVE STUDY" : "LIGHT & SHADOW",36,307,9,"#eee2d8");
+  if(context==="sample")text(name==="Orbit" ? "KINETIC TYPE" : name==="Pulse" ? "WAVE STUDY" : "LIGHT & SHADOW",36,307,9,"#eee2d8");
   return {title, durationMs:4000, tracks};
 }

@@ -7,10 +7,13 @@ import { MotionComponentSchema, type Keyframe, type MotionSpec } from "./spec.js
 
 const heading = z.string().trim().min(1).max(48).regex(/^[^\r\n]+$/);
 export const sceneTransitions=["cut","fade","wipe","curtain"] as const;
+export const typeEntrances = ["rise","focus","reveal","spring"] as const;
 export const TypeStyleSchema = z.strictObject({
   x: z.number().min(0).max(100).optional(),
   y: z.number().min(0).max(100).optional(),
   size: z.number().min(10).max(160).optional(),
+  entrance: z.enum(typeEntrances).optional(),
+  enterMs: z.number().int().min(1).max(45000).optional(),
   face: z.enum(["sans", "serif", "mono"]).optional(),
   color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
 });
@@ -51,6 +54,14 @@ export type VideoScene = VideoScript["scenes"][number];
 // Use the same text bounds in the preview, thumbnails, canvas and video renderer.
 export function textUnits(text:string, mono:boolean) {
   return Math.max(1,Array.from(text).reduce((n,c)=>n+(c.charCodeAt(0)>255?1:mono?.61:.7),0));
+}
+
+// Preserve an authored duration across frame rates, reserving time for a settled pose.
+export function entranceFrames(frames:number, fps:number, enterMs?:number) {
+  const max=Math.floor(frames*.6);
+  const requested=Math.round(enterMs===undefined?frames*.28:enterMs*fps/1000);
+  const count=Math.max(2,Math.min(max,requested));
+  return {count,max,fitted:count!==requested};
 }
 
 export function sceneTrackCount(scene:VideoScene) {
@@ -124,7 +135,12 @@ export const videoFrames = (video:VideoScript)=>video.scenes.reduce((n,s)=>n+s.f
 export const frameMs = (frame:number,fps:number)=>Math.floor(frame*1000/fps);
 
 // Only typed data enters this compiler. Code lines become text nodes, never executable source.
-export function compileVideo(video:VideoScript,projectId:string) {
+export function compileScene(video:VideoScript,index:number,scene:VideoScene) {
+  const scenes=video.scenes.map((s,i)=>i===index?scene:s);
+  return compileVideo({...video,scenes},"preview",index);
+}
+
+export function compileVideo(video:VideoScript,projectId:string,onlyScene?:number) {
   const [w,h]=videoSizes[video.format];
   const portrait=h>w;
   const pad=Math.round(w*.07);
@@ -134,10 +150,13 @@ export function compileVideo(video:VideoScript,projectId:string) {
   const now=new Date().toISOString();
   let cursor=0;
   for(const [index,scene] of video.scenes.entries()) {
-    const id=createId("s_");
-    const start=frameMs(cursor,video.fps);
+    // Isolate a preview without losing its shot number, cut rounding or outgoing transition.
+    const cut=frameMs(cursor,video.fps);
     cursor+=scene.frames;
-    const durationMs=frameMs(cursor,video.fps)-start;
+    if(onlyScene!==undefined && index!==onlyScene)continue;
+    const id=createId("s_");
+    const start=onlyScene===undefined?cut:0;
+    const durationMs=frameMs(cursor,video.fps)-cut;
     const color=scene.accent;
     scenes.push({id,name:scene.title,durationMs});
     function add(name:string,style:Record<string,string|number>,keyframes:Keyframe[],linear=false) {
@@ -151,6 +170,24 @@ export function compileVideo(video:VideoScript,projectId:string) {
     const key=(offset:number,opacity:number,x=0,y=0,scale=1,rotate=0):Keyframe=>
       ({offset,properties:{opacity,translateX:x,translateY:y,scale,rotate}});
     const rise=(offset=0)=>[key(offset,0,0,26),key(offset+.28,1),key(.91,1),key(1,index===video.scenes.length-1?1:0,0,-6)];
+    function enter(type:TypeStyle|undefined,delay:number):Keyframe[] {
+      const frames=rise(delay);
+      if(!type?.entrance && type?.enterMs===undefined)return frames;
+      const end=entranceFrames(scene.frames,video.fps,type.enterMs).count/scene.frames;
+      const tail=frames.slice(2);
+      switch(type.entrance){
+        case "focus":
+          return [{offset:0,properties:{opacity:0,scale:1.12,blur:14}},
+            {offset:end,properties:{opacity:1,scale:1,blur:0}},...tail];
+        case "reveal":
+          return [{offset:0,properties:{opacity:1,translateY:12,clipPath:"inset(-25% 110% -25% -10%)"}},
+            {offset:end,properties:{opacity:1,translateY:0,clipPath:"inset(-25% -25% -25% -10%)"}},...tail];
+        case "spring":
+          return [key(0,0,0,14,.68),key(end*.54,1,0,-3,1.055),key(end*.8,1,0,1,.988),key(end,1),...tail];
+        default:
+          return [frames[0],key(end,1),...tail];
+      }
+    }
     const text=(name:string,value:string,top:number,size:number,fg:string,mono=false,width=inner,left=pad,delay=0)=>{
       const target=name==="Headline" ? "title" : name==="Caption" ? "caption" : undefined;
       const type=target && scene.kind!=="motion" ? scene.typography?.[target] : undefined;
@@ -161,20 +198,24 @@ export function compileVideo(video:VideoScript,projectId:string) {
       const line=fontSize*1.18;
       const box=Math.min(inner,units*fontSize);
       const centered=type?.x!==undefined;
-      if(centered) {
+      if(type?.x!==undefined) {
         width=box;
-        left=Math.min(w-width,Math.max(0,type.x!*w/100-width/2));
+        left=Math.min(w-width,Math.max(0,type.x*w/100-width/2));
       } else if(type?.size!==undefined) {
         width=Math.max(width,box);
         left=Math.min(left,w-width);
       }
+      // Wipe across the lettering instead of the entire layout column.
+      if(type?.entrance==="reveal" && !centered)width=Math.min(width,box);
       if(type?.y!==undefined) top=Math.min(h-line,Math.max(0,type.y*h/100-line/2));
       else if(type) top=Math.min(top,h-line);
       add(name,{_content:value || " ",left,top,width,color:type?.color??fg,fontSize,
         fontWeight:fixed?"500":"700",fontFamily:fixed?"ui-monospace, Menlo, monospace":
           face==="serif"?"Georgia, serif":"Arial, sans-serif",
         ...(centered?{textAlign:"center"}:{}),
-        whiteSpace:"pre",lineHeight:"1.18",letterSpacing:fixed?"0":"-0.05em"},rise(delay));
+        ...(type?{zIndex:1}:{}),
+        ...(type?.entrance==="spring" || type?.entrance==="focus"?{transformOrigin:centered?"center":"left center"}:{}),
+        whiteSpace:"pre",lineHeight:"1.18",letterSpacing:fixed?"0":"-0.05em"},enter(type,delay));
     };
     // Cover the two sides of a cut with matching poses, leaving the edit points intact.
     function transitions() {
@@ -182,7 +223,8 @@ export function compileVideo(video:VideoScript,projectId:string) {
       for(const incoming of [true,false]) {
         const next=incoming ? scene : video.scenes[index+1];
         if(!next?.transition || next.transition==="cut") continue;
-        const style={left:0,top:0,width:w,height:h,pointerEvents:"none"};
+        const style={left:0,top:0,width:w,height:h,pointerEvents:"none",
+          ...(scene.kind!=="motion" && scene.typography?{zIndex:2}:{})};
         // Clip boundaries use integer milliseconds, while the renderer samples fractional frames.
         // Hold the first pose through the remainder of that millisecond.
         const hold=Math.max(.0002,1.2/durationMs);
@@ -286,7 +328,7 @@ export function compileVideo(video:VideoScript,projectId:string) {
     }
     transitions();
   }
-  return {components:layers,scenes,width:w,height:h,durationMs:frameMs(cursor,video.fps)};
+  return {components:layers,scenes,width:w,height:h,durationMs:onlyScene===undefined?frameMs(cursor,video.fps):scenes[0]?.durationMs??0};
 }
 
 // Compare authored values independently of generated database IDs and timestamps.
