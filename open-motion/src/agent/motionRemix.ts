@@ -417,7 +417,7 @@ export function formatRemixReport(result: RemixResult): string {
       list.push(change);
       byComponent.set(change.componentId, list);
     }
-    for (const [componentId, componentChanges] of byComponent) {
+    for (const componentChanges of byComponent.values()) {
       const name = componentChanges[0].componentName;
       lines.push(`[${name}] (${componentChanges.length} change(s))`);
       for (const c of componentChanges) {

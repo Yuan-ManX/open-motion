@@ -1,3 +1,4 @@
+import { submitModel } from "./modelJobs.js";
 import { config } from "../../config.js";
 import { logger } from "../../utils/logger.js";
 import { MODEL_REGISTRY, type GenerationModality, type ModelEntry } from "./registry.js";
@@ -9,6 +10,9 @@ export interface GenerationResult {
   provider: string;
   /** URL or base64 data URI of the generated asset. */
   assetUrl: string;
+  jobId?:string;
+  status?:"queued"|"running"|"ready"|"failed"|"cancelled";
+  progress?:number;
   /** Revised prompt if the provider modified it. */
   revisedPrompt?: string;
   /** Estimated generation duration in ms. */
@@ -68,6 +72,7 @@ export function isModalityAvailable(modality: GenerationModality): boolean {
 export async function generateMedia(req: GenerationRequest): Promise<GenerationResult> {
   const { modality } = req;
 
+  if (modality==="text-to-3d") return submitModel(req);
   if (!isModalityAvailable(modality)) {
     logger.warn("Generation modality not configured");
     return {
@@ -95,7 +100,7 @@ export async function generateMedia(req: GenerationRequest): Promise<GenerationR
       case "text-to-music":
         return generateMusic(r);
       case "text-to-3d":
-        return generate3D(r);
+        return submitModel(r);
       case "text-to-embedding":
         return generateEmbedding(r);
       case "text-to-animation":
@@ -837,67 +842,6 @@ async function generateMusic(req: GenerationRequest): Promise<GenerationResult> 
     assetUrl,
     durationMs: (req.duration ?? 30) * 1000,
   };
-}
-
-/** Generate 3D models via Meshy or Tripo. */
-async function generate3D(req: GenerationRequest): Promise<GenerationResult> {
-  const isImageTo3D = Boolean(req.sourceImage);
-
-  // Meshy
-  if (config.MESHY_API_KEY) {
-    const meshyModel = isImageTo3D ? "meshy-image-to-3d" : "meshy-text-to-3d-v2";
-    const body: Record<string, unknown> = {
-      mode: isImageTo3D ? "image-to-3d" : "text-to-3d",
-      prompt: req.prompt,
-    };
-    if (req.sourceImage) body.image_url = req.sourceImage;
-
-    const res = await fetch("https://api.meshy.ai/v2/text-to-3d", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${config.MESHY_API_KEY}`,
-      },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) throw new Error(`Meshy error ${res.status}`);
-    const data = await res.json() as { result?: string; model_urls?: { glb?: string; obj?: string } };
-    return {
-      modality: "text-to-3d",
-      model: meshyModel,
-      provider: "meshy",
-      assetUrl: data.model_urls?.glb ?? data.result ?? "",
-    };
-  }
-
-  // Tripo3D
-  if (config.TRIPO_API_KEY) {
-    const tripoModel = isImageTo3D ? "tripo-image-to-3d" : "tripo-text-to-3d";
-    const body: Record<string, unknown> = {
-      type: isImageTo3D ? "image_to_model" : "text_to_model",
-      prompt: req.prompt,
-    };
-    if (req.sourceImage) body.image = req.sourceImage;
-
-    const res = await fetch("https://api.tripo3d.ai/v2/openapi/task", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${config.TRIPO_API_KEY}`,
-      },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) throw new Error(`Tripo error ${res.status}`);
-    const data = await res.json() as { data?: { task_id?: string; result?: { model_url?: string } } };
-    return {
-      modality: "text-to-3d",
-      model: tripoModel,
-      provider: "tripo",
-      assetUrl: data.data?.result?.model_url ?? "",
-    };
-  }
-
-  throw new Error("No 3D generation provider configured");
 }
 
 /** Generate vector embeddings via OpenAI, Cohere, Voyage AI, or BAAI BGE. */
