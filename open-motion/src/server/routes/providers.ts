@@ -1,10 +1,10 @@
 import { ModelTaskError, readModelJob, resetModelJobs } from "../../agent/provider/modelJobs.js";
 import { HttpError } from "../middleware/error.js";
 import { Router } from "express";
-import { providerMode, getProviderConfigs, updateProviderKeys, updateLLMProviderMode, getLLMProviderMode, getProviderKeyStatus, PROVIDER_KEY_SPECS, type ProviderConfig } from "../../config.js";
+import { providerMode, getProviderConfigs, updateProviderKeys, updateLLMProviderMode, getLLMProviderMode, getProviderKeyStatus, PROVIDER_KEY_SPECS } from "../../config.js";
 import { listConfiguredProviders, resetProvider } from "../../agent/provider/index.js";
 import { MODEL_REGISTRY, getAllProviders, modelsByModality, type GenerationModality } from "../../agent/provider/registry.js";
-import { generateMedia, isModalityAvailable, listAvailableModels } from "../../agent/provider/generation.js";
+import { generateMedia, isModalityAvailable } from "../../agent/provider/generation.js";
 import { getRouter, resetRouter, createProviderInstance } from "../../agent/provider/router.js";
 import { discoverAllModels, getUnifiedModelList, clearDiscoveryCache, getDiscoveryCacheState } from "../../agent/provider/discovery.js";
 import { runAsync } from "../../utils/async.js";

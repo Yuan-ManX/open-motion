@@ -6,7 +6,6 @@ import { generateSpecCss } from "../../motion/generator/css.js";
 import { generateStandaloneHtml } from "../../motion/generator/html.js";
 import {
   getTemplate as getTemplateDef,
-  instantiateTemplate,
   getCategories,
 } from "../../motion/templates/index.js";
 import { listStylePresets } from "../../motion/stylePresets.js";

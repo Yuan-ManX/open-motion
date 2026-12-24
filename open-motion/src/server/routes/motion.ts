@@ -144,7 +144,6 @@ import {
 } from "../../agent/motionContext.js";
 import {
   planCollaboration,
-  executeCollaboration,
   listCollaborationModules,
   collaborate,
   formatCollaborationPlan,
@@ -153,7 +152,6 @@ import {
 import {
   analyzeResonance,
   tuneForResonance,
-  defaultViewerState,
   formatResonanceReport,
   type ViewerState,
 } from "../../agent/motionResonance.js";
