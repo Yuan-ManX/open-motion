@@ -21,6 +21,7 @@ import { generatorExecutors } from "./generatorTools.js";
 
 export interface ToolContext {
   projectId: string;
+  claimModelJob?:()=>{model:string;prompt:string}|undefined;
 }
 
 export interface ToolResult {
