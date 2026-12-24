@@ -93,28 +93,6 @@ function classifyFoot(firstDuration: number, secondDuration: number): PoeticFoot
   return "spondee";
 }
 
-/**
- * Classify a triple of durations as a poetic foot.
- */
-function classifyTripleFoot(
-  a: number,
-  b: number,
-  c: number,
-): PoeticFoot {
-  const med = median3(a, b, c);
-  const avgShort = (Math.min(a, b, c) + med) / 2;
-  const longest = Math.max(a, b, c);
-
-  if (longest === a && b < avgShort && c < avgShort) return "dactyl";   // long-short-short
-  if (longest === c && a < avgShort && b < avgShort) return "anapest";  // short-short-long
-  return "spondee"; // No clear pattern
-}
-
-/** Compute the median of three numbers. */
-function median3(a: number, b: number, c: number): number {
-  return [a, b, c].sort((x, y) => x - y)[1];
-}
-
 // ---------------------------------------------------------------------------
 // Stanza Detection
 // ---------------------------------------------------------------------------

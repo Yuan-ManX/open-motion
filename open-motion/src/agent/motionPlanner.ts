@@ -14,10 +14,10 @@
 
 import type { Keyframe, Easing, EasingPreset, MotionSpec, MotionComponent } from "@openmotion/shared";
 import { easingPreset } from "@openmotion/shared";
-import { inferIntent, type SemanticConcept } from "./motionSemantics.js";
+import { inferIntent } from "./motionSemantics.js";
 import { detectEmotionFromText } from "./motionEmotion.js";
-import { simulateSpring, simulateGravityDrop, runPreset } from "./motionPhysics.js";
-import { generatePathMotion, runPathPreset } from "./motionPath.js";
+import { simulateSpring, simulateGravityDrop } from "./motionPhysics.js";
+import { generatePathMotion } from "./motionPath.js";
 
 // ---------------------------------------------------------------------------
 // Types
