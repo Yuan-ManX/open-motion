@@ -14,25 +14,22 @@
 
 ## Animate 20 rings with one prompt
 
-In **Orbit**, a point of light traces a path around a set of rotating rings. Choose **Remix Orbit** on the start screen and try this direction.
+Choose **Remix Orbit** on the start screen and enter this prompt.
 
 > Stagger the rings from the center out, 80 ms apart, evenly.
 
-Choose **Sequence → Preview**. The middle pair starts first. Nine pairs follow, so the outermost pair starts 720 ms later. The title and the other eight layers keep their original timing.
+Choose **Sequence → Preview**. The middle pair starts first, 720 ms before the outermost pair. The other nine layers keep their timing.
 
 ![Sequence editor showing 20 selected ring tracks, a center-out start order and a total spread of 720 ms](./assets/readme/sequence-en.webp)
 
-Use **Compare** to drag between versions. **Keep take** saves the new timing as a second draft. Choose **Create project** to put all 29 layers on the canvas, where you can move a single keyframe or change the easing.
+Drag the **Compare** divider to check the timing. Choose **Keep take → Create project** to edit individual keyframes and easing on the canvas.
 
-**Retime a group.** Shift-click track names, then try “Stagger from the center out, 80 ms apart.” Preview the change before applying it. Locked tracks stay put, and one undo restores the group.
-
-**Share a rhythm.** Save a preset as “Ripple 80” in Sequence or the timeline. Select **Share** to download your choice of presets. In another browser, open the timing file, review the names and import. Select tracks and type “Use preset Ripple 80” in the Agent to preview it locally.
-
-**Direct the Agent.** Connect a model, select the title and ask, “Bring this in with a soft bounce over 700 ms.” Choose **Review** to check the selected layer and proposed steps before you **Run plan**.
+- **Reuse a rhythm.** Save the pattern as “Ripple 80.” Shift-click tracks and ask the Agent to “Use preset Ripple 80.” Choose **Share** to take the preset to another device.
+- **Review an edit.** Connect a model, select the title and ask, “Bring this in with a soft bounce over 700 ms.” Choose **Review** to check the target and steps before running the plan.
 
 ## Turn a storyboard into a short film
 
-**Phase** runs for seven seconds. Rings fan out, twelve bars rise in sequence and a beam of light sweeps across a chrome knot. This loop was rendered from the [editable storyboard](./assets/readme/phase.video.json).
+In **Phase**, rings fan out, bars rise and a beam of light sweeps across a chrome knot. Here’s the seven-second render from OpenMotion.
 
 ![Phase, a seven-second OpenMotion render with animated rings, a bar chart and a rotating chrome knot](./assets/readme/phase.webp)
 
@@ -40,15 +37,15 @@ Use **Compare** to drag between versions. **Keep take** saves the new timing as 
 
 ### Reshoot the last three seconds
 
-1. In **Code to video → ↑ Code / JSON**, open [phase.video.json](./assets/readme/phase.video.json) from the repository and choose **Apply changes**.
-2. Select **Form**, switch to **Scene 3 only** and enter the direction below.
-3. Choose **Update scene** and drag the divider to compare both versions at the same frame. Apply the change or keep the original. The first two shots and the cut at 4 seconds stay in place.
+In **Code to video → ↑ Code / JSON**, import [phase.video.json](./assets/readme/phase.video.json) and choose **Apply changes**. Select **Form** and switch to **Scene 3 only**.
 
 > Gold coil, orbit 180°, light sweep.
 
+Choose **Update scene** and drag the divider to compare the same frame in both takes. The first two shots and the cut at four seconds stay in place.
+
 ![The review slider reveals a gold coil in place of the chrome knot at frame 144, with the shot duration locked](./assets/readme/compare-en.webp)
 
-**Give two shots the same rhythm.** Open **Scene timing → Ripple**. Watch the rings in **Signal** and the bars in **Pulse** enter from the center out. Compare the takes, then apply both in one step. The cuts and the 3D camera in **Form** stay in place. One undo restores both shots.
+Choose **Scene timing → Ripple** to animate the **Signal** rings and **Pulse** bars from the center out. Apply or undo both shots together. The 3D camera in **Form** stays in place.
 
 <details>
 <summary><strong>Inside the 3D stage</strong> · Storyboard, lighting and camera path</summary>
@@ -65,8 +62,8 @@ Open **Phase** as a project. Type “Compare reduced motion at frame 144” in t
 
 - **Standalone HTML** · Choose **Use current frame → Save to project**. Viewers who prefer reduced motion see the saved pose. The animation plays normally for other viewers. Embedded media has its own playback controls.
 - **MP4 and WebM** · Render 168 frames at 24 fps. Open **Compare export** and use **Split view** to check the canvas against the encoded video.
-- **Offline review** · Pause at frame 144 and choose **Offline review → Save HTML**. Open the file in another browser. Drag the divider to compare the saved frame with local playback. The page includes the full video (up to 32 MB) and its audio.
-- **Frame notes** · Mark the frame where the light should peak. Notes stay in your browser unless you select **Include open notes**. Reviewers can add their own notes offline and choose **Download feedback**. Use **Import feedback** on the same render to jump straight to each frame.
+- **Offline review** · Add a note at frame 144 and choose **Offline review → Save HTML**. The file includes the video (up to 32 MB), audio and reference frame. Notes stay in your browser unless you select **Include open notes**.
+- **Frame notes** · Reviewers can add notes offline and choose **Download feedback**. Use **Import feedback** on the same render to jump to each frame.
 
 ## More ways to create
 
