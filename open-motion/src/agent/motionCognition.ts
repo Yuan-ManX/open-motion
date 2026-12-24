@@ -1,6 +1,6 @@
 /** Motion Cognition Engine — models the cognitive load a motion composition imposes on the viewer. */
 
-import type { MotionSpec, MotionComponent } from "@openmotion/shared";
+import type { MotionSpec } from "@openmotion/shared";
 
 // ---------------------------------------------------------------------------
 // Types
