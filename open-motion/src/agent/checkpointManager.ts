@@ -2,7 +2,7 @@
 
 import type { MotionComponent, MotionSpec } from "@openmotion/shared";
 import { getProjectSpec, updateProject } from "../db/repositories/projects.js";
-import { createComponent, batchDeleteComponents, listComponents } from "../db/repositories/components.js";
+import { createComponent } from "../db/repositories/components.js";
 import { getDb } from "../db/index.js";
 import { now } from "../utils/id.js";
 
