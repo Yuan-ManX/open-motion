@@ -348,26 +348,11 @@ function generatePaletteVariant(spec: MotionSpec, rng: SeededRandom, index: numb
 
   const newComponents = spec.components.map((comp) => {
     const newStyle: Record<string, string | number> = {};
-    let hasColor = false;
 
     for (const [key, value] of Object.entries(comp.style ?? {})) {
-      if (typeof value === "string" && value.startsWith("#")) {
-        // Shift hue of hex colors
-        const shifted = shiftHue(value, hueShift);
+      if (typeof value === "string" && (value.startsWith("#") || value.startsWith("rgb"))) {
+        const shifted = shiftHue(value.startsWith("#") ? value : rgbToHex(value), hueShift);
         newStyle[key] = shifted;
-        hasColor = true;
-        changes.push({
-          componentId: comp.id,
-          componentName: comp.name,
-          property: key,
-          oldValue: value,
-          newValue: shifted,
-        });
-      } else if (typeof value === "string" && value.startsWith("rgb")) {
-        const hex = rgbToHex(value);
-        const shifted = shiftHue(hex, hueShift);
-        newStyle[key] = shifted;
-        hasColor = true;
         changes.push({
           componentId: comp.id,
           componentName: comp.name,

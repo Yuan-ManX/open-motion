@@ -264,7 +264,6 @@ function propertiesMoodScore(props: Set<string>): Partial<Record<Mood, number>> 
 function detectRhythm(spec: MotionSpec): MoodAnalysis["rhythm"] {
   if (spec.components.length < 2) return "steady";
   const delays = spec.components.map((c) => c.delayMs);
-  const durations = spec.components.map((c) => c.durationMs);
   const delayGaps = delays.slice(1).map((d, i) => d - delays[i]);
   const allSameGap = delayGaps.every((g) => Math.abs(g - delayGaps[0]) < 50);
   const increasingGaps = delayGaps.every((g, i) => i === 0 || g >= delayGaps[i - 1]);

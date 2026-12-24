@@ -1,4 +1,4 @@
-import { easingSpring, easingPreset } from "@openmotion/shared";
+import { easingSpring } from "@openmotion/shared";
 import { draft, kf, type TemplateDef } from "./helper.js";
 
 /**

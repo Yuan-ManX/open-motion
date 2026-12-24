@@ -367,7 +367,6 @@ export function applyPrinciple(
     case "anticipation": {
       const props = animatedProps(keyframes);
       const mainProp = props.has("translateY") ? "translateY" : props.has("translateX") ? "translateX" : props.has("scale") ? "scale" : "opacity";
-      const firstVal = keyframes[0]?.properties[mainProp];
       const anticipVal = mainProp === "opacity" ? "0.05" : mainProp === "scale" ? "0.85" : "8px";
       keyframes.unshift({
         offset: 0,
@@ -440,7 +439,6 @@ export function applyPrinciple(
       if (props.has("translateX") && !props.has("translateY")) {
         for (const kf of keyframes) {
           if (kf.properties.translateX != null) {
-            const x = parseFloat(String(kf.properties.translateX));
             const arcOffset = Math.sin((kf.offset ?? 0) * Math.PI) * 30;
             kf.properties.translateY = `${arcOffset}px`;
           }
@@ -449,7 +447,6 @@ export function applyPrinciple(
       } else if (props.has("translateY") && !props.has("translateX")) {
         for (const kf of keyframes) {
           if (kf.properties.translateY != null) {
-            const y = parseFloat(String(kf.properties.translateY));
             const arcOffset = Math.sin((kf.offset ?? 0) * Math.PI) * 20;
             kf.properties.translateX = `${arcOffset}px`;
           }
@@ -482,7 +479,6 @@ export function applyPrinciple(
 
     case "overlapping_action": {
       if (keyframes.length >= 2) {
-        const lastKf = keyframes[keyframes.length - 1];
         const props = animatedProps(keyframes);
         const secondaryProp = props.has("scale") ? "rotate" : "scale";
         keyframes.push(
