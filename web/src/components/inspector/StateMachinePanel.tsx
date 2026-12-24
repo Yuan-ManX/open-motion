@@ -68,7 +68,6 @@ export function StateMachinePanel() {
   const project = useProjectStore((s) => s.project);
   const projectId = useProjectStore((s) => s.projectId);
   const components = useProjectStore((s) => s.components);
-  const loadProject = useProjectStore((s) => s.loadProject);
   const updateComponentLive = useProjectStore((s) => s.updateComponentLive);
 
   const tokens = project?.tokens ?? {};
