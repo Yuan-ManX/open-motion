@@ -9,7 +9,7 @@
  * where the creative direction is heading.
  */
 
-import type { MotionSpec, MotionComponent, Easing } from "@openmotion/shared";
+import type { MotionSpec } from "@openmotion/shared";
 
 // ---------------------------------------------------------------------------
 // Types
