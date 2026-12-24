@@ -2,9 +2,8 @@
 // declarative operations into observable style, keyframe, and component
 // outcomes so every capability produces a concrete result.
 
-import type { Easing, Keyframe, ToolName } from "@openmotion/shared";
+import type { Keyframe, ToolName } from "@openmotion/shared";
 import { getProject, updateProject } from "../../db/repositories/projects.js";
-import { listComponents } from "../../db/repositories/components.js";
 import type { ToolContext, ToolResult } from "./registry.js";
 import {
   ok,
