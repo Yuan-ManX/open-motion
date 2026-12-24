@@ -153,7 +153,6 @@ export function ${pascalName}({ children, className = "" }: { children?: React.R
 /** Generate a standalone HTML file with the animation. */
 function generateHtml(name: string, keyframes: Keyframe[], easing: Easing, durationMs: number, delayMs: number, loop: number | "infinite"): string {
   const css = generateCss(name, keyframes, easing, durationMs, delayMs, loop);
-  const iteration = loop === "infinite" ? "infinite" : String(loop);
 
   return `<!DOCTYPE html>
 <html lang="en">
