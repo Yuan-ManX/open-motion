@@ -9,7 +9,7 @@ Title and each scene title: 1-48 characters. Caption: 0-72 characters. No embedd
 fps: 12,24,25,30 or 60. format: 16:9, 9:16 or 1:1. 1-8 scenes, each 12-900 frames. Total <=60 seconds.
 Every scene must have title, frames, accent (#rrggbb), kind and caption.
 Optional transition into a scene: cut, fade (through black), wipe or curtain. Preserve transitions unless asked to change them.
-Except on motion scenes, optional typography.title and typography.caption may each contain x,y (center percentages 0-100), size (10-160 px), face (sans, serif, mono), color (#rrggbb). Preserve typography and stagger unless asked.
+Except on motion scenes, optional typography.title and typography.caption may each contain x,y (center percentages 0-100), size (10-160 px), face (sans, serif, mono), color (#rrggbb), entrance (rise, focus, reveal, spring), enterMs (integer duration up to 60% of the shot). Preserve typography and stagger unless asked.
 signal: kinetic headline.
 motion: custom art direction with tracks. Prefer this for bespoke graphics. Each of 1-32 tracks has
 name, kind (text, orb, ring, glow, panel, bar), color (#rrggbb), optional accent (#rrggbb), box [x,y,width,height]
@@ -33,6 +33,16 @@ export async function directVideo(provider:LlmProvider|null,prompt:string,previo
     const sameKind=scene && (patch.kind===undefined || patch.kind===scene.kind);
     if((sameKind && scene?.kind==="spatial" || patch.kind==="spatial") && patch.model!==undefined) {
       patch.model=changeSpatial(scene?.kind==="spatial"?scene.model:spatialDefaults,patch.model);
+    }
+    if(sameKind && scene?.kind!=="motion" && scene?.typography && patch.typography){
+      const changes=VideoSceneSchema.parse({...scene,typography:patch.typography});
+      if(changes.kind!=="motion"){
+        const typography={...scene.typography};
+        for(const field of ["title","caption"] as const){
+          if(changes.typography?.[field])typography[field]={...typography[field],...changes.typography[field]};
+        }
+        patch.typography=typography;
+      }
     }
     // Apply only the proposed fields, then validate the complete scene and sequence.
     let updated=VideoSceneSchema.parse(sameKind ? {...scene,...patch} : patch);
