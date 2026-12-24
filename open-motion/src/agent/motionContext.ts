@@ -1,6 +1,6 @@
 /** Motion Contextual Awareness — adapts motion to environmental context. */
 
-import type { MotionComponent, Easing, EasingPreset, Keyframe } from "@openmotion/shared";
+import type { MotionComponent, EasingPreset, Keyframe } from "@openmotion/shared";
 
 // ---------------------------------------------------------------------------
 // Context Model
