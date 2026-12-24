@@ -51,7 +51,7 @@ export function mergeMotionEdit(previous:MotionDraft,index:number,pose:number|un
 
 function localPose(prompt:string) {
   const patch:Record<string,number>={};
-  const params={x:"\\bx|水平",y:"\\by|垂直",scale:"scale|缩放",rotate:"rotat(?:e|ion)|旋转",opacity:"opacity|透明度"};
+  const params={x:"\\bx|水平",y:"\\by|垂直",scale:"scale|缩放|拡大率|크기|escala",rotate:"rotat(?:e|ion)|旋转|回転|회전|rotación",opacity:"opacity|透明度|불투명도|opacidad"};
   for(const [key,pattern] of Object.entries(params)) {
     const match=prompt.match(new RegExp(`(?:${pattern})\\s*(?:坐标|偏移)?\\s*(?:to|设为|改为|到|为|=|:|：)?\\s*([+-]?(?:\\d+\\.?\\d*|\\.\\d+))\\s*(%|％)?`,"i"));
     if(match) patch[key]=Number(match[1])/(match[2] && (key==="scale" || key==="opacity")?100:1);
@@ -69,17 +69,17 @@ export function localMotionEdit(prompt:string,track:DraftTrack,pose?:number) {
   if(color) patch.color=color;
   const ease=command.match(/\b(linear|smooth|snappy|ease-in-out|ease-out-cubic|back)\b/i)?.[1]?.toLowerCase();
   if(ease) patch.ease=EasingPresetSchema.parse(ease);
-  else if(/丝滑|平滑/.test(command)) patch.ease="smooth";
-  else if(/线性/.test(command)) patch.ease="linear";
+  else if(/丝滑|平滑|スムーズ|滑らか|부드럽게|suav/i.test(command)) patch.ease="smooth";
+  else if(/线性|リニア|선형|lineal/i.test(command)) patch.ease="linear";
   else if(/利落|干脆/.test(command)) patch.ease="snappy";
   const first=track.frames[0][0],last=track.frames.at(-1)![0];
-  if(/reverse|反向|倒放/i.test(command)) {
+  if(/reverse|反向|倒放|反转|逆転|反転|반전|invertir|invierte/i.test(command)) {
     patch.frames=[...track.frames].reverse().map(([at,x,y,s,r,a]):Pose=>[Math.max(0,Math.min(100,first+last-at)),x,y,s,r,a]);
-  } else if(/pulse|呼吸/i.test(command)) {
+  } else if(/pulse|呼吸|脉冲|パルス|펄스|pulso/i.test(command)) {
     patch.frames=[[0,0,0,1,0,1],[50,0,0,1.14,0,.82],[100,0,0,1,0,1]];
-  } else if(/spin|旋转/i.test(command)) {
+  } else if(/spin|旋转|回転|회전|girar/i.test(command)) {
     patch.frames=[[0,0,0,.75,-180,0],[70,0,0,1,0,1],[100,0,0,1,0,1]];
-  } else if(/bounce|弹跳/i.test(command)) {
+  } else if(/bounce|弹跳|バウンス|바운스|rebote/i.test(command)) {
     patch.frames=[[0,0,50,.86,0,0],[58,0,-12,1.04,0,1],[76,0,4,1,0,1],[100,0,0,1,0,1]];
   }
   return patch;

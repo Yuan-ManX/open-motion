@@ -374,7 +374,6 @@ function classifyPattern(traits: GeneticTraits[], tree: PhylogeneticTree): Evolu
 
   // Count distinct signatures
   const signatures = new Set(traits.map((t) => t.signature));
-  const distinctRatio = signatures.size / traits.length;
 
   // Check for divergence (one root, many children)
   const divergentRoots = tree.roots.filter((r) => r.childrenIds.length > 1);
