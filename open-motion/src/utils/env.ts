@@ -1,7 +1,11 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { constants } from "node:fs";
+import { access, stat } from "node:fs/promises";
+import { delimiter, isAbsolute, join } from "node:path";
 import { logger } from "./logger.js";
 
 let _puppeteerOk: boolean | null = null;
-let _ffmpegOk: boolean | null = null;
 
 /** Lazily check whether a usable puppeteer-core + browser is available. */
 export async function hasPuppeteer(): Promise<boolean> {
@@ -19,25 +23,43 @@ export async function hasPuppeteer(): Promise<boolean> {
   }
 }
 
-export async function hasFfmpeg(): Promise<boolean> {
-  if (_ffmpegOk !== null) return _ffmpegOk;
+async function executable(file: string): Promise<boolean> {
   try {
-    const ffmpegPath = (await import("ffmpeg-static")).default;
-    _ffmpegOk = !!ffmpegPath;
-    return _ffmpegOk;
+    await access(file, constants.X_OK);
+    return (await stat(file)).isFile();
   } catch {
-    _ffmpegOk = false;
     return false;
   }
 }
 
-export async function getFfmpegPath(): Promise<string | null> {
-  if (!(await hasFfmpeg())) return null;
-  try {
-    return (await import("ffmpeg-static")).default as string;
-  } catch {
-    return null;
+export async function hasFfmpeg(): Promise<boolean> {
+  return (await getFfmpegPath()) !== null;
+}
+
+const run = promisify(execFile);
+let ffmpeg: Promise<string | null> | undefined;
+
+async function findFfmpeg(): Promise<string | null> {
+  const name = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
+  const configured = process.env.FFMPEG_BIN;
+  const bundled = await import("ffmpeg-static").then(m => m.default, () => null);
+  const dirs = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute);
+  const candidates = configured ? [configured] : [bundled, ...dirs.map(dir => join(dir, name))];
+  for (const file of new Set(candidates)) {
+    if (!file || !await executable(file)) continue;
+    try {
+      // A package can be installed without its binary or with incompatible libraries.
+      const { stdout } = await run(file, ["-version"], { timeout: 3000, windowsHide: true });
+      if (stdout.startsWith("ffmpeg version ")) return file;
+    } catch {
+      continue;
+    }
   }
+  return null;
+}
+
+export function getFfmpegPath(): Promise<string | null> {
+  return ffmpeg ??= findFfmpeg();
 }
 
 /** Public accessor for the discovered browser executable path (or null). */
@@ -46,7 +68,8 @@ export async function getBrowserPath(): Promise<string | null> {
 }
 
 async function findBrowserExecutable(): Promise<string | null> {
-  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  const configured = process.env.CHROME_PATH;
+  if (configured) return await executable(configured) ? configured : null;
   const candidates = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
@@ -55,13 +78,8 @@ async function findBrowserExecutable(): Promise<string | null> {
     "/usr/bin/chromium-browser",
     "/snap/bin/chromium",
   ];
-  const fs = await import("node:fs");
-  for (const c of candidates) {
-    try {
-      if (fs.existsSync(c)) return c;
-    } catch {
-      /* ignore */
-    }
+  for (const file of candidates) {
+    if (await executable(file)) return file;
   }
   return null;
 }

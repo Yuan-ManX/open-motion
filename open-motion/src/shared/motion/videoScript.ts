@@ -7,23 +7,37 @@ import { MotionComponentSchema, type Keyframe, type MotionSpec } from "./spec.js
 
 const heading = z.string().trim().min(1).max(48).regex(/^[^\r\n]+$/);
 export const sceneTransitions=["cut","fade","wipe","curtain"] as const;
+export const TypeStyleSchema = z.strictObject({
+  x: z.number().min(0).max(100).optional(),
+  y: z.number().min(0).max(100).optional(),
+  size: z.number().min(10).max(160).optional(),
+  face: z.enum(["sans", "serif", "mono"]).optional(),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+});
+export type TypeStyle = z.infer<typeof TypeStyleSchema>;
+export type TypeTarget = "title" | "caption";
+
 const base = {
   transition:z.enum(sceneTransitions).optional(),
   title:heading, caption:z.string().max(72).regex(/^[^\r\n]*$/).default(""),
   frames:z.number().int().min(12).max(900),
   accent:z.string().regex(/^#[0-9a-f]{6}$/i),
 };
+const typeset = {
+  ...base, typography:z.strictObject({title:TypeStyleSchema.optional(),caption:TypeStyleSchema.optional()}).optional(),
+};
+
 // Store a fraction of the shot so cuts and frame-rate changes preserve its rhythm.
 const stagger = SequencePlanSchema.pick({origin:true,curve:true}).extend({
   spread:z.number().min(0).max(.55),
 }).optional();
 export const VideoSceneSchema = z.discriminatedUnion("kind",[
-  z.strictObject({...base,stagger,kind:z.literal("signal")}),
-  z.strictObject({...base,kind:z.literal("spatial"),model:SpatialSchema}),
+  z.strictObject({...typeset,stagger,kind:z.literal("signal")}),
+  z.strictObject({...typeset,kind:z.literal("spatial"),model:SpatialSchema}),
   z.strictObject({...base,kind:z.literal("motion"),tracks:MotionDraftSchema.shape.tracks
     .refine(ts=>ts.every(t=>t.kind!=="target"),"Motion scenes must use independent layers")}),
-  z.strictObject({...base,stagger,kind:z.literal("code"),lineStart:z.number().int().min(1).max(999).optional(),lines:z.array(z.string().max(72).regex(/^[^\r\n]*$/)).min(1).max(8)}),
-  z.strictObject({...base,stagger,kind:z.literal("chart"),values:z.array(z.number().min(0).max(100)).min(2).max(14)}),
+  z.strictObject({...typeset,stagger,kind:z.literal("code"),lineStart:z.number().int().min(1).max(999).optional(),lines:z.array(z.string().max(72).regex(/^[^\r\n]*$/)).min(1).max(8)}),
+  z.strictObject({...typeset,stagger,kind:z.literal("chart"),values:z.array(z.number().min(0).max(100)).min(2).max(14)}),
 ]);
 export const VideoScriptSchema = z.strictObject({
   title:heading, fps:z.union([z.literal(12),z.literal(24),z.literal(25),z.literal(30),z.literal(60)]),
@@ -34,6 +48,11 @@ export const VideoScriptSchema = z.strictObject({
   "Keep imported geometry below 360 KB per video.");
 export type VideoScript = z.infer<typeof VideoScriptSchema>;
 export type VideoScene = VideoScript["scenes"][number];
+// Use the same text bounds in the preview, thumbnails, canvas and video renderer.
+export function textUnits(text:string, mono:boolean) {
+  return Math.max(1,Array.from(text).reduce((n,c)=>n+(c.charCodeAt(0)>255?1:mono?.61:.7),0));
+}
+
 export function sceneTrackCount(scene:VideoScene) {
   switch(scene.kind) {
     case "signal": return 19;
@@ -133,11 +152,29 @@ export function compileVideo(video:VideoScript,projectId:string) {
       ({offset,properties:{opacity,translateX:x,translateY:y,scale,rotate}});
     const rise=(offset=0)=>[key(offset,0,0,26),key(offset+.28,1),key(.91,1),key(1,index===video.scenes.length-1?1:0,0,-6)];
     const text=(name:string,value:string,top:number,size:number,fg:string,mono=false,width=inner,left=pad,delay=0)=>{
-      const units=Array.from(value).reduce((n,c)=>n+(c.charCodeAt(0)>255?1:mono?.61:.7),0);
-      const fontSize=Math.min(size,width/Math.max(1,units));
-      add(name,{_content:value || " ",left,top,width,color:fg,fontSize,
-        fontWeight:mono?"500":"700",fontFamily:mono?"ui-monospace, Menlo, monospace":"Arial, sans-serif",
-        whiteSpace:"pre",lineHeight:"1.18",letterSpacing:mono?"0":"-0.05em"},rise(delay));
+      const target=name==="Headline" ? "title" : name==="Caption" ? "caption" : undefined;
+      const type=target && scene.kind!=="motion" ? scene.typography?.[target] : undefined;
+      const face=type?.face ?? (mono?"mono":"sans");
+      const fixed=face==="mono";
+      const units=textUnits(value,fixed);
+      const fontSize=Math.min(type?.size??size,(type?.size!==undefined?inner:width)/units);
+      const line=fontSize*1.18;
+      const box=Math.min(inner,units*fontSize);
+      const centered=type?.x!==undefined;
+      if(centered) {
+        width=box;
+        left=Math.min(w-width,Math.max(0,type.x!*w/100-width/2));
+      } else if(type?.size!==undefined) {
+        width=Math.max(width,box);
+        left=Math.min(left,w-width);
+      }
+      if(type?.y!==undefined) top=Math.min(h-line,Math.max(0,type.y*h/100-line/2));
+      else if(type) top=Math.min(top,h-line);
+      add(name,{_content:value || " ",left,top,width,color:type?.color??fg,fontSize,
+        fontWeight:fixed?"500":"700",fontFamily:fixed?"ui-monospace, Menlo, monospace":
+          face==="serif"?"Georgia, serif":"Arial, sans-serif",
+        ...(centered?{textAlign:"center"}:{}),
+        whiteSpace:"pre",lineHeight:"1.18",letterSpacing:fixed?"0":"-0.05em"},rise(delay));
     };
     // Cover the two sides of a cut with matching poses, leaving the edit points intact.
     function transitions() {

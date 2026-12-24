@@ -1,3 +1,4 @@
+import { directType } from "../../agent/typeDirector.js";
 import { z } from "zod";
 import { VideoScriptSchema, MotionSpecSchema, matchesVideoSource, compileVideo, type VideoScript, type MotionSpec } from "@openmotion/shared";
 import { directVideo } from "../../agent/videoDirector.js";
@@ -11,18 +12,24 @@ import { clearMemory } from "../../agent/memory/store.js";
 import { resolveProvider, isChatActive } from "./chatService.js";
 
 export const VideoBrief = z.strictObject({
+  textTarget:z.enum(["title","caption"]).optional(),
   sceneIndex:z.number().int().min(0).max(7).optional(),
   previous:VideoScriptSchema, prompt:z.string().trim().min(1).max(2400),model:z.string().max(160).optional(),
 });
 
 export async function generateVideo(input:z.infer<typeof VideoBrief>,signal:AbortSignal) {
   if(input.sceneIndex!==undefined && !input.previous.scenes[input.sceneIndex]) throw new HttpError(400,"Unknown scene.");
+  if(input.textTarget && (input.sceneIndex===undefined || input.previous.scenes[input.sceneIndex].kind==="motion"))
+    throw new HttpError(400,"Select a text layer.");
   const local=providerMode()==="mock";
   try {
     const provider=local?null:await resolveProvider(input.model);
+    if(input.textTarget && input.sceneIndex!==undefined)
+      return await directType(provider,input.prompt,input.previous,input.sceneIndex,input.textTarget,signal);
     return await directVideo(provider,input.prompt,input.previous,signal,input.sceneIndex);
   } catch(error) {
     if(signal.aborted) throw new HttpError(408,"Video generation timed out.");
+    if(input.textTarget)throw new HttpError(422,"Try quoted text, a hex color or a size from 10 to 160 px.");
     if(local && error instanceof z.ZodError) {
       const path=error.issues[0].path;
       const prefix=typeof path[1]==="number" ? "Scene "+(path[1]+1)+": " : "";
