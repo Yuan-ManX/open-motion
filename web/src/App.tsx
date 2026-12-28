@@ -3,7 +3,7 @@ import { useT } from "./i18n/locale.js";
 import { useEffect, useState } from "react";
 import { useUiStore } from "./store/uiStore.js";
 import * as api from "./api/endpoints.js";
-import { Editor } from "./routes/Editor.js";
+import { Editor, ProjectTools } from "./routes/Editor.js";
 import { ShortcutsModal } from "./components/modals/ShortcutsModal.js";
 import { CommandPalette } from "./components/modals/CommandPalette.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
@@ -75,8 +75,9 @@ export default function App() {
               <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" strokeWidth="1.5"><rect x="2" y="3" width="16" height="14" rx="3"/><path d="M8 3v14"/></svg>
             </button>
             <img src="/openmotion-mark.svg" width="30" alt="" /><span className="hidden sm:inline text-sm font-semibold tracking-tight">OpenMotion</span>
-            <span className="hidden lg:inline text-[10px] text-gray-500">{tr("AI-Native Motion Design Platform")}</span>
+
           </div>
+          <ProjectTools>
           <div className="studio-tools">
           <div className="workspace-switch">
             {[
@@ -90,6 +91,7 @@ export default function App() {
           </div>
           <LanguageMenu/>
           </div>
+          </ProjectTools>
         </nav>
 
         {!ok && (

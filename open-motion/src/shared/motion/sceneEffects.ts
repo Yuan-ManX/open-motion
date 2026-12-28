@@ -23,7 +23,7 @@ export const SceneEffectSchema=z.strictObject({
 });
 export const EffectStackSchema=z.array(SceneEffectSchema).max(6);
 export type SceneEffect=z.infer<typeof SceneEffectSchema>;
-export const looks=["Noir","Dusk","Signal loss","Dream","Spotlight"] as const;
+export const looks=["Noir","Dusk","Signal loss","Dream","Spotlight","Prism"] as const;
 export type SceneLook=typeof looks[number];
 export function sceneLook(name:SceneLook):SceneEffect[]{
   switch(name){
@@ -34,6 +34,16 @@ export function sceneLook(name:SceneLook):SceneEffect[]{
     case "Spotlight":return [{kind:"tint",color:"#040617",amount:83,curve:"smooth",
       mask:{shape:"ellipse",x:23,y:46,width:56,height:84,feather:54,inverted:true,
         keys:[{at:.28,x:23,y:46,width:56,height:84},{at:.72,x:73,y:48,width:63,height:104}]}}];
+    case "Prism":return [
+      {kind:"saturate",amount:52},
+      {kind:"invert",amount:94,curve:"smooth",
+        mask:{shape:"polygon",x:0,y:50,width:8,height:100,feather:0,
+          points:[{x:0,y:0},{x:22,y:0},{x:8,y:100},{x:0,y:100}],
+          keys:[{at:.68,x:56,y:50,width:65,height:100,
+            points:[{x:42,y:0},{x:100,y:0},{x:58,y:100},{x:0,y:100}]},
+            {at:1,x:100,y:50,width:6,height:100,
+              points:[{x:90,y:0},{x:100,y:0},{x:100,y:100},{x:76,y:100}]}]}},
+    ];
     case "Dream":return [{kind:"blur",amount:94,keys:[{at:.35,amount:0}]},
       {kind:"tint",color:"#b193ff",amount:22},{kind:"saturate",amount:46},{kind:"vignette",amount:35}];
   }

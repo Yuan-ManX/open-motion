@@ -1,5 +1,5 @@
 import { spatialPlayback } from "./spatial.js";
-import { layerTag, readSpatial, previewTiming } from "@openmotion/shared";
+import { boardFilter, layerTag, readSpatial, previewTiming } from "@openmotion/shared";
 import type { MotionSpec } from "@openmotion/shared";
 import { generateSpecCss } from "./css.js";
 
@@ -102,6 +102,7 @@ export function generateStandaloneHtml(spec: MotionSpec, posterMs?: number): str
   body { display: block; padding: 0; overflow: hidden; background: #000; }
   [data-om-board] {
     position: absolute; top: 50%; left: 50%; width: ${width}px; height: ${height}px;
+    ${boardFilter(cssComponents)?"filter: opacity(1);":""}
     overflow: hidden; background: ${background}; transform: translate(-50%, -50%);
     transform: translate(-50%, -50%) scale(min(calc(100vw / ${width}px), calc(100vh / ${height}px)));
   }` : "";
