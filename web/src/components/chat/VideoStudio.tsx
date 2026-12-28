@@ -92,7 +92,7 @@ function SceneLibrary({script,index,insert,disabled}:{
   </div>;
 }
 
-function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spatial}:Entry) {
+function Composer({brief:initial,position,mode,ordinal,field,draft,onSaved,sceneIndex,scratch,spatial}:Entry) {
   const tr = useT();
   const file=useRef<HTMLInputElement>(null);
   const strip=useRef<HTMLDivElement>(null);
@@ -122,7 +122,7 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
   const focused=sceneIndex!==undefined && !!script.scenes[sceneIndex];
   const [loop,setLoop]=useState(focused);
   const [scoped,setScoped]=useState(focused || script.scenes[restored?.active??0]?.kind==="spatial");
-  const drag=useRef<{x:number;pointer:number;moving:boolean}|null>(null);
+  const drag=useRef<{x:number;y:number;pointer:number;moving:boolean}|null>(null);
   const suppressClick=useRef(false);
   const [over,setOver]=useState<number|null>(null);
   const changed=useMemo(()=>JSON.stringify(original)!==JSON.stringify(script),[original,script]);
@@ -131,19 +131,33 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
   const [past,setPast]=useState<Step[]>([]);
   const [future,setFuture]=useState<Step[]>([]);
   const lastEdit=useRef({field:"",time:0});
-  const [view,setView]=useState<
-    {mode:"scenes"|"script"|"effects"} | {mode:"design";field:TypeTarget} |
-    {mode:"timing";pattern:TimingPattern;only:boolean;fromPrompt:boolean}
-  >({mode:"scenes"});
-  const code=view.mode==="script";
-  const editing=view.mode==="effects" || view.mode==="design" || view.mode==="timing";
-  const setCode=(show:boolean)=>setView({mode:show?"script":"scenes"});
   const resumeAt=canUpdate && !restored && position!==undefined ? position : undefined;
   const [active,setActive]=useState(()=>{
     if(focused)return sceneIndex;
     if(resumeAt===undefined)return Math.min(restored?.active??0,script.scenes.length-1);
     return sceneAt(script,resumeAt);
   });
+  const [revision,setRevision]=useState(0);
+  const [view,setView]=useState<
+    {mode:"scenes"|"script"} | {mode:"effects";start?:{frame?:number;effect:number}} | {mode:"design";field:TypeTarget} |
+    {mode:"timing";pattern:TimingPattern;only:boolean;fromPrompt:boolean}
+  >(()=>{
+    if(restored)return {mode:"scenes"};
+    if(mode==="script")return {mode};
+    if(mode==="design")return {mode,field:field??"title"};
+    if(mode==="timing")return {mode,pattern:{origin:"first",curve:"linear",gap:80},only:true,fromPrompt:false};
+    if(mode!=="effects")return {mode:"scenes"};
+    const scene=script.scenes[active];
+    const before=script.scenes.slice(0,active).reduce((sum,s)=>sum+s.frames,0);
+    const relative=Math.ceil(((position??0)+1)*script.fps/1000)-1-before;
+    const frame=relative>=0 && relative<scene.frames?relative:undefined;
+    const enabled=(scene.effects??[]).flatMap((fx,i)=>fx.enabled===false?[]:[i]);
+    const effect=enabled[ordinal??-1]??enabled[0]??0;
+    return {mode:"effects",start:{frame,effect}};
+  });
+  const code=view.mode==="script";
+  const editing=view.mode==="effects" || view.mode==="design" || view.mode==="timing";
+  const setCode=(show:boolean)=>setView({mode:show?"script":"scenes"});
   const [busy,setBusy]=useState<"write"|"save"|"open"|null>(null);
   const [error,setError]=useState("");
   const [issue,setIssue]=useState("");
@@ -170,9 +184,9 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
   };
   const close=()=>{
     if(review) {rejectReview();return;}
+    if(busy==="save")return;
     if(editing){navigate(returnMode.current,active);return;}
     if(adding){setAdding(false);return;}
-    if(busy==="save") return;
     if(changed || issue || restored) {
       request.current?.abort();
       discard.current?.showModal();
@@ -181,8 +195,8 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
   useLayoutEffect(()=>{
     const el=dialog.current!;
     el.showModal();
-    if(restored || focused)select(active);
-    else if(resumeAt!==undefined)player.current?.seek(Math.min(resumeAt,movie.durationMs-1));
+    if(resumeAt!==undefined && sceneAt(script,resumeAt)===active)player.current?.seek(Math.min(resumeAt,movie.durationMs-1));
+    else if(restored || focused)select(active);
     if(focused) {
       el.querySelector<HTMLTextAreaElement>("#video-brief")?.focus({preventScroll:true});
     }
@@ -202,7 +216,13 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
   },[movie,review,editing]);
 
   useLayoutEffect(()=>{
-    strip.current?.children[active]?.scrollIntoView({block:"nearest",inline:"nearest"});
+    const el=strip.current;
+    const selected=el?.children[active] as HTMLElement|undefined;
+    if(el && selected){
+      const outer=el.getBoundingClientRect(),inner=selected.getBoundingClientRect();
+      if(inner.top<outer.top || inner.bottom>outer.bottom)el.scrollTop+=inner.top-outer.top;
+      if(inner.left<outer.left || inner.right>outer.right)el.scrollLeft+=inner.left-outer.left;
+    }
   },[active,review,editing,adding]);
   function select(i:number) {
     setActive(i);setAdding(false);
@@ -225,6 +245,7 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
     else {setPast(stack.slice(0,-1));setFuture([...future,step]);}
     lastEdit.current.field="";
     display(target.doc,target.index);
+    setRevision(n=>n+1);
   }
   function dropIndex(x:number,y:number) {
     const host=strip.current;
@@ -232,7 +253,8 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
     const rect=host.getBoundingClientRect();
     if(y<rect.top || y>rect.bottom || x<rect.left || x>rect.right) return null;
     const cards=Array.from(host.children);
-    const target=cards.findIndex(el=>x<=el.getBoundingClientRect().right+3);
+    const vertical=host.scrollHeight>host.clientHeight || getComputedStyle(host).flexDirection==="column";
+    const target=cards.findIndex(el=>vertical?y<=el.getBoundingClientRect().bottom+3:x<=el.getBoundingClientRect().right+3);
     return target===-1 ? cards.length-1 : target;
   }
   function move(from:number,to:number) {
@@ -248,10 +270,11 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
       setError(problem.path.includes("frames")?"Use 12–900 whole frames per scene.":
         problem.path.includes("values")?"Use 2–14 chart values between 0 and 100.":
         problem.path.includes("lines")?"Use 1–8 code lines with up to 72 characters each.":problem.message);
-      return;
+      return false;
     }
     if(JSON.stringify(doc)!==JSON.stringify(script)) remember(field);
     display(doc,i);
+    return true;
   }
   function display(doc:VideoScript,i:number) {
     setAdding(false);setActive(i);setScript(doc);setSource(format(doc));setIssue("");setError("");setStatus("");
@@ -363,16 +386,17 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
       if(!controller.signal.aborted) setError(e instanceof Error?e.message:"Could not write script.");
     } finally { setBusy(null); request.current=null; }
   }
-  async function save(render:boolean) {
+  async function save(render:boolean,doc=script,index=active,frame?:number) {
     if(busy || issue) return;
-    const cursor=player.current?.position()??frameMs(first(active),script.fps);
+    const dirty=changed || doc!==script;
+    const cursor=player.current?.position()??frameMs(first(index,doc)+(frame??Math.floor(doc.scenes[index].frames*.68)),doc.fps);
     setBusy("save");setError("");
     try {
       const current=useProjectStore.getState();
       if(!copy && (base.project!==current.project || base.components!==current.components || current.historyBusy)){
         throw new Error("The canvas changed. Reopen or save as a copy.");
       }
-      if(!copy && !changed && !render){
+      if(!copy && !dirty && !render){
         const ui=useUiStore.getState();
         ui.setIsPlaying(false);
         ui.setPlayheadMs(cursor);
@@ -382,11 +406,11 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
         return;
       }
       if(copy) {
-        const spec=await apiPost<MotionSpec>("/chat/video/create",script);
+        const spec=await apiPost<MotionSpec>("/chat/video/create",doc);
         useProjectStore.setState({...spec,projectId:spec.project.id,past:[],future:[],historyError:"",loading:false});
-      } else if(changed) {
+      } else if(dirty) {
         const spec=await apiPost<MotionSpec>("/chat/video/update",{
-          script,expected:{project:base.project,components:base.components},
+          script:doc,expected:{project:base.project,components:base.components},
         });
         current.applySpecUpdate(spec.components,spec.project);
         void useChatStore.getState().loadMessages(spec.project.id);
@@ -415,9 +439,10 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
   }
   function navigate(mode:StudioMode,index:number,doc?:VideoScript) {
     if(busy || issue)return;
+    const ms=player.current?.position();
     setAdding(false);
     if(doc){
-      replace(doc,index);
+      if(!replace(doc,index))return;
       if(view.mode==="timing" && view.fromPrompt)setBrief("");
     } else if(editing){
       setActive(index);
@@ -425,22 +450,97 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
     }
     if(mode==="timing")openTiming();
     else if(mode==="design")setView({mode,field:view.mode==="design"?view.field:"title"});
-    else setView({mode});
+    else if(mode==="effects" && ms!==undefined && sceneAt(script,ms)===index){
+      const local=Math.ceil((ms+1)*script.fps/1000)-1-first(index);
+      setView({mode,start:{effect:0,frame:Math.max(0,Math.min(local,script.scenes[index].frames-1))}});
+    }else setView({mode});
   }
-  const toolbar:StudioToolbar=state=><StudioBar {...state} mode={view.mode} script={script}
-    navigate={navigate} close={close} actions={editing?undefined:<>
-      <button disabled={!past.length||!!busy||!!issue} title="Undo (⌘/Ctrl Z)" aria-label={tr("Undo script")} onClick={()=>travel(false)}>↶</button>
-      <button disabled={!future.length||!!busy||!!issue} title="Redo (⇧⌘/Ctrl Z)" aria-label={tr("Redo script")} onClick={()=>travel(true)}>↷</button>
-    </>}/>;
+  const toolbar:StudioToolbar=state=>{
+    const {pending,index,frame}=state;
+    const doc=pending??script;
+    const locked=!!state.locked || !!busy;
+    const choose=(i:number)=>state.select?state.select(i):navigate(view.mode,i,pending);
+    function undo(){
+      if(!pending)return travel(false);
+      setFuture([{doc:pending,index},...future]);
+      setRevision(n=>n+1);
+    }
+    return <>
+    <StudioBar {...state} mode={view.mode} script={script}
+      navigate={navigate} close={close} actions={<>
+      <button disabled={locked || (!pending && !past.length)} title={tr("Undo")} aria-label={tr("Undo script")} onClick={undo}>↶</button>
+      <button disabled={locked || !!pending || !future.length} title={tr("Redo")} aria-label={tr("Redo script")} onClick={()=>travel(true)}>↷</button>
+      <button className="studio-save" disabled={locked} onClick={()=>void save(false,doc,index,frame)}>
+        {tr(copy?"Create project":changed||pending?"Save changes":"Back to canvas")}
+      </button>
+      <button className="studio-export" disabled={locked} onClick={()=>void save(true,doc,index,frame)}
+        aria-label={tr(copy?"Create & export":changed||pending?"Save & export":"Export")}>{tr("Export")} ↗</button>
+    </>}/>
+    <aside className="story-rail">
+      <div className="story-heading"><strong>{tr("Scenes")} · {doc.scenes.length}</strong>
+        <small>{(videoFrames(doc)/doc.fps).toFixed(2)}s</small>
+      </div>
+        {adding ? <SceneLibrary script={script} index={active+1} insert={insert} disabled={!!issue || !!busy || !canInsert}/> :
+        <div className="video-strip" ref={strip}>
+          {doc.scenes.map((s,i)=><button key={i} aria-pressed={i===index} title={s.title}
+            disabled={locked} data-over={over===i}
+            onPointerDown={e=>{
+              suppressClick.current=false;
+              if(editing || issue || !e.isPrimary || e.button!==0 || e.pointerType==="touch") return;
+              drag.current={x:e.clientX,y:e.clientY,pointer:e.pointerId,moving:false};
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={e=>{
+              const grab=drag.current;
+              if(!grab || grab.pointer!==e.pointerId || !strip.current) return;
+              if(!grab.moving && Math.hypot(grab.x-e.clientX,grab.y-e.clientY)<5) return;
+              grab.moving=true;
+              const host=strip.current;
+              const rect=host.getBoundingClientRect();
+              if(e.clientY>rect.bottom-18)host.scrollTop+=16;
+              if(e.clientY<rect.top+18)host.scrollTop-=16;
+              if(e.clientX>rect.right-18) host.scrollLeft+=16;
+              if(e.clientX<rect.left+18) host.scrollLeft-=16;
+              setOver(dropIndex(e.clientX,e.clientY));
+            }}
+            onPointerUp={e=>{
+              const grab=drag.current;
+              if(!grab || grab.pointer!==e.pointerId) return;
+              if(grab.moving) {
+                suppressClick.current=true;
+                // Pointer-up can arrive before the final hover render.
+                const target=dropIndex(e.clientX,e.clientY);
+                if(target!==null) move(i,target);
+              }
+              drag.current=null;setOver(null);
+            }}
+            onLostPointerCapture={()=>{drag.current=null;setOver(null);}}
+            style={{borderTopColor:s.accent}} onClick={e=>{
+              if(e.detail===0 || !suppressClick.current) choose(i);
+              suppressClick.current=false;
+            }}>
+            <ScenePoster scene={s} script={doc} index={i}/>
+            <small>{String(i+1).padStart(2,"0")}  /  {s.frames}f{!!s.effects?.length && " · FX "+s.effects.length}{s.transition && s.transition!=="cut" ? " · "+s.transition : ""}</small><b>{s.title}</b>
+          </button>)}
+        </div>}
+    </aside>
+    </>;
+  };
   useLayoutEffect(()=>{
     if(view.mode==="scenes" || view.mode==="script")returnMode.current=view.mode;
     if(dialog.current)dialog.current.scrollTop=0;
   },[view.mode,review]);
   const layout=view.mode==="effects"?"track-timing effect-studio":view.mode==="timing"?"track-timing shot-rhythm":view.mode==="design"?
     scene.kind==="motion"?"draft-studio motion-workspace":"track-timing type-studio":"draft-studio video-studio";
-  return <dialog ref={dialog} className={"video-workspace "+layout} role="dialog" aria-label={tr("Code to video")}
+  return <dialog ref={dialog} data-mode={view.mode} data-saving={busy==="save"} className={"video-workspace "+layout} role="dialog" aria-label={tr("Code to video")}
     onKeyDown={e=>{
       e.stopPropagation();
+      if(!review && (e.ctrlKey||e.metaKey) && ["s","e"].includes(e.key.toLowerCase())){
+        e.preventDefault();
+        if(e.target instanceof HTMLInputElement)e.target.blur();
+        const selector=e.key.toLowerCase()==="s"?".studio-save":".studio-export";
+        requestAnimationFrame(()=>dialog.current?.querySelector<HTMLButtonElement>(selector)?.click());
+      }
       if(!review && !editing && (e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z" &&
         !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)){
         e.preventDefault();travel(e.shiftKey);
@@ -460,14 +560,19 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
         <button onClick={()=>{if(restored) removeDraft(key);modal.setState({entry:null});}}>{tr("Discard")}</button>
       </div>
     </dialog>
-    {view.mode==="effects" ? <SceneEffects key={active} script={script} index={active}
-      toolbar={toolbar} close={close} apply={doc=>navigate(returnMode.current,active,doc)}/> :
+    {busy==="save" && <div className="studio-saving" role="status">{tr("Saving…")}</div>}
+    {editing && error && <button className="studio-error" role="alert" onClick={()=>setError("")}>{tr(error)} ×</button>}
+    {view.mode==="effects" ? <SceneEffects key={active+"-"+revision} script={script} index={active} start={view.start}
+      toolbar={toolbar} close={close} apply={(doc,frame)=>{
+        navigate(returnMode.current,active,doc);
+        seekAfterEdit.current=frameMs(first(active,doc)+frame,doc.fps);
+      }}/> :
     view.mode==="design" ? (scene.kind==="motion" ?
-      <MotionSceneEditor key={active} script={script} index={active} toolbar={toolbar}
+      <MotionSceneEditor key={active+"-"+revision} script={script} index={active} toolbar={toolbar}
         onClose={close} onApply={doc=>navigate(returnMode.current,active,doc)}/> :
-      <TypeStudio key={active} script={script} index={active} original={scene} initial={view.field}
+      <TypeStudio key={active+"-"+revision} script={script} index={active} original={scene} initial={view.field}
         toolbar={toolbar} close={close} apply={doc=>navigate(returnMode.current,active,doc)}/>
-    ) : view.mode==="timing" ? <SceneTiming script={script} active={active} initial={view.pattern} only={view.only}
+    ) : view.mode==="timing" ? <SceneTiming key={revision} script={script} active={active} initial={view.pattern} only={view.only}
       toolbar={toolbar} close={close} apply={(doc,index)=>navigate(returnMode.current,index,doc)}/> :
     review ? <VideoReview original={script} proposal={review.script} sceneIndex={review.sceneIndex}
       imported={!!review.imported} repaired={review.repaired} onReject={rejectReview} onApply={doc=>{
@@ -539,47 +644,6 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
           disabled={!!busy||!!issue} change={changeModel}
           seek={frame=>player.current?.seek(frameMs(first(active)+frame,script.fps))}
           load={loadMesh}/>}
-        {adding ? <SceneLibrary script={script} index={active+1} insert={insert} disabled={!!issue || !!busy || !canInsert}/> :
-        <div className="video-strip" ref={strip}>
-          {script.scenes.map((s,i)=><button key={i} aria-pressed={i===active} title={s.title}
-            disabled={!!busy || !!issue} data-over={over===i}
-            onPointerDown={e=>{
-              suppressClick.current=false;
-              if(issue || !e.isPrimary || e.button!==0 || e.pointerType==="touch") return;
-              drag.current={x:e.clientX,pointer:e.pointerId,moving:false};
-              e.currentTarget.setPointerCapture(e.pointerId);
-            }}
-            onPointerMove={e=>{
-              const grab=drag.current;
-              if(!grab || grab.pointer!==e.pointerId || !strip.current) return;
-              if(!grab.moving && Math.abs(grab.x-e.clientX)<5) return;
-              grab.moving=true;
-              const host=strip.current;
-              const rect=host.getBoundingClientRect();
-              if(e.clientX>rect.right-18) host.scrollLeft+=16;
-              if(e.clientX<rect.left+18) host.scrollLeft-=16;
-              setOver(dropIndex(e.clientX,e.clientY));
-            }}
-            onPointerUp={e=>{
-              const grab=drag.current;
-              if(!grab || grab.pointer!==e.pointerId) return;
-              if(grab.moving) {
-                suppressClick.current=true;
-                // Pointer-up can arrive before the final hover render.
-                const target=dropIndex(e.clientX,e.clientY);
-                if(target!==null) move(i,target);
-              }
-              drag.current=null;setOver(null);
-            }}
-            onLostPointerCapture={()=>{drag.current=null;setOver(null);}}
-            style={{borderTopColor:s.accent}} onClick={e=>{
-              if(e.detail===0 || !suppressClick.current) select(i);
-              suppressClick.current=false;
-            }}>
-            <ScenePoster scene={s} script={script} index={i}/>
-            <small>{String(i+1).padStart(2,"0")}  /  {s.frames}f{!!s.effects?.length && " · FX "+s.effects.length}{s.transition && s.transition!=="cut" ? " · "+s.transition : ""}</small><b>{s.title}</b>
-          </button>)}
-        </div>}
         <div className="draft-foot">
           <fieldset className="scene-actions" aria-label={tr("Arrange selected scene")} disabled={!!issue||!!busy}>
             <button className="add-scene" disabled={!canInsert && !adding} aria-expanded={adding}
@@ -696,14 +760,12 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
         </form>
         {scene.kind==="spatial"&&<CloudModel project={base.projectId??"scratch"} prompt={brief} load={loadMesh} disabled={!!busy||!!issue}/>}
         </>}
-        <div className="draft-commit">
+        <div className="draft-commit studio-info">
           {error && <p role="alert">{error}</p>}
           {canUpdate && <label className="save-copy"><input type="checkbox" checked={copy} disabled={!!busy}
             onChange={e=>setCopy(e.target.checked)}/> {tr("Save as a new project")}</label>}
           <small role="status">{stale?tr("The project changed since this draft. Save a copy to keep both."):fromProject&&!canUpdate?tr("Canvas differs from the script. Only a new copy can be saved."):
             busy==="write"?tr("Writing and checking scenes…"):tr(status) || (copy?"":tr(changed?"A version will be saved before updating.":"Up to date"))}</small>
-          <div><button disabled={!!issue||!!busy} onClick={()=>void save(false)}>{copy?tr("Create project"):changed?tr("Save changes"):tr("Back to canvas")}</button>
-            <button disabled={!!issue||!!busy} onClick={()=>void save(true)}>{copy?tr("Create & export"):changed?tr("Save & export"):tr("Export")} →</button></div>
         </div>
       </aside>
     </div>

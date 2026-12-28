@@ -25,10 +25,10 @@ function describe(scene:VideoScene,key:string,tr:ReturnType<typeof useT>) {
   if(key==="effects")return scene.effects?.map(fx=>[
     tr(effectNames[fx.kind]),fx.enabled===false?tr("Disabled"):fx.amount+"%",fx.color,fx.curve && tr(effectCurves[fx.curve]),
     ...fx.keys?.map(k=>Math.round(k.at*100)+"% → "+k.amount+"%")??[],
-    ...(fx.mask?[tr(fx.mask.shape==="ellipse"?"Ellipse":"Rectangle"),
-      fx.mask.inverted?tr("Invert mask"):"",tr("Feather")+" "+fx.mask.feather+"%",
+    ...(fx.mask?[tr(fx.mask.shape==="ellipse"?"Ellipse":fx.mask.shape==="polygon"?"Polygon":"Rectangle"),
+      fx.mask.inverted?tr("Invert mask"):"",fx.mask.points?fx.mask.points.length+" "+tr("Vertices"):tr("Feather")+" "+fx.mask.feather+"%",
       ...[{...fx.mask,at:0},...fx.mask.keys??[]].map(k=>
-        Math.round(k.at*100)+"% · "+[k.x,k.y,k.width,k.height].map(v=>Number(v.toFixed(1))).join(" / "))]:[]),
+        Math.round(k.at*100)+"% · "+[k.x,k.y,k.width,k.height].map(v=>Number(v.toFixed(1))).join(" / ")+(k.points?" · "+k.points.map(p=>Math.round(p.x)+","+Math.round(p.y)).join(" "):""))]:[]),
   ].filter(Boolean).join(" · ")).join("\n")||"—";
   if(key==="typography") return "typography" in scene && scene.typography ?
     Object.entries(scene.typography).map(([field,style])=>tr(field)+" · "+Object.entries(style??{})
