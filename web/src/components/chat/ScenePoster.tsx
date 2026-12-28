@@ -10,7 +10,7 @@ export const ScenePoster=memo(function ScenePoster({scene,script,index}:{
 }) {
   const host=useRef<HTMLSpanElement>(null);
   const board=useRef<HTMLSpanElement>(null);
-  const {width,height,durationMs,css,nodes}=useMemo(()=>{
+  const {width,height,durationMs,css,nodes,boardFilter}=useMemo(()=>{
     const movie=compileScene(script,index,scene);
     return {...movie,...renderSpec(movie.components)};
   },[scene,script,index]);
@@ -27,7 +27,7 @@ export const ScenePoster=memo(function ScenePoster({scene,script,index}:{
   },[width,height]);
   return <span ref={host} aria-hidden="true" className="scene-poster">
     <style>{css}</style>
-    <span ref={board} style={{width,height}}>
+    <span ref={board} style={{width,height,filter:boardFilter}}>
       {nodes.map(n=><span key={n.componentId} className={n.className}
         style={{animationPlayState:"paused",animationDelay:-.72*durationMs+"ms"}}>{n.spatial ? <SpatialCanvas value={n.spatial} poster/> : n.content}</span>)}
     </span>
