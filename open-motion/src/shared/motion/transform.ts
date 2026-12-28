@@ -31,6 +31,8 @@ export const NON_TRANSFORM_PROPERTIES = [
   "letterSpacing",
   "boxShadow",
   "clipPath",
+  "maskPosition",
+  "maskSize",
 ] as const;
 
 export const TransformPropertySchema = z.enum([

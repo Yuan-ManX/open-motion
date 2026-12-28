@@ -1,3 +1,4 @@
+import { EffectStackSchema, effectFrames, effectNames, effectStyle } from "./sceneEffects.js";
 import { minimumSpan, movingTrack, sequenceFraction, sequenceSteps, sequenceTracks, SequencePlanSchema, type SequencePlan } from "./sequence.js";
 import { SpatialSchema, spatialDefaults } from "./spatial.js";
 import { MotionDraftSchema, trackAppearance } from "./draft.js";
@@ -21,6 +22,7 @@ export type TypeStyle = z.infer<typeof TypeStyleSchema>;
 export type TypeTarget = "title" | "caption";
 
 const base = {
+  effects:EffectStackSchema.optional(),
   transition:z.enum(sceneTransitions).optional(),
   title:heading, caption:z.string().max(72).regex(/^[^\r\n]*$/).default(""),
   frames:z.number().int().min(12).max(900),
@@ -218,13 +220,19 @@ export function compileVideo(video:VideoScript,projectId:string,onlyScene?:numbe
         whiteSpace:"pre",lineHeight:"1.18",letterSpacing:fixed?"0":"-0.05em"},enter(type,delay));
     };
     // Cover the two sides of a cut with matching poses, leaving the edit points intact.
-    function transitions() {
+    function finishScene() {
+      // Composite in stack order above the artwork, below the cut.
+      const effects=scene.effects?.filter(fx=>fx.enabled!==false)??[];
+      for(const effect of effects){
+        add("FX · "+effectNames[effect.kind],{left:0,top:0,width:w,height:h,zIndex:2,pointerEvents:"none",
+          ...effectStyle(effect)},effectFrames(effect,scene.frames,w,h),true);
+      }
       const fraction=Math.min(.24,.32*video.fps/scene.frames);
       for(const incoming of [true,false]) {
         const next=incoming ? scene : video.scenes[index+1];
         if(!next?.transition || next.transition==="cut") continue;
         const style={left:0,top:0,width:w,height:h,pointerEvents:"none",
-          ...(scene.kind!=="motion" && scene.typography?{zIndex:2}:{})};
+          ...(effects.length?{zIndex:3}:scene.kind!=="motion" && scene.typography?{zIndex:2}:{})};
         // Clip boundaries use integer milliseconds, while the renderer samples fractional frames.
         // Hold the first pose through the remainder of that millisecond.
         const hold=Math.max(.0002,1.2/durationMs);
@@ -267,7 +275,7 @@ export function compileVideo(video:VideoScript,projectId:string,onlyScene?:numbe
         _spatial:JSON.stringify({model:scene.model,accent:color,...(scene.model.path?.length?{frames:scene.frames}:{})})},[key(0,1),key(1,1)],true);
       text("Headline",scene.title,stacked?h*.085:h*.365,stacked?78:100,"#faf5ec",false,stacked?inner:w*.35);
       if(scene.caption) text("Caption",scene.caption,stacked?h*.84:h*.615,15,color,true,stacked?inner:w*.35);
-      transitions();
+      finishScene();
       continue;
     }
     if (scene.kind==="motion") {
@@ -280,7 +288,7 @@ export function compileVideo(video:VideoScript,projectId:string,onlyScene?:numbe
         layers.at(-1)!.easing={type:"preset",name:t.ease};
       }
       if(scene.caption) text("Caption",scene.caption,h*.81,18,"#e2dde8",true);
-      transitions();
+      finishScene();
       continue;
     }
     text("Scene number",String(index+1).padStart(2,"0")+"    /    "+scene.kind.toUpperCase(),h*.09,15,color,true);
@@ -326,7 +334,7 @@ export function compileVideo(video:VideoScript,projectId:string,onlyScene?:numbe
         });
       }
     }
-    transitions();
+    finishScene();
   }
   return {components:layers,scenes,width:w,height:h,durationMs:onlyScene===undefined?frameMs(cursor,video.fps):scenes[0]?.durationMs??0};
 }

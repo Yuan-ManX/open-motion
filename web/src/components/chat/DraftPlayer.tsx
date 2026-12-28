@@ -134,7 +134,7 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
       }
     }
   }
-  return <div className={compact ? "shot-player shot-compact" : "shot-player"}>
+  return <div data-playing={playing && stillMs===undefined} className={compact ? "shot-player shot-compact" : "shot-player"}>
     <div className="shot-viewport" ref={viewport} onDoubleClick={onEditText?openText:undefined}>
       <div className="shot-stage" ref={stage} style={{width,height,background:backdrop}}>
         {mainArt}
