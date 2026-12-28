@@ -18,7 +18,7 @@ import { modal, type Entry } from "./videoSession.js";
 import { MotionSceneEditor } from "./DraftStudio.js";
 import {
   compileVideo, studies, study, studyColors, spatialStudy, sceneTransitions, styleScene, matchesVideoSource, retimeVideo, frameMs, sampleVideo, videoFrames, VideoScriptSchema,
-  type TypeTarget, type Spatial, type MotionDraft, type MotionSpec, type VideoScene, type VideoScript,
+  type DraftResult, type TypeTarget, type Spatial, type MotionDraft, type MotionSpec, type VideoScene, type VideoScript,
 } from "@openmotion/shared";
 import { apiPost } from "../../api/client.js";
 import { useProjectStore } from "../../store/projectStore.js";
@@ -34,11 +34,16 @@ export function VideoStudio() {
 }
 
 const format=(doc:VideoScript)=>JSON.stringify(doc,null,2);
+function motionShot(draft:MotionDraft,fps:number):VideoScene {
+  const title=draft.title.replace(/[\r\n]+/g," ").trim().slice(0,48);
+  const accent=draft.tracks.find(t=>t.kind==="glow")?.color;
+  return {title,kind:"motion",caption:"",accent:accent && /^#[a-f0-9]{6}$/i.test(accent)?accent:"#ff7948",
+    frames:Math.max(12,Math.round(draft.durationMs*fps/1000)),tracks:draft.tracks};
+}
 function readSource(draft?:MotionDraft):VideoScript {
-  if(draft) {
-    const title=draft.title.replace(/[\r\n]+/g," ").slice(0,48);
-    return {title,format:"16:9",fps:30,scenes:[{title,kind:"motion",caption:"",accent:"#ff7948",
-      frames:Math.round(draft.durationMs*.03),tracks:draft.tracks}]};
+  if(draft){
+    const scene=motionShot(draft,30);
+    return {title:scene.title,format:"16:9",fps:30,scenes:[scene]};
   }
   const source=useProjectStore.getState().project?.tokens.videoSource;
   if(typeof source==="string") {
@@ -92,7 +97,7 @@ function SceneLibrary({script,index,insert,disabled}:{
   </div>;
 }
 
-function Composer({brief:initial,position,mode,ordinal,field,draft,onSaved,sceneIndex,scratch,spatial}:Entry) {
+function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,onSaved,sceneIndex,scratch,spatial}:Entry) {
   const tr = useT();
   const file=useRef<HTMLInputElement>(null);
   const strip=useRef<HTMLDivElement>(null);
@@ -121,6 +126,7 @@ function Composer({brief:initial,position,mode,ordinal,field,draft,onSaved,scene
   const [copy,setCopy]=useState(!canUpdate || !!restored?.copy);
   const focused=sceneIndex!==undefined && !!script.scenes[sceneIndex];
   const [loop,setLoop]=useState(focused);
+  const [append,setAppend]=useState(!!insertMotion && !restored);
   const [scoped,setScoped]=useState(focused || script.scenes[restored?.active??0]?.kind==="spatial");
   const drag=useRef<{x:number;y:number;pointer:number;moving:boolean}|null>(null);
   const suppressClick=useRef(false);
@@ -340,7 +346,7 @@ function Composer({brief:initial,position,mode,ordinal,field,draft,onSaved,scene
     const scenes=script.scenes.slice();
     scenes.splice(active+1,0,next);
     replace({...script,scenes},active+1);
-    setScoped(true);setCode(false);
+    setAppend(false);setScoped(true);setCode(false);
   }
   function arrange(mode:"copy"|"delete"|"left"|"right") {
     const scenes=[...script.scenes];
@@ -363,12 +369,28 @@ function Composer({brief:initial,position,mode,ordinal,field,draft,onSaved,scene
   async function write() {
     if(!brief.trim() || issue || busy) return;
     setAdding(false);
-    const named=requestedPreset(brief);
+    const named=!append && requestedPreset(brief);
     if(named) return openTiming(named);
     const controller=new AbortController();
     request.current=controller;
     setBusy("write");setError("");setStatus("");
     try {
+      if(append){
+        if(!canInsert){setError(tr("No room for another scene."));return;}
+        const result=await apiPost<DraftResult>("/chat/drafts",{
+          targetIds:[],prompt:brief.trim(),model:getSelectedModel()??undefined,
+        },controller.signal);
+        if(controller.signal.aborted)return;
+        const next=motionShot(result.draft,script.fps);
+        if(next.frames>900 || total+next.frames>script.fps*60){
+          setError(tr("The motion is too long. Try a shorter duration."));return;
+        }
+        const scenes=script.scenes.slice();
+        scenes.splice(active+1,0,next);
+        if(!replace({...script,scenes},active+1))return;
+        setAppend(false);setScoped(true);setBrief("");setLoop(true);
+        return;
+      }
       const result=await apiPost<{script:VideoScript;repaired?:boolean;source:string}>("/chat/video",{
         previous:script,sceneIndex:scoped?active:undefined,prompt:brief.trim(),model:getSelectedModel()??undefined,
       },controller.signal);
@@ -736,29 +758,32 @@ function Composer({brief:initial,position,mode,ordinal,field,draft,onSaved,scene
               change({...scene,values:input.split(/[,，]/).map(v=>v.trim()?Number(v):NaN)});}}
             onKeyDown={e=>{if(e.key==="Enter") e.currentTarget.blur();}}/></label>}
         </fieldset>
-        <form onSubmit={e=>{e.preventDefault();void write();}}>
+        <form className="scene-agent" onSubmit={e=>{e.preventDefault();void write();}}>
           <div className="video-scope">
-            <label htmlFor="video-brief">{local?tr("Outline"):tr("Direct with AI")}</label>
+            <label htmlFor="video-brief">{tr("Agent")}</label>
             <div className="draft-modes">
-              <button type="button" disabled={!!busy} aria-pressed={!scoped} onClick={()=>setScoped(false)}>{tr("Full video")}</button>
-              <button type="button" disabled={!!busy} aria-pressed={scoped} onClick={()=>setScoped(true)}>{tr("Scene {n} only",{n:active+1})}</button>
+              <button type="button" disabled={!!busy} aria-pressed={!append && !scoped} onClick={()=>{setAppend(false);setScoped(false);}}>{tr("Full video")}</button>
+              <button type="button" disabled={!!busy} aria-pressed={!append && scoped} onClick={()=>{setAppend(false);setScoped(true);}}>{tr("Scene {n} only",{n:active+1})}</button>
+              <button type="button" className="append-motion" disabled={!!busy || !canInsert} aria-pressed={append}
+                onClick={()=>setAppend(true)}>+ {tr("Motion")}</button>
             </div>
           </div>
+          {append && <small>{tr("Insert after scene {n}",{n:active+1})}</small>}
           <textarea id="video-brief" value={brief} maxLength={2400} onChange={e=>setBrief(e.target.value)} disabled={!!busy}
             onKeyDown={e=>{
               if((e.metaKey || e.ctrlKey) && e.key==="Enter" && !e.nativeEvent.isComposing) {
                 e.preventDefault();void write();
               }
             }}
-            placeholder={scoped && scene.kind==="spatial"?tr("Gold coil, orbit 180°, light sweep"):scoped?(local?'"Nova"  #74abff  wipe\nCaption: A new beginning'+
+            placeholder={append?tr("A 4s orange orbital title, “NOVA”"):scoped && scene.kind==="spatial"?tr("Gold coil, orbit 180°, light sweep"):scoped?(local?'"Nova"  #74abff  wipe\nCaption: A new beginning'+
               (scene.kind==="chart"?"\nValues: 24, 56, 92":scene.kind==="code"?"\nLines: t = frame / fps | draw(t)":"") :tr("Describe the change. Timing stays fixed.")):local?"Launch\nCode: Plot | x = sin(t)\nChart: Reach | 24, 56, 92":tr("Describe a video or ask for a change…")}/>
           <div className="draft-submit">
-            <small>{requestedPreset(brief)?tr("Saved presets"):local?tr("Local · ⌘ / Ctrl ↵"):getSelectedModel() || tr("Auto model")}</small>
+            <small>{!append && requestedPreset(brief)?tr("Saved presets"):local?tr("Local · ⌘ / Ctrl ↵"):getSelectedModel() || tr("Auto model")}</small>
             {busy==="write"?<button key="cancel" type="button" onClick={e=>{e.preventDefault();request.current?.abort();}}>{tr("Cancel")}</button>:
-              <button key="write" type="submit" disabled={!!busy || !!issue || !brief.trim()}>{requestedPreset(brief)?tr("Scene timing"):scoped?tr("Update scene"):local?tr("Build scenes"):tr("Write script")} ↗</button>}
+              <button key="write" type="submit" disabled={!!busy || !!issue || !brief.trim()}>{append?tr("Add motion"):requestedPreset(brief)?tr("Scene timing"):scoped?tr("Update scene"):local?tr("Build scenes"):tr("Write script")} ↗</button>}
           </div>
         </form>
-        {scene.kind==="spatial"&&<CloudModel project={base.projectId??"scratch"} prompt={brief} load={loadMesh} disabled={!!busy||!!issue}/>}
+        {!append && scene.kind==="spatial"&&<CloudModel project={base.projectId??"scratch"} prompt={brief} load={loadMesh} disabled={!!busy||!!issue}/>}
         </>}
         <div className="draft-commit studio-info">
           {error && <p role="alert">{error}</p>}

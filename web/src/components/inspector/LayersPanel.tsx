@@ -1,3 +1,4 @@
+import { useSceneTarget } from "../layout/SceneContext.js";
 import { useT } from "../../i18n/locale.js";
 import { LayerIcon, useLayerSelection } from "../common/LayerControls.js";
 import { useState, useEffect, useRef, useMemo, useLayoutEffect } from "react";
@@ -66,11 +67,15 @@ export function LayersPanel() {
   const selectLayer = useLayerSelection();
   const [search, setSearch] = useState("");
   const scenes = useProjectStore(s=>s.project?.scenes);
-  const [filter, setFilter] = useState("all");
+  const target=useSceneTarget();
+  const currentId=target?.scenes[target.index].id;
+  const [filter, setFilter] = useState(currentId?"current":"all");
   const query = search.trim().toLowerCase();
   const filtering = !!query || filter !== "all";
   const resetFilters = () => { setSearch(""); setFilter("all"); };
-  useEffect(() => { resetFilters(); }, [projectId]);
+  useEffect(()=>{
+    setSearch("");setFilter(currentId?"current":"all");
+  },[projectId,!!currentId]);
 
   const flatList = useMemo(() => {
     type FlatItem =
@@ -80,6 +85,7 @@ export function LayersPanel() {
     if (filtering) {
       for (const component of sorted) {
         if (!component.name.toLowerCase().includes(query)) continue;
+        if(filter==="current" && component.sceneId!==currentId)continue;
         if (filter.startsWith("scene:") && component.sceneId!==filter.slice(6)) continue;
         if (filter === "hidden" && !hiddenIds.has(component.id)) continue;
         if (filter === "visible" && hiddenIds.has(component.id)) continue;
@@ -115,7 +121,7 @@ export function LayersPanel() {
     };
     visit(null, 0);
     return out;
-  }, [sorted, collapsedGroups, filtering, query, filter, hiddenIds, lockedIds]);
+  }, [sorted, collapsedGroups, filtering, query, filter, currentId, hiddenIds, lockedIds]);
 
   // Per-instance FlipRegistry drives FLIP animations when reorder operations
   // change the layer order. We snapshot before React commits the new layout
@@ -149,6 +155,7 @@ export function LayersPanel() {
       });
       addComponentLocal(comp);
       setNewName("");
+      if(currentId)resetFilters();
       setNewTemplate("");
       setAdding(false);
       triggerReplay();
@@ -330,11 +337,12 @@ export function LayersPanel() {
           useUiStore.setState({isPlaying:false,playbackRange:null});
           useUiStore.getState().setPlayheadMs(Math.round(start+(end-start)*.65));
         }}>
+          {currentId && <option value="current">{tr("Current scene")}</option>}
           <option value="all">{tr("All")}</option>
           <option value="visible">{tr("Visible")}</option>
           <option value="hidden">{tr("Hidden")}</option>
           <option value="locked">{tr("Locked")}</option>
-          {!!scenes?.length && <optgroup label={tr("Scenes")}>{scenes.map((s,i)=>
+          {!currentId && !!scenes?.length && <optgroup label={tr("Scenes")}>{scenes.map((s,i)=>
             <option key={s.id} value={"scene:"+s.id}>{i+1} · {s.name}</option>)}</optgroup>}
         </select>
         {projectId && selectedIds.size >= 2 && (
@@ -630,7 +638,7 @@ export function LayersPanel() {
       </div>
       {sorted.length > 0 && (
         <div className="px-3 py-2 border-t border-edge text-[11px] text-gray-400">
-          {filtering ? <button className="text-accent" onClick={resetFilters}>{flatList.length} of {sorted.length} · Clear filters</button>
+          {filtering ? <button className="text-accent" onClick={resetFilters}>{flatList.length} / {sorted.length} · {tr("Show all layers")}</button>
             : selectedIds.size ? `${selectedIds.size} selected · Shift to select a range` : tr("Drag to reorder · Double-click to rename")}
         </div>
       )}

@@ -1,7 +1,7 @@
 import { useSceneTarget } from "../layout/SceneContext.js";
 import { useT } from "../../i18n/locale.js";
 import { useModelJobs } from "../../store/modelJobs.js";
-import { openSpatial } from "./videoSession.js";
+import { addMotionScene, openSpatial } from "./videoSession.js";
 import { openVideo, openVideoScene } from "./VideoStudio.js";
 import { openDraft } from "./DraftStudio.js";
 import { useUiStore } from "../../store/uiStore.js";
@@ -441,12 +441,14 @@ export function ChatPanel() {
   const sceneNumber=Number(sceneRequest?.[1] || sceneRequest?.[2]);
   const targetScene=sceneNumber<=sceneCount ? sceneNumber : null;
   const spatialRequest=/\b3d\b|三维|立体分镜|3d动画|3d模型/i.test(input);
+  const appendMotion=sceneTarget && sceneCount<8 && /^(?:\+\s*motion|add motion|新增动效|添加动效|モーションを追加|모션 추가|añadir movimiento)\s*[:：]\s*(.+)$/iu.exec(input.trim());
   const videoRequest=targetScene || spatialRequest || /v[ií]deo|動画|映像|영상|동영상|影片|视频|分镜|短片|mp4|(?:^|\n)(?:code|chart|代码|图表)[:：]/i.test(input);
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!input.trim() || busy || review?.projectId === projectId) return;
     if (namedPreset) return previewTimingRequest();
+    if(appendMotion && sceneTarget)return addMotionScene(sceneTarget.index,appendMotion[1],clearInput);
     const text = input;
     clearInput();
     void submitText(text);
@@ -1143,6 +1145,10 @@ export function ChatPanel() {
             </button> : trackRequest && !targetScene ?
             <button type="button" disabled={busy} className="agent-draft" onClick={previewTimingRequest}>
               <span>{tr("Edit track timing")} · {unlockedCount}</span><span>↗</span>
+            </button> : appendMotion && sceneTarget ?
+            <button type="button" className="agent-draft" disabled={busy}
+              onClick={()=>addMotionScene(sceneTarget.index,appendMotion[1],clearInput)}>
+              <span>{tr("Insert after scene {n}",{n:sceneTarget.index+1})}</span><span>↗</span>
             </button> : videoRequest ?
             <button type="button" disabled={busy} className="agent-draft" onClick={()=>{
               if(targetScene) openVideoScene(targetScene-1,input.replace(sceneRequest![0],"").replace(/^\s*[:：,，]\s*/,"").trim(),clearInput);
