@@ -1,3 +1,4 @@
+import { effectGuide } from "./effectDirection.js";
 import { changeSpatial, framingObservation, spatialCommand, spatialGuide } from "./spatialDirection.js";
 import { z } from "zod";
 import { spatialDefaults, VideoSceneSchema, VideoScriptSchema, sampleVideo, styleScene, type VideoScene, type VideoScript } from "@openmotion/shared";
@@ -8,6 +9,7 @@ Example: ${JSON.stringify(sampleVideo)}
 Title and each scene title: 1-48 characters. Caption: 0-72 characters. No embedded newlines.
 fps: 12,24,25,30 or 60. format: 16:9, 9:16 or 1:1. 1-8 scenes, each 12-900 frames. Total <=60 seconds.
 Every scene must have title, frames, accent (#rrggbb), kind and caption.
+${effectGuide}
 Optional transition into a scene: cut, fade (through black), wipe or curtain. Preserve transitions unless asked to change them.
 Except on motion scenes, optional typography.title and typography.caption may each contain x,y (center percentages 0-100), size (10-160 px), face (sans, serif, mono), color (#rrggbb), entrance (rise, focus, reveal, spring), enterMs (integer duration up to 60% of the shot). Preserve typography and stagger unless asked.
 signal: kinetic headline.
@@ -48,9 +50,10 @@ export async function directVideo(provider:LlmProvider|null,prompt:string,previo
     let updated=VideoSceneSchema.parse(sameKind ? {...scene,...patch} : patch);
     if(scene?.kind==="motion" && updated.kind==="motion" && !("tracks" in patch)) {
       const styled=styleScene(scene,updated.title,updated.accent);
-      updated={...styled,caption:patch.caption===undefined?styled.caption:updated.caption,
+      updated={...styled,...(updated.effects?{effects:updated.effects}:{}),caption:patch.caption===undefined?styled.caption:updated.caption,
         ...(updated.transition?{transition:updated.transition}:{})};
     }
+    if(updated.effects===undefined && scene?.effects)updated.effects=scene.effects;
     if(updated.transition===undefined && scene?.transition) updated.transition=scene.transition;
     return VideoScriptSchema.parse({...previous,scenes:previous.scenes.map((entry,i)=>
       i===sceneIndex ? {...updated,frames:entry.frames} : entry)});
