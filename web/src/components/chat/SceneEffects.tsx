@@ -10,11 +10,12 @@ import { ScenePoster } from "./ScenePoster.js";
 import type { StudioToolbar } from "./StudioBar.js";
 
 type Props={
+  start?:{frame?:number;effect:number};
   script:VideoScript; index:number; toolbar:StudioToolbar;
-  close:()=>void; apply:(doc:VideoScript)=>void;
+  close:()=>void; apply:(doc:VideoScript,frame:number)=>void;
 };
 
-export function SceneEffects({script,index,toolbar,close,apply}:Props){
+export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
   const tr=useT();
   const player=useRef<DraftPlayback>(null);
   const scene=script.scenes[index];
@@ -25,7 +26,11 @@ export function SceneEffects({script,index,toolbar,close,apply}:Props){
   const last=scene.frames-1;
   const [frame,setFrame]=useState(0);
   const [stack,setStack]=useState<SceneEffect[]>(scene.effects??[]);
-  const [selected,setSelected]=useState(0);
+  const [selected,setSelected]=useState(start && stack[start.effect]?start.effect:0);
+  type Snapshot={stack:SceneEffect[];selected:number;frame:number};
+  const [past,setPast]=useState<Snapshot[]>([]);
+  const [future,setFuture]=useState<Snapshot[]>([]);
+  const recorded=useRef(false);
   const [compare,setCompare]=useState(false);
   const drag=useRef<{id:number;x:number;y:number;frame:number;amount:number;w:number;h:number}>();
   const [sync,setSync]=useState(false);
@@ -48,7 +53,7 @@ export function SceneEffects({script,index,toolbar,close,apply}:Props){
 
   function seek(f:number){player.current?.seek(frameMs(f,script.fps));}
   useLayoutEffect(()=>{
-    seek(Math.round(last*.55));
+    seek(start?.frame??Math.round(last*.55));
     return ()=>request.current?.abort();
   },[]);
   async function direct(){
@@ -69,7 +74,22 @@ export function SceneEffects({script,index,toolbar,close,apply}:Props){
       if(!controller.signal.aborted)setError(e instanceof Error?e.message:"Could not write script.");
     } finally {setBusy(false);}
   }
+  function restore(redo:boolean){
+    const list=redo?future:past;
+    const step=list.at(-1);
+    if(!step)return;
+    (redo?setPast:setFuture)(items=>[...items,{stack,selected,frame}]);
+    (redo?setFuture:setPast)(list.slice(0,-1));
+    setStack(step.stack);setSelected(step.selected);seek(step.frame);
+    setCompare(false);setError("");
+  }
+  // A continuous drag contributes one snapshot, regardless of pointer update rate.
   function load(next:SceneEffect[],focus=0){
+    if(!recorded.current){
+      setPast(items=>[...items.slice(-39),{stack,selected,frame}]);
+      recorded.current=true;
+    }
+    setFuture([]);
     setError("");setStack(next);
     setSelected(focus);
   }
@@ -79,13 +99,31 @@ export function SceneEffects({script,index,toolbar,close,apply}:Props){
     load(next,i+delta);
   }
   function patch(i:number,changes:Partial<SceneEffect>){
-    setStack(stack.map((s,j)=>i===j?{...s,...changes}:s));
+    load(stack.map((s,j)=>i===j?{...s,...changes}:s),selected);
   }
   const fx=stack[selected];
   const maskEditor=useEffectMask({
     mask:fx?.mask,curve:fx?.curve,last,frame,busy,compare,seek,
-    update:mask=>{setCompare(false);patch(selected,{mask});},
+    update:mask=>{setCompare(false);if(mask!==fx.mask)patch(selected,{mask});},
   });
+  const locked=busy || maskEditor.drawing;
+  const history=useRef({locked,restore});
+  useLayoutEffect(()=>{history.current={locked,restore};});
+  useLayoutEffect(()=>{
+    function reset(){recorded.current=false;}
+    function shortcut(e:KeyboardEvent){
+      reset();
+      if(history.current.locked || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase()!=="z" ||
+          (e.target instanceof HTMLInputElement && e.target.type==="text"))return;
+      e.preventDefault();history.current.restore(e.shiftKey);
+    }
+    window.addEventListener("pointerdown",reset,true);
+    window.addEventListener("keydown",shortcut,true);
+    return ()=>{
+      window.removeEventListener("pointerdown",reset,true);
+      window.removeEventListener("keydown",shortcut,true);
+    };
+  },[]);
   const keys=fx?.keys??[];
   const at=frame/last;
   const current=keys.find(k=>Math.max(1,Math.round(k.at*last))===frame);
@@ -117,21 +155,23 @@ export function SceneEffects({script,index,toolbar,close,apply}:Props){
     patch(selected,{keys:next.length?next:undefined});
   }
   return <>
-    {toolbar({index,locked:busy,pending:proposal.changed?proposal.doc:undefined})}
+    {toolbar({index,frame,locked,pending:proposal.changed?proposal.doc:undefined})}
     <div className="timing-layout">
       <section>
         <div className="fx-header">
           <strong>{scene.title}</strong>
-          <button aria-pressed={compare} disabled={!proposal.changed && !compare}
+          <button disabled={locked || !past.length} aria-label={tr("Undo")} title={tr("Undo")} onClick={()=>restore(false)}>↶</button>
+          <button disabled={locked || !future.length} aria-label={tr("Redo")} title={tr("Redo")} onClick={()=>restore(true)}>↷</button>
+          <button aria-pressed={compare} disabled={locked || (!proposal.changed && !compare)}
             onClick={()=>setCompare(!compare)}>{tr("Compare")}</button>
-          <button onClick={()=>player.current?.playFrom(0)}>↻ {tr("Replay")}</button>
+          <button disabled={locked} onClick={()=>player.current?.playFrom(0)}>↻ {tr("Replay")}</button>
         </div>
         <DraftPlayer playback={player} overlay={maskEditor.overlay} layers={preview.components} compareLayers={compare?before.components:undefined}
           width={preview.width} height={preview.height} duration={preview.durationMs} fps={script.fps} onFrame={setFrame}/>
         {fx && maskEditor.controls}
         <div className="fx-looks">
           {samples.map(({name,shot})=>
-            <button key={name} disabled={busy} data-look={name} aria-pressed={JSON.stringify(shot.effects)===JSON.stringify(stack)}
+            <button key={name} disabled={locked} data-look={name} aria-pressed={JSON.stringify(shot.effects)===JSON.stringify(stack)}
               onClick={()=>{seek(frame);setCompare(false);load(shot.effects);}}>
               <ScenePoster scene={shot} script={script} index={index}/>
               {tr(name)}
@@ -139,7 +179,7 @@ export function SceneEffects({script,index,toolbar,close,apply}:Props){
         </div>
       </section>
       <aside>
-        <fieldset className="fx-tools" disabled={busy}>
+        <fieldset className="fx-tools" disabled={locked}>
           <div className="fx-header">
             <strong>{tr("Effects")} · {stack.length}/6</strong>
             <select value="" aria-label={tr("Add effect")} disabled={stack.length>=6}
@@ -218,23 +258,23 @@ export function SceneEffects({script,index,toolbar,close,apply}:Props){
           </div>}
         </fieldset>
         <form className="fx-direct" onSubmit={e=>{e.preventDefault();void direct();}}>
-          <input maxLength={400} disabled={busy} aria-label={tr("Agent")}
+          <input maxLength={400} disabled={locked} aria-label={tr("Agent")}
             placeholder={tr("FX: Noir or FX: Blur 80% → 0%")} value={brief} onChange={e=>setBrief(e.target.value)}/>
           {busy?<button key="stop" type="button" onClick={()=>request.current?.abort()}>{tr("Cancel")}</button>:
-            <button key="send" type="submit" disabled={!brief.trim()}>{tr("Agent")} ↗</button>}
+            <button key="send" type="submit" disabled={locked || !brief.trim()}>{tr("Agent")} ↗</button>}
         </form>
         {error && <small role="alert">{tr(error)}</small>}
         {script.scenes.length>1 && <label className="fx-sync">
-          <input type="checkbox" checked={sync} disabled={busy} onChange={e=>setSync(e.target.checked)}/>
+          <input type="checkbox" checked={sync} disabled={locked} onChange={e=>setSync(e.target.checked)}/>
           {tr("Replace effects on all scenes")}
         </label>}
-        <button className="fx-clear" disabled={busy || !stack.length} onClick={()=>load([])}>{tr("Reset all effects")}</button>
+        <button className="fx-clear" disabled={locked || !stack.length} onClick={()=>load([])}>{tr("Reset all effects")}</button>
       </aside>
     </div>
     <footer>
       <small>{tr("One undo restores all scenes.")}</small>
-      <button onClick={close}>{tr("Cancel")}</button>
-      <button className="motion-primary" disabled={busy || !proposal.changed} onClick={()=>apply(proposal.doc)}>
+      <button disabled={maskEditor.drawing} onClick={close}>{tr("Cancel")}</button>
+      <button className="motion-primary" disabled={locked || !proposal.changed} onClick={()=>apply(proposal.doc,frame)}>
         {tr("Apply")} · {proposal.changed}
       </button>
     </footer>
