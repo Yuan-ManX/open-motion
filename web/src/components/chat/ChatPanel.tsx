@@ -1,3 +1,4 @@
+import { useSceneTarget } from "../layout/SceneContext.js";
 import { useT } from "../../i18n/locale.js";
 import { useModelJobs } from "../../store/modelJobs.js";
 import { openSpatial } from "./videoSession.js";
@@ -185,7 +186,8 @@ export function ChatPanel() {
   const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const modelJob=useModelJobs(s=>projectId?s.items[projectId]?.[0]:undefined);
-  const sceneCount=useProjectStore(s=>s.project?.tokens.videoSource ? s.project.scenes.length : 0);
+  const sceneTarget=useSceneTarget();
+  const sceneCount=sceneTarget?.scenes.length??0;
   const components = useProjectStore((s) => s.components);
   const selectedComponentId = useUiStore((s) => s.selectedComponentId);
   const unlockedCount = useUiStore(s=>[...s.selectedIds].filter(id=>!s.lockedIds.has(id)).length);
@@ -1148,6 +1150,10 @@ export function ChatPanel() {
               else openVideo(input,undefined,clearInput);
             }}>
               <span>{targetScene?tr("Edit scene {n}",{n:targetScene}):spatialRequest?tr("Preview on 3D stage"):tr("</> Code to video")}</span><span>↗</span>
+            </button> : sceneTarget ?
+            <button type="button" disabled={busy} className="agent-draft"
+              onClick={()=>openVideoScene(sceneTarget.index,input,clearInput)}>
+              <span>{tr("Edit scene {n}",{n:sceneTarget.index+1})} · {sceneTarget.scenes[sceneTarget.index].name}</span><span>↗</span>
             </button> : <button type="button" disabled={busy}
             className="agent-draft" onClick={()=>openDraft({prompt:input,onApplied:clearInput})}>
             <span>{tr("✦ Preview as motion draft")}</span><span>↗</span>

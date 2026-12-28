@@ -118,7 +118,7 @@ export function MotionCanvas() {
     setReplayKey((k) => k + 1);
   }, [replayTrigger]);
 
-  const { css, nodes } = useMemo(
+  const { css, nodes, boardFilter } = useMemo(
     () => renderSpec(visibleComponents, playbackSpeed),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [visibleComponents, replayKey, playbackSpeed],
@@ -591,7 +591,7 @@ export function MotionCanvas() {
 
   return (
     <div className="flex flex-col h-full bg-ink rounded-xl border border-edge overflow-hidden">
-      <div className="canvas-header">
+      {projectId && <div className="canvas-header">
       {projectId && <InsertTools key={projectId} insert={handleAddShape}/>}
       <div className="canvas-tools px-3 py-1.5 border-b border-edge flex items-center gap-2 bg-panel flex-shrink-0">
         <span className="text-[10px] uppercase tracking-wide text-gray-500">{tr("Canvas")}</span>
@@ -648,7 +648,7 @@ export function MotionCanvas() {
         </div>
       </div>
 
-      </div>
+      </div>}
       {/* Canvas area */}
       <div
         ref={canvasAreaRef}
@@ -752,6 +752,7 @@ export function MotionCanvas() {
             transform: `translate(${canvasPan.x}px, ${canvasPan.y}px) scale(${canvasZoom})`,
             transformOrigin: "center center",
             background: canvasBg,
+            filter: boardFilter,
             borderRadius: 8,
             outline: "1px solid #262626",
             boxShadow: "0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.02)",
