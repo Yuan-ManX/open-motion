@@ -29,11 +29,6 @@
 .study-open button,.draft-commit button {background:var(--accent);font-size:13px;color:#21110b;border-radius:9px;flex:1;padding:10px 5px}
 .study-open button+button {background:#23232b;color:#e5e5f1;box-shadow:inset 0 0 0 1px #ffffff19}
 .study-open button:hover,.draft-commit button:hover {filter:brightness(1.1)}
-.motion-start .motion-presets {gap:5px}
-.motion-start .motion-presets button {min-height:34px;border-radius:7px;background:#191a21df;color:#cdcdd5;font-size:11px}
-.motion-start .motion-presets button span {font-size:14px}
-.motion-start .motion-presets button:hover {color:white;background:#2b2525}
-.motion-start .starter-toggle {margin-top:6px}
 @container (max-width:390px) {
   .study-nav span {font-size:12px}
   .study-nav button {font-size:11px;padding:5px 6px}
