@@ -22,6 +22,7 @@ interface UiState {
   skillsOpen: boolean;
   shortcutsOpen: boolean;
   commandPaletteOpen: boolean;
+  toolsOnly: boolean;
   settingsOpen: boolean;
   health: HealthResponse | null;
   replayTrigger: number;
@@ -75,7 +76,7 @@ interface UiState {
   setTemplatesOpen: (open: boolean) => void;
   setSkillsOpen: (open: boolean) => void;
   setShortcutsOpen: (open: boolean) => void;
-  setCommandPaletteOpen: (open: boolean) => void;
+  setCommandPaletteOpen: (open: boolean, toolsOnly?: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setHealth: (h: HealthResponse | null) => void;
   triggerReplay: () => void;
@@ -130,6 +131,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   skillsOpen: false,
   shortcutsOpen: false,
   commandPaletteOpen: false,
+  toolsOnly: false,
   settingsOpen: false,
   health: null,
   replayTrigger: 0,
@@ -179,7 +181,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   setTemplatesOpen: (open) => set({ templatesOpen: open }),
   setSkillsOpen: (open) => set({ skillsOpen: open }),
   setShortcutsOpen: (open) => set({ shortcutsOpen: open }),
-  setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
+  setCommandPaletteOpen: (open,toolsOnly=false) => set({ commandPaletteOpen: open,toolsOnly }),
   setSettingsOpen: (open) => set({ settingsOpen: open }),
   setHealth: (h) => set({ health: h }),
   triggerReplay: () => set((s) => ({ replayTrigger: s.replayTrigger + 1, playheadMs: s.playbackRange?.startMs ?? 0, timelineActive: true, isPlaying: true })),
