@@ -1,3 +1,4 @@
+import { panelTools } from "../layout/panelTools.js";
 import { useT } from "../../i18n/locale.js";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useUiStore } from "../../store/uiStore.js";
@@ -18,6 +19,7 @@ interface Command {
 /** Quick-access command palette opened with Cmd/Ctrl+K. */
 export function CommandPalette() {
   const tr = useT();
+  const toolsOnly=useUiStore(s=>s.toolsOnly);
   const open = useUiStore((s) => s.commandPaletteOpen);
   const setOpen = useUiStore((s) => s.setCommandPaletteOpen);
   const setExportOpen = useUiStore((s) => s.setExportOpen);
@@ -104,20 +106,10 @@ export function CommandPalette() {
       { id: "export", label: "Export Project", hint: "Export as HTML, CSS, JSON, or React", group: "Project", shortcut: "⌘E", action: () => setExportOpen(true), disabled: !hasProject },
       { id: "close-project", label: "Close Project", hint: "Return to the home panel", group: "Project", action: () => reset(), disabled: !hasProject },
 
-      // --- Navigate panels ---
-      { id: "goto-layers", label: "Go to Layers", hint: "Open the layers panel", group: "Navigate", action: () => { setRightPanelCategory("design"); setRightPanelTab("layers"); } },
-      { id: "goto-inspector", label: "Go to Inspector", hint: "Inspect the selected component", group: "Navigate", action: () => { setRightPanelCategory("design"); setRightPanelTab("inspector"); } },
-      { id: "goto-graph", label: "Go to Graph", hint: "Node graph editor", group: "Navigate", action: () => { setRightPanelCategory("design"); setRightPanelTab("graph"); } },
-      { id: "goto-code", label: "Go to Code", hint: "Generated code output", group: "Navigate", action: () => { setRightPanelCategory("design"); setRightPanelTab("code"); } },
-      { id: "goto-shader", label: "Go to Shader Studio", hint: "Browse and apply shader effects", group: "Navigate", action: () => { setRightPanelCategory("design"); setRightPanelTab("shader"); } },
-      { id: "goto-recipes", label: "Go to Recipes", hint: "Curated motion recipes", group: "Navigate", action: () => { setRightPanelCategory("motion"); setRightPanelTab("recipe"); } },
-      { id: "goto-brand", label: "Go to Brand Packs", hint: "Brand identity presets", group: "Navigate", action: () => { setRightPanelCategory("design"); setRightPanelTab("brand"); } },
-      { id: "goto-variants", label: "Go to Variants", hint: "Design variants explorer", group: "Navigate", action: () => { setRightPanelCategory("assets"); setRightPanelTab("variants"); } },
-      { id: "goto-states", label: "Go to States", hint: "State machine editor", group: "Navigate", action: () => { setRightPanelCategory("motion"); setRightPanelTab("states"); } },
-      { id: "goto-memory", label: "Go to Memory", hint: "Agent memory browser", group: "Navigate", action: () => { setRightPanelCategory("assets"); setRightPanelTab("memory"); } },
-      { id: "goto-a11y", label: "Go to Accessibility", hint: "Motion accessibility report", group: "Navigate", action: () => { setRightPanelCategory("output"); setRightPanelTab("a11y"); } },
-      { id: "goto-perf", label: "Go to Performance", hint: "Motion performance profile", group: "Navigate", action: () => { setRightPanelCategory("output"); setRightPanelTab("perf"); } },
-      { id: "goto-lineage", label: "Go to Lineage", hint: "Session lineage graph", group: "Navigate", action: () => { setRightPanelCategory("output"); setRightPanelTab("lineage"); } },
+      ...panelTools.map(tool=>({
+        id:"goto-"+tool.id,label:tool.label,hint:tool.group,group:tool.group,
+        action:()=>{setRightPanelCategory(tool.category);setRightPanelTab(tool.id);},
+      })),
 
       // --- View ---
       { id: "toggle-sidebar", label: "Toggle Sidebar", hint: sidebarCollapsed ? "Show the left sidebar" : "Hide the left sidebar", group: "View", action: () => setSidebarCollapsed(!sidebarCollapsed) },
@@ -167,29 +159,33 @@ export function CommandPalette() {
   }, [projectId, selectedId, components.length, canUndo, canRedo, handleNewProject, handleAgentPrompt, setRightPanelTab, setRightPanelCategory, setExportOpen, triggerReplay, undo, redo, handleDuplicate, handleDelete, selectComponent, reset, setShortcutsOpen, sidebarCollapsed, setSidebarCollapsed, rightPanelCollapsed, setRightPanelCollapsed, setTemplatesBrowseMode, snapToGrid, setSnapToGrid, autoKeyframe, setAutoKeyframe, showMotionPaths, setShowMotionPaths, resetCanvasView, setTimelineCommand]);
 
   const filtered = useMemo(() => {
-    if (!query.trim()) return commands;
+    const pool=toolsOnly?commands.filter(c=>c.id.startsWith("goto-")):commands;
+    if (!query.trim()) return pool;
     const q = query.toLowerCase();
-    return commands.filter(
+    return pool.filter(
       (c) => [c.label,c.hint,c.group].some(text => text.toLowerCase().includes(q) || tr(text).toLowerCase().includes(q)),
     );
-  }, [commands, query, tr]);
+  }, [commands, query, tr, toolsOnly]);
 
   useEffect(() => {
-    setActiveIndex(0);
-  }, [query]);
+    setActiveIndex(Math.max(0,filtered.findIndex(c=>!c.disabled)));
+  }, [query,toolsOnly]);
+  useEffect(()=>{
+    if(open)inputRef.current?.parentElement?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({block:"nearest"});
+  },[activeIndex,open,query]);
 
   useEffect(() => {
     if (open) {
       setQuery("");
       setActiveIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
+      inputRef.current?.focus();
     }
   }, [open]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActiveIndex((i) => Math.min(i + 1, filtered.length - 1));
+      setActiveIndex((i) => Math.max(0,Math.min(i + 1, filtered.length - 1)));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActiveIndex((i) => Math.max(i - 1, 0));
@@ -213,6 +209,7 @@ export function CommandPalette() {
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh] bg-black/60 backdrop-blur-sm"
+      onKeyDown={e=>{e.stopPropagation();if(e.key==="Escape")setOpen(false);}}
       onClick={() => setOpen(false)}
     >
       <div
@@ -225,7 +222,7 @@ export function CommandPalette() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={tr("Type a command…")}
+          placeholder={tr(toolsOnly?"All tools":"Type a command…")}
           className="w-full px-4 py-3 bg-transparent border-b border-edge text-sm text-gray-100 placeholder-gray-600 focus:outline-none"
           aria-label={tr("Command palette search")}
         />
@@ -250,6 +247,7 @@ export function CommandPalette() {
                       setOpen(false);
                     }
                   }}
+                  aria-current={i===activeIndex}
                   disabled={cmd.disabled}
                   className={`w-full flex items-center gap-3 px-4 py-2 text-left transition-colors ${
                     i === activeIndex && !cmd.disabled

@@ -22,12 +22,6 @@
 }
 
 @media(max-width:560px){
-  .studio-shell .project-tools {flex-wrap:wrap;gap:5px;padding:6px 7px}
-  .studio-shell .project-tools button {padding-inline:6px}
-  .studio-shell .project-tools > .ml-auto {gap:5px}
-  .studio-shell .project-tools .video-trigger,.studio-shell .project-tools .draft-trigger {font-size:11px;min-height:29px}
-  .studio-shell .project-tools button:first-of-type {padding:5px}
-  .studio-shell .project-tools button:first-of-type span:last-child {display:none}
   .studio-shell .study-open {gap:6px}
   .studio-shell .study-open button {white-space:normal;line-height:1.35;padding:8px 4px}
   .studio-shell .study-nav {flex-wrap:wrap}

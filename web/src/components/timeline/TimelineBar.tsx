@@ -1,5 +1,5 @@
 import { useT } from "../../i18n/locale.js";
-import { openVideoScene } from "../chat/VideoStudio.js";
+import { openSceneEffects, openVideoScene } from "../chat/videoSession.js";
 import { useChatStore } from "../../store/chatStore.js";
 import { LayerIcon, useLayerSelection } from "../common/LayerControls.js";
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
@@ -229,6 +229,7 @@ export function TimelineBar({ onReplay }: Props) {
     }
   }, [project?.tokens?.clips]);
 
+  const effectScenes=useMemo(()=>new Set(components.filter(c=>c.name.startsWith("FX · ")).map(c=>c.sceneId)),[components]);
   const videoLocked=useProjectStore(s=>s.loading || s.historyBusy);
   const streaming=useChatStore(s=>s.isStreaming);
   const handlePlayClip = useCallback((clipId: string) => {
@@ -1327,6 +1328,11 @@ export function TimelineBar({ onReplay }: Props) {
                         onClick={e=>{e.stopPropagation();handlePlayClip(clip.id);}}>
                         {clip.name}
                       </button>
+                      {index>=0 && <button type="button" disabled={videoLocked||streaming}
+                        className={"scene-fx h-full px-1 text-[10px] font-mono hover:bg-black/40 "+
+                          (effectScenes.has(clip.id)?"text-orange-300":"text-white/50")}
+                        title={tr("Scene effects")+" · "+clip.name} aria-label={tr("Scene effects")+" "+(index+1)}
+                        onClick={e=>{e.stopPropagation();openSceneEffects(index);}}>FX</button>}
                       {index>=0 ? <button type="button" disabled={videoLocked||streaming}
                         aria-label={`Edit scene ${index+1}`} title={`Edit scene ${index+1} · ${clip.name}`}
                         className="h-full flex items-center justify-center w-5 text-white/60 hover:text-accent hover:bg-black/40"

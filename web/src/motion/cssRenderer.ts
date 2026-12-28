@@ -1,4 +1,4 @@
-import { layerTag } from "@openmotion/shared";
+import { boardFilter, layerTag } from "@openmotion/shared";
 import type { MotionComponent, Easing, KeyValue, TransformProperty } from "@openmotion/shared";
 import { easingToCss, isTransformProperty } from "@openmotion/shared";
 
@@ -190,6 +190,7 @@ export type RuntimeLayerSpec =
   | { kind: "expression"; config: { property: string; expression: string } };
 
 export interface RenderedSpec {
+  boardFilter?:string;
   css: string;
   nodes: RenderedNode[];
   /** Inline SVG defs block (hidden) containing mask/filter/gradient
@@ -490,5 +491,5 @@ export function renderSpec(components: MotionComponent[], speed = 1): RenderedSp
   const svgDefsBlock = svgDefs.length > 0
     ? `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${svgDefs.join("")}</defs></svg>`
     : "";
-  return { css: cssBlocks.join("\n\n"), nodes, svgDefs: svgDefsBlock };
+  return { boardFilter:boardFilter(components), css: cssBlocks.join("\n\n"), nodes, svgDefs: svgDefsBlock };
 }
