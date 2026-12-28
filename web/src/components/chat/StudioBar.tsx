@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { VideoScript } from "@openmotion/shared";
 import { useT } from "../../i18n/locale.js";
 
-export type StudioMode = "scenes" | "design" | "timing" | "script";
+export type StudioMode = "scenes" | "design" | "effects" | "timing" | "script";
 export type ToolState = {
   index:number;
   pending?:VideoScript;
@@ -16,6 +16,7 @@ const icons = {
   scenes:"M3 5h18v14H3z M9 5v14 M15 5v14",
   text:"M4 8V5h16v3 M12 5v14 M8 19h8",
   layers:"M3 8l9-5 9 5-9 5z M3 12l9 5 9-5 M3 16l9 5 9-5",
+  effects:"M3 7h8 M15 7h6 M3 17h3 M10 17h11 M11 4h4v6h-4z M6 14h4v6H6z",
   timing:"M3 6h8 M8 12h9 M14 18h7 M3 4v4 M8 10v4 M14 16v4",
   script:"M7 7l-5 5 5 5 M17 7l5 5-5 5 M14 4l-4 16",
 };
@@ -31,6 +32,7 @@ export function StudioBar({mode,script,index,pending,locked,select,navigate,clos
   const items=[
     ["scenes","Scenes","scenes"],
     ["design",layers?"Layers":"Text",layers?"layers":"text"],
+    ["effects","Effects","effects"],
     ["timing","Timing","timing"],
     ["script","Script","script"],
   ] as const;

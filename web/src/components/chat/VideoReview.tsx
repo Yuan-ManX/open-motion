@@ -1,6 +1,6 @@
 import { useT } from "../../i18n/locale.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { compileVideo, inspectSpatial, frameMs, videoFrames, type VideoScene, type VideoScript } from "@openmotion/shared";
+import { effectCurves, effectNames, compileVideo, inspectSpatial, frameMs, videoFrames, type VideoScene, type VideoScript } from "@openmotion/shared";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
 
 type Props = {
@@ -22,6 +22,14 @@ function describe(scene:VideoScene,key:string,tr:ReturnType<typeof useT>) {
     return [tr(shape),tr(finish),tr("Start")+" "+(scene.model.yaw??0)+"°",tr("Orbit")+" "+orbit+"°",
       tr("Tilt")+" "+tilt+"°",tr("Zoom")+" "+zoom+"%",tr("Key light")+" "+light+"°",...(scene.model.path??[]).map(k=>k.at+"% → "+k.zoom+"% / "+k.tilt+"° / "+k.light+"° "+tr(k.ease))].join(" · ");
   }
+  if(key==="effects")return scene.effects?.map(fx=>[
+    tr(effectNames[fx.kind]),fx.enabled===false?tr("Disabled"):fx.amount+"%",fx.color,fx.curve && tr(effectCurves[fx.curve]),
+    ...fx.keys?.map(k=>Math.round(k.at*100)+"% → "+k.amount+"%")??[],
+    ...(fx.mask?[tr(fx.mask.shape==="ellipse"?"Ellipse":"Rectangle"),
+      fx.mask.inverted?tr("Invert mask"):"",tr("Feather")+" "+fx.mask.feather+"%",
+      ...[{...fx.mask,at:0},...fx.mask.keys??[]].map(k=>
+        Math.round(k.at*100)+"% · "+[k.x,k.y,k.width,k.height].map(v=>Number(v.toFixed(1))).join(" / "))]:[]),
+  ].filter(Boolean).join(" · ")).join("\n")||"—";
   if(key==="typography") return "typography" in scene && scene.typography ?
     Object.entries(scene.typography).map(([field,style])=>tr(field)+" · "+Object.entries(style??{})
       .map(([k,v])=>k==="enterMs"?tr("Entrance duration")+" "+v+" ms":
@@ -38,10 +46,10 @@ function describe(scene:VideoScene,key:string,tr:ReturnType<typeof useT>) {
 
 // Keep the headline and palette together with their backing animation tracks.
 function differences(before:VideoScene,after:VideoScene) {
-  const fields=["title","accent","caption","transition","lines","lineStart","values","tracks","model","kind","stagger","typography"];
+  const fields=["title","accent","caption","transition","lines","lineStart","values","tracks","model","kind","stagger","typography","effects"];
   const changes=fields.filter(k=>!same(Reflect.get(before,k),Reflect.get(after,k)));
   const coupled=before.kind!==after.kind || changes.includes("tracks");
-  const groups=coupled ? [["kind","title","accent","tracks","lines","lineStart","values","model","stagger","typography"],["caption"],["transition"]]
+  const groups=coupled ? [["kind","title","accent","tracks","lines","lineStart","values","model","stagger","typography"],["caption"],["transition"],["effects"]]
     : fields.map(k=>[k]);
   return groups.map(group=>group.filter(k=>changes.includes(k))).filter(keys=>keys.length);
 }
@@ -140,7 +148,7 @@ export function VideoReview({original,proposal,sceneIndex,repaired,imported,onAp
           <input type="checkbox" checked={!skip.includes(keys[0])} aria-label={"Include "+keys.join(", ")}
             onChange={e=>setSkip(e.target.checked?skip.filter(k=>!keys.includes(k)):[...skip,...keys])}/>
           <span>{keys.map(key=><span className="review-value" key={key}>
-            <small>{tr(key)}</small>
+            <small>{tr(key==="effects"?"Effects":key)}</small>
             <del>{describe(old,key,tr)}</del>
             <b>{key==="accent" && <i style={{background:next.accent}}/>}{describe(fit && key==="model" && !skip.includes(key)?candidate.scenes[index]:next,key,tr)}</b>
           </span>)}</span>

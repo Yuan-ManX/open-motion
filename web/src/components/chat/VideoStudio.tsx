@@ -1,3 +1,4 @@
+import { SceneEffects } from "./SceneEffects.js";
 import { StudioBar, type StudioMode, type StudioToolbar } from "./StudioBar.js";
 import { TypeStudio } from "./TypeStudio.js";
 import { useT } from "../../i18n/locale.js";
@@ -131,11 +132,11 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
   const [future,setFuture]=useState<Step[]>([]);
   const lastEdit=useRef({field:"",time:0});
   const [view,setView]=useState<
-    {mode:"scenes"|"script"} | {mode:"design";field:TypeTarget} |
+    {mode:"scenes"|"script"|"effects"} | {mode:"design";field:TypeTarget} |
     {mode:"timing";pattern:TimingPattern;only:boolean;fromPrompt:boolean}
   >({mode:"scenes"});
   const code=view.mode==="script";
-  const editing=view.mode==="design" || view.mode==="timing";
+  const editing=view.mode==="effects" || view.mode==="design" || view.mode==="timing";
   const setCode=(show:boolean)=>setView({mode:show?"script":"scenes"});
   const resumeAt=canUpdate && !restored && position!==undefined ? position : undefined;
   const [active,setActive]=useState(()=>{
@@ -353,7 +354,7 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
       if(JSON.stringify(proposal)===JSON.stringify(VideoScriptSchema.parse(script))) {
         setStatus("No changes to review.");return;
       }
-      if(scoped || fromProject || changed || draft || result.source==="model") {
+      if(scoped || fromProject || changed || draft || result.source==="effects" || result.source==="model") {
         setReview({script:proposal,repaired:result.repaired,sceneIndex:scoped?active:undefined});
       } else {
         setLoop(false);replace(proposal);setBrief("");setCode(false);
@@ -435,7 +436,7 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
     if(view.mode==="scenes" || view.mode==="script")returnMode.current=view.mode;
     if(dialog.current)dialog.current.scrollTop=0;
   },[view.mode,review]);
-  const layout=view.mode==="timing"?"track-timing shot-rhythm":view.mode==="design"?
+  const layout=view.mode==="effects"?"track-timing effect-studio":view.mode==="timing"?"track-timing shot-rhythm":view.mode==="design"?
     scene.kind==="motion"?"draft-studio motion-workspace":"track-timing type-studio":"draft-studio video-studio";
   return <dialog ref={dialog} className={"video-workspace "+layout} role="dialog" aria-label={tr("Code to video")}
     onKeyDown={e=>{
@@ -459,7 +460,9 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
         <button onClick={()=>{if(restored) removeDraft(key);modal.setState({entry:null});}}>{tr("Discard")}</button>
       </div>
     </dialog>
-    {view.mode==="design" ? (scene.kind==="motion" ?
+    {view.mode==="effects" ? <SceneEffects key={active} script={script} index={active}
+      toolbar={toolbar} close={close} apply={doc=>navigate(returnMode.current,active,doc)}/> :
+    view.mode==="design" ? (scene.kind==="motion" ?
       <MotionSceneEditor key={active} script={script} index={active} toolbar={toolbar}
         onClose={close} onApply={doc=>navigate(returnMode.current,active,doc)}/> :
       <TypeStudio key={active} script={script} index={active} original={scene} initial={view.field}
@@ -574,7 +577,7 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
               suppressClick.current=false;
             }}>
             <ScenePoster scene={s} script={script} index={i}/>
-            <small>{String(i+1).padStart(2,"0")}  /  {s.frames}f{s.transition && s.transition!=="cut" ? " · "+s.transition : ""}</small><b>{s.title}</b>
+            <small>{String(i+1).padStart(2,"0")}  /  {s.frames}f{!!s.effects?.length && " · FX "+s.effects.length}{s.transition && s.transition!=="cut" ? " · "+s.transition : ""}</small><b>{s.title}</b>
           </button>)}
         </div>}
         <div className="draft-foot">
@@ -630,6 +633,7 @@ function Composer({brief:initial,position,draft,onSaved,sceneIndex,scratch,spati
               };
             if(template.kind==="spatial")setScoped(true);
             change({...template,
+              ...(scene.effects?{effects:scene.effects}:{}),
               ...(template.kind!=="motion" && scene.kind!=="motion" && scene.typography ? {typography:scene.typography}:{}),
               ...(template.kind!=="motion" && template.kind!=="spatial" && "stagger" in scene && scene.stagger ? {stagger:scene.stagger}:{}),
               ...(scene.transition ? {transition:scene.transition} : {}),title:scene.title,caption:scene.caption,accent:scene.accent,frames:scene.frames});
