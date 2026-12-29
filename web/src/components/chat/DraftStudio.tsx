@@ -294,7 +294,9 @@ function Workspace({entry}: {entry: Entry}) {
         setFocus(focus);setFrame(active);setSequencing(false);
         if(directsSequence) setPrompt("");
       }}/> : <>
-    {clip ? clip.toolbar({index:clip.index,locked:!!busy || !!invalid,pending}) : <header>
+    {clip ? clip.toolbar({index:clip.index,locked:!!busy || !!invalid,pending,
+      undo:take?.past?.length && !original?()=>travel(false):undefined,
+      redo:take?.future?.length && !original?()=>travel(true):undefined}) : <header>
       <strong><span>✦</span> {tr("Motion drafts")}</strong>
       {!!ids.length && <div className="draft-modes">
         <button aria-pressed={!selection} disabled={!!busy} onClick={()=>changeScope(false)}>{snapshot.components.length ? tr("New project") : tr("New scene")}</button>
@@ -331,8 +333,10 @@ function Workspace({entry}: {entry: Entry}) {
             }}>{tr("Path")}</button>}
             {take.previous && <button type="button" aria-pressed={compare}
               onClick={()=>{setCompare(!compare);setPath(false);}}>{tr("Compare")}</button>}
-            <button type="button" aria-label={tr("Undo motion edit")} title={tr("Undo")} disabled={!take.past?.length} onClick={()=>travel(false)}>↶</button>
-            <button type="button" aria-label={tr("Redo motion edit")} title={tr("Redo")} disabled={!take.future?.length} onClick={()=>travel(true)}>↷</button>
+            {!clip && <>
+              <button type="button" aria-label={tr("Undo motion edit")} title={tr("Undo")} disabled={!take.past?.length} onClick={()=>travel(false)}>↶</button>
+              <button type="button" aria-label={tr("Redo motion edit")} title={tr("Redo")} disabled={!take.future?.length} onClick={()=>travel(true)}>↷</button>
+            </>}
           </div>
           <DraftTiming key={String(selection)+"-"+take.number+"-"+focus} track={track} duration={draft.durationMs}
             active={active} setActive={setFrame} onSeek={ms=>playback.current?.seek(ms)}
@@ -399,6 +403,7 @@ function Workspace({entry}: {entry: Entry}) {
             onChange={e=>updateTrack({...track,color:e.target.value},"color")}/></label>}
         </fieldset>}
         <div className="draft-commit">
+          {clip && pending && <button className="clip-cancel" onClick={close}>{tr("Cancel")}</button>}
           {selection && <small>{tr("Replaces timing on {n} unlocked layers.",{n:ids.length})}</small>}
           <button disabled={!draft || !!busy || original || invalid} onClick={()=>void apply()}>
             {busy==="save" ? tr("Saving…") : clip ? tr("Apply to scene") : selection ? tr("Apply motion") : projectId ? tr("Add to canvas") : tr("Create project")} →
@@ -411,6 +416,7 @@ function Workspace({entry}: {entry: Entry}) {
     </>}
   </>;
   function keys(e:React.KeyboardEvent) {
+    if(clip && !sequencing)return;
     e.stopPropagation();
     if(!sequencing && (e.metaKey || e.ctrlKey) && e.key.toLowerCase()==="z" &&
         !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)){

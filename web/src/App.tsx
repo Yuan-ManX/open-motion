@@ -49,6 +49,10 @@ export default function App() {
     hideInspector(true);
     setAgent(false);
   };
+  const showAgent = () => {
+    if (compact) closePanels();
+    setAgent(true);
+  };
   const overlay = compact && (agent || !inspectorHidden || !sidebarCollapsed);
   useEffect(() => {
     if (!overlay) return;
@@ -75,22 +79,21 @@ export default function App() {
               <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" strokeWidth="1.5"><rect x="2" y="3" width="16" height="14" rx="3"/><path d="M8 3v14"/></svg>
             </button>
             <img src="/openmotion-mark.svg" width="30" alt="" /><span className="hidden sm:inline text-sm font-semibold tracking-tight">OpenMotion</span>
-
           </div>
           <ProjectTools>
-          <div className="studio-tools">
-          <div className="workspace-switch">
-            {[
-              { name: "Agent", active: agent, path: "M7 4v12M4 6h1m-1 3h1", toggle: () => { if (compact) closePanels(); setAgent(!agent); } },
-              { name: "Timeline", active: timeline, path: "M2 11h16M5 14h5", toggle: () => setTimeline(!timeline) },
-              { name: "Inspector", active: !inspectorHidden, path: "M13 4v12M15 6h1m-1 3h1", toggle: () => { if (compact) closePanels(); hideInspector(!inspectorHidden); } },
-            ].map(item => <button key={item.name} title={tr(item.name)} aria-label={tr(item.name)} aria-pressed={item.active} onClick={item.toggle}>
-              <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" fill="none" strokeWidth="1.5"><rect x="2" y="3" width="16" height="14" rx="3"/><path d={item.path}/></svg>
-              <span>{tr(item.name)}</span>
-            </button>)}
-          </div>
-          <LanguageMenu/>
-          </div>
+            <div className="studio-tools">
+              <div className="workspace-switch">
+                {[
+                  { name: "Agent", active: agent, path: "M7 4v12M4 6h1m-1 3h1", toggle: () => { if (compact) closePanels(); setAgent(!agent); } },
+                  { name: "Timeline", active: timeline, path: "M2 11h16M5 14h5", toggle: () => setTimeline(!timeline) },
+                  { name: "Inspector", active: !inspectorHidden, path: "M13 4v12M15 6h1m-1 3h1", toggle: () => { if (compact) closePanels(); hideInspector(!inspectorHidden); } },
+                ].map(item => <button key={item.name} title={tr(item.name)} aria-label={tr(item.name)} aria-pressed={item.active} onClick={item.toggle}>
+                  <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" fill="none" strokeWidth="1.5"><rect x="2" y="3" width="16" height="14" rx="3"/><path d={item.path}/></svg>
+                  <span>{tr(item.name)}</span>
+                </button>)}
+              </div>
+            <LanguageMenu/>
+            </div>
           </ProjectTools>
         </nav>
 
@@ -101,15 +104,12 @@ export default function App() {
         )}
 
         <div className="relative flex-1 min-h-0">
-          <Editor agent={agent} timeline={timeline} showAgent={()=>{
-            if(compact) closePanels();
-            setAgent(true);
-          }} />
+          <Editor agent={agent} timeline={timeline} showAgent={showAgent} />
           {overlay && <button aria-label={tr("Close panel")} className="drawer-shade" onClick={closePanels} />}
         </div>
 
         <ShortcutsModal />
-        <CommandPalette />
+        <CommandPalette showAgent={showAgent} />
       </div>
     </ErrorBoundary>
   );

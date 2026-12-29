@@ -1093,7 +1093,16 @@ export function ChatPanel() {
             </ol>
           </section>
         )}
-        {messages.length > 0 && !isStreaming && !pending.length && !review && !input && (
+        {!isStreaming && !pending.length && !review && !input && (sceneTarget && !selectedLayer ? (
+          <div className="agent-scene-actions">
+            <button type="button" disabled={busy} onClick={()=>openVideoScene(sceneTarget.index)}>
+              {tr("Edit scene {n}",{n:sceneTarget.index+1})} · {sceneTarget.scenes[sceneTarget.index].name}
+            </button>
+            {sceneTarget.canInsert && <button type="button" disabled={busy}
+              title={tr("Insert after scene {n}",{n:sceneTarget.index+1})}
+              onClick={()=>addMotionScene(sceneTarget.index)}>+ {tr("Motion")}</button>}
+          </div>
+        ) : messages.length > 0 && (
           <div className="agent-chips">
             {suggestions.map(({ label, prompt }) => (
               <button
@@ -1104,11 +1113,11 @@ export function ChatPanel() {
                 disabled={busy}
                 className="text-[11px] px-2 py-1 rounded-full bg-panel2 border border-edge text-gray-400 hover:text-accent hover:border-accent hover:scale-[1.03] active:scale-[0.97] disabled:opacity-30 disabled:cursor-not-allowed transition-all"
               >
-                {label}
+                {tr(label)}
               </button>
             ))}
           </div>
-        )}
+        ))}
         {reviewError && <p role="alert" className="px-2 pb-2 text-xs text-amber-300">{reviewError}</p>}
         {review && review.projectId === projectId && (
           <section aria-label={tr("Agent plan review")} className="mb-2 rounded-lg border border-edge bg-panel2 p-3 text-xs">
