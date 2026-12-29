@@ -1,0 +1,55 @@
+{
+  "title": "Orbit",
+  "fps": 30,
+  "format": "16:9",
+  "scenes": [
+    {
+      "title": "Orbit",
+      "caption": "",
+      "frames": 90,
+      "accent": "#ff7948",
+      "kind": "code",
+      "lines": [
+        "x = r * cos(t)",
+        "y = r * sin(t)"
+      ]
+    },
+    {
+      "title": "Altitude",
+      "caption": "",
+      "frames": 90,
+      "accent": "#b6a1ff",
+      "kind": "chart",
+      "values": [
+        50,
+        75,
+        93,
+        100,
+        93,
+        75,
+        50,
+        25,
+        7,
+        0,
+        7,
+        25,
+        50
+      ]
+    },
+    {
+      "title": "Halo",
+      "caption": "",
+      "frames": 90,
+      "accent": "#9575ff",
+      "kind": "spatial",
+      "model": {
+        "shape": "halo",
+        "finish": "chrome",
+        "orbit": 180,
+        "tilt": 18,
+        "zoom": 100,
+        "light": 32
+      }
+    }
+  ]
+}
