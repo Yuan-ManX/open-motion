@@ -33,7 +33,7 @@ export function useKeyboard() {
           t.tagName === "TEXTAREA" ||
           t.tagName === "SELECT" ||
           t.isContentEditable);
-      if (typing || e.defaultPrevented) return;
+      if (typing || e.defaultPrevented || document.querySelector("dialog[open]")) return;
 
       // Space key — toggle canvas pan mode (only when not typing)
       if (e.key === " " || e.code === "Space") {

@@ -26,8 +26,6 @@
   .studio-shell .study-open button {white-space:normal;line-height:1.35;padding:8px 4px}
   .studio-shell .study-nav {flex-wrap:wrap}
   .studio-shell .study-nav button {padding-inline:6px}
-  .video-studio .scene-timing {flex-wrap:wrap}
-  .video-studio .scene-timing label {margin-block:0}
 }
 html:not(:lang(en)) .camera-time select {max-width:40%}
 html:lang(es) .camera-presets button {padding-inline:4px;font-size:10px}

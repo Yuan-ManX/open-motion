@@ -235,6 +235,7 @@ export function TimelineBar({ onReplay }: Props) {
   const handlePlayClip = useCallback((clipId: string) => {
     const clip = clips.find((c) => c.id === clipId);
     if (!clip) return;
+    useUiStore.getState().clearSelection();
     setPlaybackRange({ startMs: clip.startMs, endMs: clip.endMs });
     setPlayheadMs(clip.startMs);
 
