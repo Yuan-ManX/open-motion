@@ -229,7 +229,7 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
       if(inner.top<outer.top || inner.bottom>outer.bottom)el.scrollTop+=inner.top-outer.top;
       if(inner.left<outer.left || inner.right>outer.right)el.scrollLeft+=inner.left-outer.left;
     }
-  },[active,review,editing,adding]);
+  },[active,review,view.mode,adding]);
   function select(i:number) {
     setActive(i);setAdding(false);
     player.current?.seek(frameMs(first(i)+Math.floor(script.scenes[i].frames*.68),script.fps));
@@ -364,7 +364,7 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
     if(!pattern) return setError(tr("Preset not found in this browser."));
     player.current?.seek(player.current.position());
     setError("");
-    setAdding(false);setView({mode:"timing",pattern,only:!!name && scoped,fromPrompt:!!name});
+    setAdding(false);setView({mode:"timing",pattern,only:!name || scoped,fromPrompt:!!name});
   }
   async function write() {
     if(!brief.trim() || issue || busy) return;
@@ -439,7 +439,9 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
       }
       const ui=useUiStore.getState();
       ui.setCanvasSize({width:movie.width,height:movie.height});
-      ui.setSelectedIds([]);ui.setRightPanelCategory("design");ui.setRightPanelTab("layers");
+      ui.setSelectedIds([]);ui.setRightPanelCategory("design");
+      if(window.innerWidth>=1024)ui.setRightPanelTab("layers");
+      else useUiStore.setState({rightPanelTab:"layers",rightPanelCollapsed:true});
       ui.setSidebarCollapsed(true);
       useUiStore.setState({playbackRange:null,playbackSpeed:1});
       ui.triggerFitToScreen();
@@ -481,24 +483,35 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
     const {pending,index,frame}=state;
     const doc=pending??script;
     const locked=!!state.locked || !!busy;
-    const choose=(i:number)=>state.select?state.select(i):navigate(view.mode,i,pending);
+    const choose=(i:number)=>{
+      if(state.select)state.select(i);
+      else if(index!==i)navigate(view.mode,i,pending);
+    };
     function undo(){
       if(!pending)return travel(false);
-      setFuture([{doc:pending,index},...future]);
+      setFuture([{doc:pending,index}]);
+      if(view.mode==="timing" && view.fromPrompt)setView({...view,fromPrompt:false});
       setRevision(n=>n+1);
     }
     return <>
     <StudioBar {...state} mode={view.mode} script={script}
-      navigate={navigate} close={close} actions={<>
-      <button disabled={locked || (!pending && !past.length)} title={tr("Undo")} aria-label={tr("Undo script")} onClick={undo}>↶</button>
-      <button disabled={locked || !!pending || !future.length} title={tr("Redo")} aria-label={tr("Redo script")} onClick={()=>travel(true)}>↷</button>
+      navigate={(next,i,doc)=>{
+        navigate(next,i,doc);
+        if(frame!==undefined && i===index && (next==="scenes" || next==="script")){
+          seekAfterEdit.current=frameMs(first(i)+frame,script.fps);
+        }
+      }} close={close} actions={<>
+      <button className="studio-undo" disabled={locked || (!state.undo && !pending && !past.length)}
+        title={tr("Undo")} aria-label={tr(state.undo?"Undo":"Undo script")} onClick={state.undo??undo}>↶</button>
+      <button className="studio-redo" disabled={locked || (!state.redo && (!!pending || !future.length))}
+        title={tr("Redo")} aria-label={tr(state.redo?"Redo":"Redo script")} onClick={state.redo??(()=>travel(true))}>↷</button>
       <button className="studio-save" disabled={locked} onClick={()=>void save(false,doc,index,frame)}>
-        {tr(copy?"Create project":changed||pending?"Save changes":"Back to canvas")}
+        {tr(copy?(fromProject?"Save copy":"Create project"):changed||pending?"Save changes":"Back to canvas")}
       </button>
       <button className="studio-export" disabled={locked} onClick={()=>void save(true,doc,index,frame)}
-        aria-label={tr(copy?"Create & export":changed||pending?"Save & export":"Export")}>{tr("Export")} ↗</button>
+        aria-label={tr(copy?"Create & export":changed||pending?"Save & export":"Export")}><span>{tr("Export")} </span>↗</button>
     </>}/>
-    <aside className="story-rail">
+    <aside className="story-rail" aria-label={tr("Scenes")}>
       <div className="story-heading"><strong>{tr("Scenes")} · {doc.scenes.length}</strong>
         <small>{(videoFrames(doc)/doc.fps).toFixed(2)}s</small>
       </div>
@@ -541,7 +554,7 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
               if(e.detail===0 || !suppressClick.current) choose(i);
               suppressClick.current=false;
             }}>
-            <ScenePoster scene={s} script={doc} index={i}/>
+            <ScenePoster scene={s} script={script} index={i}/>
             <small>{String(i+1).padStart(2,"0")}  /  {s.frames}f{!!s.effects?.length && " · FX "+s.effects.length}{s.transition && s.transition!=="cut" ? " · "+s.transition : ""}</small><b>{s.title}</b>
           </button>)}
         </div>}
@@ -552,22 +565,48 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
     if(view.mode==="scenes" || view.mode==="script")returnMode.current=view.mode;
     if(dialog.current)dialog.current.scrollTop=0;
   },[view.mode,review]);
+  // Tool changes can unmount the focused control before the next keystroke.
+  useLayoutEffect(()=>{
+    const root=dialog.current!;
+    if(document.activeElement===document.body && !discard.current?.open){
+      root.querySelector<HTMLButtonElement>('.studio-bar [aria-pressed="true"]')?.focus({preventScroll:true});
+    }
+  },[view.mode,active,revision,review]);
+  useLayoutEffect(()=>{
+    const root=dialog.current!;
+    function shortcut(e:KeyboardEvent){
+      if(!root.open || e.defaultPrevented || e.isComposing || !(e.ctrlKey||e.metaKey) || e.altKey)return;
+      const key=e.key.toLowerCase();
+      const target=e.target;
+      if(key==="z"){
+        if(target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement &&
+          !["range","checkbox","color"].includes(target.type)))return;
+      }else if(key!=="s" && key!=="e")return;
+      e.preventDefault();
+      const bar=root.querySelector(".studio-bar");
+      if(discard.current?.open || !bar)return;
+      if(key==="z"){
+        bar.querySelector<HTMLButtonElement>(e.shiftKey?".studio-redo":".studio-undo")?.click();
+        return;
+      }
+      if(target instanceof HTMLInputElement)target.blur();
+      const button=key==="s"?".studio-save":".studio-export";
+      requestAnimationFrame(()=>{
+        if(root.open && !discard.current?.open && bar.isConnected)bar.querySelector<HTMLButtonElement>(button)?.click();
+      });
+    }
+    window.addEventListener("keydown",shortcut,true);
+    return ()=>window.removeEventListener("keydown",shortcut,true);
+  },[]);
   const layout=view.mode==="effects"?"track-timing effect-studio":view.mode==="timing"?"track-timing shot-rhythm":view.mode==="design"?
     scene.kind==="motion"?"draft-studio motion-workspace":"track-timing type-studio":"draft-studio video-studio";
   return <dialog ref={dialog} data-mode={view.mode} data-saving={busy==="save"} className={"video-workspace "+layout} role="dialog" aria-label={tr("Code to video")}
-    onKeyDown={e=>{
-      e.stopPropagation();
-      if(!review && (e.ctrlKey||e.metaKey) && ["s","e"].includes(e.key.toLowerCase())){
-        e.preventDefault();
-        if(e.target instanceof HTMLInputElement)e.target.blur();
-        const selector=e.key.toLowerCase()==="s"?".studio-save":".studio-export";
-        requestAnimationFrame(()=>dialog.current?.querySelector<HTMLButtonElement>(selector)?.click());
-      }
-      if(!review && !editing && (e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z" &&
-        !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)){
-        e.preventDefault();travel(e.shiftKey);
-      }
-    }} onCancel={e=>{e.preventDefault();close();}}>
+    onKeyDown={e=>e.stopPropagation()} onCancel={e=>{
+      e.preventDefault();
+      const back=dialog.current?.querySelector<HTMLButtonElement>(".studio-bar .draft-close");
+      if(back)back.click();
+      else close();
+    }}>
     <dialog ref={discard} className="discard-script" aria-label={tr("Discard unsaved changes?")}
       onCancel={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
       <strong>{tr("Close the studio?")}</strong>
@@ -594,7 +633,7 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
         onClose={close} onApply={doc=>navigate(returnMode.current,active,doc)}/> :
       <TypeStudio key={active+"-"+revision} script={script} index={active} original={scene} initial={view.field}
         toolbar={toolbar} close={close} apply={doc=>navigate(returnMode.current,active,doc)}/>
-    ) : view.mode==="timing" ? <SceneTiming key={revision} script={script} active={active} initial={view.pattern} only={view.only}
+    ) : view.mode==="timing" ? <SceneTiming key={active+"-"+revision} script={script} active={active} initial={view.pattern} only={view.only} fromPrompt={view.fromPrompt}
       toolbar={toolbar} close={close} apply={(doc,index)=>navigate(returnMode.current,index,doc)}/> :
     review ? <VideoReview original={script} proposal={review.script} sceneIndex={review.sceneIndex}
       imported={!!review.imported} repaired={review.repaired} onReject={rejectReview} onApply={doc=>{

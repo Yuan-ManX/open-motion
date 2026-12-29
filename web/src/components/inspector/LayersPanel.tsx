@@ -71,7 +71,9 @@ export function LayersPanel() {
   const currentId=target?.scenes[target.index].id;
   const [filter, setFilter] = useState(currentId?"current":"all");
   const query = search.trim().toLowerCase();
-  const filtering = !!query || filter !== "all";
+  const filtering = !!query || (filter !== "all" && filter !== "current");
+  const scoped = useMemo(() => filter === "current" && currentId
+    ? sorted.filter(c => c.sceneId === currentId) : sorted, [filter, currentId, sorted]);
   const resetFilters = () => { setSearch(""); setFilter("all"); };
   useEffect(()=>{
     setSearch("");setFilter(currentId?"current":"all");
@@ -79,13 +81,12 @@ export function LayersPanel() {
 
   const flatList = useMemo(() => {
     type FlatItem =
-      | { type: "component"; component: typeof sorted[number]; depth: number }
+      | { type: "component"; component: typeof scoped[number]; depth: number }
       | { type: "group"; groupId: string; depth: number; count: number };
     const out: FlatItem[] = [];
     if (filtering) {
-      for (const component of sorted) {
+      for (const component of scoped) {
         if (!component.name.toLowerCase().includes(query)) continue;
-        if(filter==="current" && component.sceneId!==currentId)continue;
         if (filter.startsWith("scene:") && component.sceneId!==filter.slice(6)) continue;
         if (filter === "hidden" && !hiddenIds.has(component.id)) continue;
         if (filter === "visible" && hiddenIds.has(component.id)) continue;
@@ -94,18 +95,21 @@ export function LayersPanel() {
       }
       return out;
     }
+    const ids = new Set(scoped.map(c => c.id));
     const childrenOf = (id: string | null) =>
-      sorted.filter((c) => (id === null ? !c.parentId : c.parentId === id));
+      scoped.filter(c => id === null
+        ? !c.parentId || (!c.parentId.startsWith("grp-") && !ids.has(c.parentId))
+        : c.parentId === id);
     // Collect virtual group IDs (parentId starts with "grp-" but no matching component exists)
     const groupIds = new Set<string>();
-    for (const c of sorted) {
+    for (const c of scoped) {
       if (c.parentId && c.parentId.startsWith("grp-")) groupIds.add(c.parentId);
     }
     const visit = (parent: string | null, depth: number) => {
       // Render virtual group headers before regular children
       if (parent === null) {
         for (const gid of groupIds) {
-          const groupChildren = sorted.filter((c) => c.parentId === gid);
+          const groupChildren = scoped.filter((c) => c.parentId === gid);
           out.push({ type: "group", groupId: gid, depth: 0, count: groupChildren.length });
           if (!collapsedGroups.has(gid)) {
             for (const c of groupChildren) {
@@ -121,7 +125,7 @@ export function LayersPanel() {
     };
     visit(null, 0);
     return out;
-  }, [sorted, collapsedGroups, filtering, query, filter, currentId, hiddenIds, lockedIds]);
+  }, [scoped, collapsedGroups, filtering, query, filter, hiddenIds, lockedIds]);
 
   // Per-instance FlipRegistry drives FLIP animations when reorder operations
   // change the layer order. We snapshot before React commits the new layout
@@ -188,46 +192,26 @@ export function LayersPanel() {
     }
   };
 
-  const handleReorder = async (componentId: string, direction: "up" | "down") => {
-    if (!projectId) return;
-    const orderedIds = sorted.map((c) => c.id);
-    const index = orderedIds.indexOf(componentId);
-    if (index === -1) return;
-    if (direction === "up" && index === 0) return;
-    if (direction === "down" && index === orderedIds.length - 1) return;
-    const swapIndex = direction === "up" ? index - 1 : index + 1;
-    [orderedIds[index], orderedIds[swapIndex]] = [orderedIds[swapIndex], orderedIds[index]];
+  // Reorder only the slots occupied by this scene. Other scenes may be interleaved.
+  const moveLayer = async (id: string, destination: "up" | "down" | "first" | "last" | { target: string }) => {
+    if (!projectId || filtering) return;
+    const ids = scoped.map(c => c.id);
+    const from = ids.indexOf(id);
+    if (from < 0) return;
+    const to = typeof destination === "object" ? ids.indexOf(destination.target)
+      : destination === "first" ? 0 : destination === "last" ? ids.length - 1
+      : from + (destination === "up" ? -1 : 1);
+    if (to < 0 || to >= ids.length || from === to) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, id);
+    let cursor = 0;
+    const orderedIds = sorted.map(c => scoped === sorted || c.sceneId === currentId ? ids[cursor++] : c.id);
     try {
       const updated = await api.reorderComponents(projectId, orderedIds);
-      applySpecUpdate(updated);
-    } catch {
-      /* ignore */
-    }
-  };
-
-  const handleZOrder = async (componentId: string, action: "to-front" | "to-back" | "forward" | "backward") => {
-    if (!projectId) return;
-    const orderedIds = sorted.map((c) => c.id);
-    const index = orderedIds.indexOf(componentId);
-    if (index === -1) return;
-    if (action === "to-front") {
-      orderedIds.splice(index, 1);
-      orderedIds.push(componentId);
-    } else if (action === "to-back") {
-      orderedIds.splice(index, 1);
-      orderedIds.unshift(componentId);
-    } else if (action === "forward" && index < orderedIds.length - 1) {
-      [orderedIds[index], orderedIds[index + 1]] = [orderedIds[index + 1], orderedIds[index]];
-    } else if (action === "backward" && index > 0) {
-      [orderedIds[index], orderedIds[index - 1]] = [orderedIds[index - 1], orderedIds[index]];
-    } else {
-      return;
-    }
-    try {
-      const updated = await api.reorderComponents(projectId, orderedIds);
-      applySpecUpdate(updated);
-    } catch {
-      /* ignore */
+      if (useProjectStore.getState().projectId === projectId) applySpecUpdate(updated);
+    } catch (error) {
+      if (useProjectStore.getState().projectId === projectId)
+        useProjectStore.setState({ historyError: error instanceof Error ? error.message : tr("Move layer") });
     }
   };
 
@@ -249,7 +233,7 @@ export function LayersPanel() {
     // Only clear if leaving to a different element
   };
 
-  const handleDrop = async (e: React.DragEvent, targetId: string) => {
+  const handleDrop = (e: React.DragEvent, targetId: string) => {
     e.preventDefault();
     e.stopPropagation();
     if (!projectId || !draggedId || draggedId === targetId) {
@@ -257,22 +241,7 @@ export function LayersPanel() {
       setDragOverId(null);
       return;
     }
-    const orderedIds = sorted.map((c) => c.id);
-    const fromIndex = orderedIds.indexOf(draggedId);
-    const toIndex = orderedIds.indexOf(targetId);
-    if (fromIndex === -1 || toIndex === -1) {
-      setDraggedId(null);
-      setDragOverId(null);
-      return;
-    }
-    orderedIds.splice(fromIndex, 1);
-    orderedIds.splice(toIndex, 0, draggedId);
-    try {
-      const updated = await api.reorderComponents(projectId, orderedIds);
-      applySpecUpdate(updated);
-    } catch {
-      /* ignore */
-    }
+    void moveLayer(draggedId, { target: targetId });
     setDraggedId(null);
     setDragOverId(null);
   };
@@ -407,7 +376,7 @@ export function LayersPanel() {
       )}
 
       <div className="flex-1 overflow-y-auto">
-        {filtering && flatList.length === 0 && sorted.length > 0 && (
+        {(filtering || filter === "current") && flatList.length === 0 && sorted.length > 0 && (
           <div className="p-4 text-center text-xs text-gray-400">{tr("No matching layers")}
             <button className="block mx-auto mt-2 text-accent" onClick={resetFilters}>{tr("Clear filters")}</button>
           </div>
@@ -566,7 +535,7 @@ export function LayersPanel() {
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        void handleReorder(c.id, "up");
+                        void moveLayer(c.id, "up");
                       }}
                       className="text-[9px] text-gray-600 hover:text-accent w-3.5"
                       disabled={filtering} title={tr("Move up")}
@@ -577,7 +546,7 @@ export function LayersPanel() {
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        void handleReorder(c.id, "down");
+                        void moveLayer(c.id, "down");
                       }}
                       className="text-[9px] text-gray-600 hover:text-accent w-3.5"
                       disabled={filtering} title={tr("Move down")}
@@ -599,7 +568,7 @@ export function LayersPanel() {
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        void handleZOrder(c.id, "to-front");
+                        void moveLayer(c.id, "last");
                       }}
                       className="text-[9px] text-gray-600 hover:text-accent w-3.5"
                       disabled={filtering} title={tr("Bring to front")}
@@ -610,7 +579,7 @@ export function LayersPanel() {
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        void handleZOrder(c.id, "to-back");
+                        void moveLayer(c.id, "first");
                       }}
                       className="text-[9px] text-gray-600 hover:text-accent w-3.5"
                       disabled={filtering} title={tr("Send to back")}
@@ -638,7 +607,7 @@ export function LayersPanel() {
       </div>
       {sorted.length > 0 && (
         <div className="px-3 py-2 border-t border-edge text-[11px] text-gray-400">
-          {filtering ? <button className="text-accent" onClick={resetFilters}>{flatList.length} / {sorted.length} · {tr("Show all layers")}</button>
+          {filtering || filter === "current" ? <button className="text-accent" onClick={resetFilters}>{filtering ? flatList.length : scoped.length} / {sorted.length} · {tr("Show all layers")}</button>
             : selectedIds.size ? `${selectedIds.size} selected · Shift to select a range` : tr("Drag to reorder · Double-click to rename")}
         </div>
       )}
