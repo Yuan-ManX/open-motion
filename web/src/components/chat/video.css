@@ -22,10 +22,10 @@
 .video-studio .scene-actions {margin-right:auto;padding:0;border:none;gap:4px}
 .video-studio .draft-submit {margin-top:7px}
 .video-studio .scene-fields {border:0;padding-top:0}
-.scene-timing {display:flex;gap:8px;justify-content:space-between}
-.video-studio .scene-timing label {margin:0 0 7px;gap:5px}
-.video-studio .scene-timing input[type=number]:not([type=color]) {width:62px;max-width:none;padding:6px}
-.video-studio .scene-timing input[type=color] {height:28px}
+.scene-timing {display:grid;grid-template-columns:1fr 1fr minmax(56px,.65fr);gap:9px}
+.video-studio .scene-timing label {display:grid;grid-template-columns:minmax(0,1fr);min-width:0;margin:3px 0 9px;gap:5px}
+.video-studio .scene-timing input[type=number]:not([type=color]) {width:100%;min-width:0;max-width:none;padding:6px}
+.video-studio .scene-timing input[type=color] {height:32px;width:100%;padding:0;border-radius:5px}
 .video-studio .draft-commit {position:sticky;bottom:-18px;margin-inline:-18px;padding:10px 18px 16px;background:#15161b;border-top:1px solid var(--edge);z-index:1}
 .video-studio .draft-commit small:empty {display:none}
 .video-studio .draft-body aside>* {flex-shrink:0}
@@ -224,8 +224,6 @@ dialog.video-workspace::backdrop {background:#060609ce;backdrop-filter:blur(10px
   color:#ffb89a;background:#362a27;box-shadow:inset 0 0 0 1px #ffb28a20
 }
 .video-workspace .studio-actions button {margin:0;min-width:29px;height:29px;border-radius:6px;line-height:1;font-size:15px}
-.video-workspace header.studio-decision {grid-template-columns:1fr auto auto auto;min-height:62px}
-.video-workspace header.studio-decision button.studio-accept {color:#230f0b;background:var(--accent)}
 .video-workspace .script-files button {padding:6px 4px}
 .video-workspace .draft-body .program {flex:1;max-height:none}
 .video-workspace .scene-fields label:first-child {margin-top:0}
@@ -246,8 +244,6 @@ dialog.video-workspace::backdrop {background:#060609ce;backdrop-filter:blur(10px
   .video-workspace header.studio-bar {grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:9px 12px}
   .studio-bar nav {grid-row:2;grid-column:1/-1}
   .video-workspace header.studio-bar nav button {flex:1;padding:7px 2px;font-size:11px}
-  .video-workspace header.studio-decision {grid-template-columns:repeat(3,1fr)}
-  .studio-decision strong {grid-column:1/-1}
   .video-workspace .timing-layout {grid-template-columns:minmax(0,1fr)}
   .video-workspace .draft-body .program {max-height:48dvh}
   .video-workspace {scroll-padding-top:100px}
@@ -426,6 +422,7 @@ dialog.video-workspace[open]:has(.story-rail) {
   font:550 12px var(--sans);height:31px;padding:0 11px;background:#292a32;color:#f5f4f9
 }
 .video-workspace .studio-actions button.studio-export {background:var(--accent);color:#24130d}
+.video-workspace .studio-actions button.studio-export span {color:inherit}
 .video-workspace .studio-actions button.studio-export:hover {background:#ffb496;color:#170e09}
 .video-workspace .studio-actions .draft-close {margin-left:5px}
 .video-workspace .studio-shot select {min-width:0;flex:1}
@@ -489,6 +486,7 @@ dialog.video-workspace[open]:has(.story-rail) {
   .video-workspace .studio-actions button:is(.studio-save,.studio-export) {font-size:11px;padding:0 7px}
 }
 @media(max-width:625px){
+  .video-workspace .studio-export span {display:none}
   .video-workspace .studio-shot img,.video-workspace .story-rail .video-strip button small {display:none}
   .video-workspace header.studio-bar {padding:7px;gap:4px}
   .video-workspace .studio-shot select {font-size:12px;padding:0}
@@ -499,3 +497,11 @@ dialog.video-workspace[open]:has(.story-rail) {
   .story-rail .video-strip {padding:6px 9px;gap:5px}
   .story-rail .scene-poster {height:36px;margin-bottom:4px}
 }
+.video-workspace .scene-agent .video-scope {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:9px}
+.video-workspace .scene-agent .video-scope label {display:flex;align-items:center;gap:6px}
+.scene-agent .video-scope label:before {content:"✦";color:var(--accent)}
+.video-workspace .scene-agent .draft-modes button {padding:6px 4px;white-space:normal;line-height:1.35}
+.video-workspace .scene-agent .draft-submit small {min-width:0;overflow:hidden;text-overflow:ellipsis}
+.video-workspace .scene-agent .draft-submit button {max-width:70%;white-space:normal}
+.video-workspace .draft-commit:has(.clip-cancel) {grid-template-columns:auto 1fr}
+.video-workspace .draft-commit .clip-cancel {background:var(--panel2);color:var(--text);padding-inline:15px}

@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { VideoScript } from "@openmotion/shared";
 import { useT } from "../../i18n/locale.js";
 
@@ -8,6 +8,8 @@ export type ToolState = {
   frame?:number;
   pending?:VideoScript;
   locked?:boolean;
+  undo?:()=>void;
+  redo?:()=>void;
   select?:(index:number)=>void;
 };
 export type StudioToolbar = (state:ToolState)=>ReactNode;
@@ -69,7 +71,8 @@ export function StudioBar({mode,script,index,pending,locked,select,navigate,clos
     <StudioTools mode={mode} layers={layers} locked={locked} go={go}/>
     <div className="studio-actions">
       {actions}
-      <button className="draft-close" aria-label={tr(mode==="scenes" || mode==="script"?"Close video studio":"Cancel")} onClick={close}>×</button>
+      <button className="draft-close" aria-label={tr(mode==="scenes" || mode==="script"?"Close video studio":"Back")}
+        disabled={!!pending && !!locked} onClick={()=>pending?navigate("scenes",index,pending):close()}>×</button>
     </div>
   </header>;
 }

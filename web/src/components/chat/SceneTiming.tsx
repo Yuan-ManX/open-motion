@@ -6,8 +6,8 @@ import { TimingPresets } from "../timeline/TimingPresets.js";
 import { type TimingPattern } from "../timeline/timingLibrary.js";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
 
-export function SceneTiming({script,active,initial,only,close,apply,toolbar}:{
-  toolbar:StudioToolbar;script:VideoScript; active:number; initial:TimingPattern; only:boolean;
+export function SceneTiming({script,active,initial,only,fromPrompt,close,apply,toolbar}:{
+  toolbar:StudioToolbar;script:VideoScript; active:number; initial:TimingPattern; only:boolean;fromPrompt:boolean;
   close:()=>void; apply:(script:VideoScript,index:number)=>void;
 }) {
   const tr=useT();
@@ -17,10 +17,10 @@ export function SceneTiming({script,active,initial,only,close,apply,toolbar}:{
   const [selected,setSelected]=useState(()=>script.scenes.map((_,i)=>!only || i===active));
   const [focus,setFocus]=useState(()=>only || timeScene(script.scenes[active],script.fps,initial)
     ? active : Math.max(0,script.scenes.findIndex(s=>timeScene(s,script.fps,initial))));
-  const [touched,setTouched]=useState(false);
+  const [touched,setTouched]=useState(fromPrompt);
   const [compare,setCompare]=useState(false);
   const rows=useMemo(()=>script.scenes.map(scene=>timeScene(scene,script.fps,pattern)),[script,pattern]);
-  const proposal=useMemo(()=>({...script,scenes:script.scenes.map((s,i)=>selected[i]?rows[i]?.scene??s:s)}),[script,selected,rows]);
+  const proposal=useMemo(()=>!touched?script:({...script,scenes:script.scenes.map((s,i)=>selected[i]?rows[i]?.scene??s:s)}),[script,selected,rows,touched]);
   const changed=proposal.scenes.filter((s,i)=>JSON.stringify(s)!==JSON.stringify(script.scenes[i])).length;
   const available=rows.filter(Boolean).length;
   const checked=rows.filter((r,i)=>r&&selected[i]).length;
@@ -35,7 +35,7 @@ export function SceneTiming({script,active,initial,only,close,apply,toolbar}:{
   },[start,end,preview]);
 
   return <>
-    {toolbar({index:focus,select:setFocus,locked:!valid,pending:touched && changed?proposal:undefined})}
+    {toolbar({index:focus,select:only && checked<=1?undefined:setFocus,locked:!valid,pending:touched && changed?proposal:undefined})}
     <div className="timing-layout">
       <section>
         <DraftPlayer playback={player} layers={preview.components} width={preview.width} height={preview.height}

@@ -107,21 +107,13 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
     update:mask=>{setCompare(false);if(mask!==fx.mask)patch(selected,{mask});},
   });
   const locked=busy || maskEditor.drawing;
-  const history=useRef({locked,restore});
-  useLayoutEffect(()=>{history.current={locked,restore};});
   useLayoutEffect(()=>{
     function reset(){recorded.current=false;}
-    function shortcut(e:KeyboardEvent){
-      reset();
-      if(history.current.locked || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase()!=="z" ||
-          (e.target instanceof HTMLInputElement && e.target.type==="text"))return;
-      e.preventDefault();history.current.restore(e.shiftKey);
-    }
     window.addEventListener("pointerdown",reset,true);
-    window.addEventListener("keydown",shortcut,true);
+    window.addEventListener("keydown",reset,true);
     return ()=>{
       window.removeEventListener("pointerdown",reset,true);
-      window.removeEventListener("keydown",shortcut,true);
+      window.removeEventListener("keydown",reset,true);
     };
   },[]);
   const keys=fx?.keys??[];
@@ -155,13 +147,13 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
     patch(selected,{keys:next.length?next:undefined});
   }
   return <>
-    {toolbar({index,frame,locked,pending:proposal.changed?proposal.doc:undefined})}
+    {toolbar({index,frame,locked,pending:proposal.changed?proposal.doc:undefined,
+      undo:past.length?()=>restore(false):undefined,
+      redo:future.length?()=>restore(true):undefined})}
     <div className="timing-layout">
       <section>
         <div className="fx-header">
           <strong>{scene.title}</strong>
-          <button disabled={locked || !past.length} aria-label={tr("Undo")} title={tr("Undo")} onClick={()=>restore(false)}>↶</button>
-          <button disabled={locked || !future.length} aria-label={tr("Redo")} title={tr("Redo")} onClick={()=>restore(true)}>↷</button>
           <button aria-pressed={compare} disabled={locked || (!proposal.changed && !compare)}
             onClick={()=>setCompare(!compare)}>{tr("Compare")}</button>
           <button disabled={locked} onClick={()=>player.current?.playFrom(0)}>↻ {tr("Replay")}</button>
