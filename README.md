@@ -1,99 +1,150 @@
 <div align="center">
-  <img src="./assets/readme/openmotion-mark.gif" width="76" height="76" alt="OpenMotion">
+  <img src="./assets/readme/openmotion-mark.gif" width="76" height="76" alt="">
   <h1>OpenMotion</h1>
-  <p><strong>Describe it. Direct every frame.</strong></p>
-  <p>An open-source, AI-native motion editor for animated type, data stories and 3D titles.<br>Draft with the Agent, then fine-tune the layers, keyframes and camera moves yourself.</p>
+  <p><strong>An open-source, AI-native editor for motion graphics and video.</strong><br>
+  Ask the Agent to storyboard a film, reshoot one scene or adjust a single keyframe.</p>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-20252d?style=flat-square" alt="MIT license"></a>
   <a href="https://github.com/Yuan-ManX/open-motion/stargazers"><img src="https://img.shields.io/github/stars/Yuan-ManX/open-motion?style=flat-square&amp;color=ff893b" alt="GitHub stars"></a>
-  <p><strong><a href="https://github.com/Yuan-ManX/open-motion">Star OpenMotion</a></strong> · <a href="https://yuan-manx.github.io/open-motion/">Website</a> · <a href="https://github.com/Yuan-ManX/open-motion/issues">Share a motion idea</a> · <a href="./README_CN.md">简体中文</a></p>
+  <p><strong><a href="https://github.com/Yuan-ManX/open-motion">Star&nbsp;OpenMotion</a></strong> · <a href="https://yuan-manx.github.io/open-motion/">Website</a> · <a href="#motion-gallery">Gallery</a> · <a href="#quick-start">Quick&nbsp;start</a> · <a href="https://github.com/Yuan-ManX/open-motion/issues">Share&nbsp;an&nbsp;idea</a> · <a href="./README_CN.md">简体中文</a></p>
 </div>
 
-![Orbit in OpenMotion with the Agent conversation, a 29-layer composition and staggered keyframes on the timeline](./assets/readme/editor-en.webp)
+![Editing Helix in OpenMotion. The Agent moves and scales the pearl at keyframe 6, then the editor plays the revised shot.](./assets/showcase/editor-en.webp)
 
-<p align="center"><a href="#animate-20-rings-with-one-prompt">Try the timing exercise</a>　·　<a href="#turn-a-storyboard-into-a-short-film">Watch the short film</a>　·　<a href="#quick-start">Quick start</a></p>
-
-## Animate 20 rings with one prompt
-
-Choose **Remix Orbit** on the start screen and enter this prompt.
-
-> Stagger the rings from the center out, 80 ms apart, evenly.
-
-Choose **Sequence → Preview**. The middle pair starts first, 720 ms before the outermost pair. The other nine layers keep their timing.
-
-![Sequence editor showing 20 selected ring tracks, a center-out start order and a total spread of 720 ms](./assets/readme/sequence-en.webp)
-
-Drag the **Compare** divider to check the timing. Choose **Keep take → Create project** to edit individual keyframes and easing on the canvas.
-
-- **Reuse a rhythm.** Save the pattern as “Ripple 80.” Shift-click tracks and ask the Agent to “Use preset Ripple 80.” Choose **Share** to take the preset to another device.
-- **Review an edit.** Connect a model, select the title and ask, “Bring this in with a soft bounce over 700 ms.” Choose **Review** to check the target and steps before running the plan.
-
-## Turn a storyboard into a short film
-
-In **Phase**, rings fan out, bars rise and a beam of light sweeps across a chrome knot. Here’s the seven-second render from OpenMotion.
-
-![Phase, a seven-second OpenMotion render with animated rings, a bar chart and a rotating chrome knot](./assets/readme/phase.webp)
-
-<p align="center"><strong>Signal</strong>　0–2 s　　·　　<strong>Pulse</strong>　2–4 s　　·　　<strong>Form</strong>　4–7 s</p>
-
-### Reshoot the last three seconds
-
-In **Code to video → ↑ Code / JSON**, import [phase.video.json](./assets/readme/phase.video.json) and choose **Apply changes**. Select **Form** and switch to **Scene 3 only**.
-
-> Gold coil, orbit 180°, light sweep.
-
-Choose **Update scene** and drag the divider to compare the same frame in both takes. The first two shots and the cut at four seconds stay in place.
-
-![The review slider reveals a gold coil in place of the chrome knot at frame 144, with the shot duration locked](./assets/readme/compare-en.webp)
-
-Choose **Scene timing → Ripple** to animate the **Signal** rings and **Pulse** bars from the center out. Apply or undo both shots together. The 3D camera in **Form** stays in place.
-
-<details>
-<summary><strong>Inside the 3D stage</strong> · Storyboard, lighting and camera path</summary>
-
-![The Form shot in Code to video with all three scene thumbnails, camera keys and material controls](./assets/readme/stage-en.webp)
-
-Scrub to a camera key and adjust tilt, zoom or the key light. Change the easing between keys, check framing along the path and loop just this shot. Start with a built-in shape or import a compatible GLB mesh.
-
-</details>
-
-### Check playback across browsers
-
-Open **Phase** as a project. Type “Compare reduced motion at frame 144” in the Agent panel and choose **Compare reduced motion**. Scrub the original while the comparison holds on the chrome knot at six seconds.
-
-- **Standalone HTML** · Choose **Use current frame → Save to project**. Viewers who prefer reduced motion see the saved pose. The animation plays normally for other viewers. Embedded media has its own playback controls.
-- **MP4 and WebM** · Render 168 frames at 24 fps. Open **Compare export** and use **Split view** to check the canvas against the encoded video.
-- **Offline review** · Add a note at frame 144 and choose **Offline review → Save HTML**. The file includes the video (up to 32 MB), audio and reference frame. Notes stay in your browser unless you select **Include open notes**.
-- **Frame notes** · Reviewers can add notes offline and choose **Download feedback**. Use **Import feedback** on the same render to jump to each frame.
-
-## More ways to create
-
-| Start with | What you can do |
-| --- | --- |
-| **A code snippet** | Turn up to 64 lines of source into animated scenes with line numbers. Change the transitions and switch between landscape, portrait and square. Importing code never runs it. |
-| **A layer** | Add a shader, tune its glow and preview it on the canvas. [See a lighting study](./assets/readme/shader.webp). |
-| **An existing project** | Find a project by name and duplicate it to try a new direction. Revisit draft takes to compare earlier edits. |
-| **A finished sequence** | Render MP4, WebM or GIF, or share standalone HTML. For UI motion, export CSS, React, Framer, JSON or Lottie and check the result in the target player. |
-
-[Explore Motion Lab](https://yuan-manx.github.io/open-motion/#lab) · [Step through the ECHO title sequence](https://yuan-manx.github.io/open-motion/#studio) · [Compare three timing patterns](./assets/readme/pulse.webp)
+<p align="center"><strong>Helix</strong> · One keyframe moves the pearl. All 24 rings keep their paths.</p>
 
 ## Quick start
 
-You can retime **Orbit** and remix **Phase** locally **without an API key**. The editor starts in English. Use the globe menu for **简体中文 · 日本語 · 한국어 · Español**. Your choice is remembered in this browser.
+[Explore Motion Lab](https://yuan-manx.github.io/open-motion/#lab) in your browser, or open the three sample projects locally. **No API key needed** for the examples below.
 
 <details>
-<summary><strong>Run locally</strong> · Node.js 22.12+ and npm</summary>
+<summary><strong>Run the editor locally</strong> · Node.js 22.12+ and npm</summary>
 
-[Download the source](https://github.com/Yuan-ManX/open-motion/archive/refs/heads/main.zip) and unzip it, or clone the repository. From the project root, run `npm ci` and then `npm run dev`. Open the [editor](http://localhost:6001/).
+[Download the source](https://github.com/Yuan-ManX/open-motion/archive/refs/heads/main.zip) and unzip it. In the project folder, run `npm ci` followed by `npm run dev`. Open the [editor](http://localhost:6001/).
 
-- **AI generation** — Connect a model in **Settings** for custom scenes and open-ended edits. The built-in Mock agent handles preset requests.
-- **Video rendering** — Install Chrome or Chromium and FFmpeg. Embed remote media before rendering offline.
+The editor starts in English. The globe menu also offers 简体中文, 日本語, 한국어 and Español. Connect a model in **API Settings** for free-form prompts. Video rendering requires Chrome or Chromium and FFmpeg.
 
 </details>
 
-## Roadmap & contributing
+1. Open **Code to video → Script → ↑ Code / JSON** on the start screen.
+2. Select a **.video.json** file from [assets/showcase](./assets/showcase/), then choose **Apply changes → Scenes**.
 
-Next we’re exploring notes on frame ranges and reusable camera moves for 3D shots.
+<details>
+<summary><strong>Recreate the Helix edit</strong> · One keyframe</summary>
 
-[Suggest a feature or report a bug](https://github.com/Yuan-ManX/open-motion/issues) · [Contribute a template, translation or editor change](https://github.com/Yuan-ManX/open-motion/pulls) · [MIT license](./LICENSE)
+1. Open [Motion Studies](./assets/showcase/studies.video.json). Select **Helix → Layers** and choose the **Pearl** track.
+2. Click the sixth keyframe and set the Agent’s scope to **Key 6**.
+3. Enter **X 64, Y -32, scale 1.25** and select **Refine**. Use **Compare** to see how the new position changes the arc.
 
-For a motion change, include a short before-and-after clip and the steps to reproduce it.
+</details>
+
+## Motion gallery
+
+**Motion Studies** packs three loops into ten seconds. **Phase** cuts from line art to data to a 3D title. Each preview links to its editable project.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/offset.webp" alt="Three rows of type slide in opposite directions under a diagonal mask that inverts the colors"><br>
+      <strong>Offset</strong> · Kinetic type<br>
+      Edit <strong>Row 2</strong> under the moving mask.<br>
+      <a href="./assets/showcase/studies.video.json">Motion Studies</a> · Scene 1
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/helix.webp" alt="A blue pearl moves inside a shifting lattice of 24 luminous rings"><br>
+      <strong>Helix</strong> · Motion paths<br>
+      Select <strong>Pearl → Path</strong> and drag a point.<br>
+      <a href="./assets/showcase/studies.video.json">Motion Studies</a> · Scene 2
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/cascade.webp" alt="A wave runs through 25 green bars as they rise, rotate and shrink"><br>
+      <strong>Cascade</strong> · Rhythm<br>
+      Try <strong>Timing → Ripple</strong> for a wave that starts in the center.<br>
+      <a href="./assets/showcase/studies.video.json">Motion Studies</a> · Scene 3
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/phase.webp" alt="The seven-second film Phase cycles through a chrome knot, animated line art and a twelve-column chart"><br>
+      <strong>Phase</strong> · Short film<br>
+      Keep two shots and <a href="#direct-a-scene-with-the-agent">change the ending</a>.<br>
+      <a href="./assets/showcase/phase.video.json">Phase</a> · Scenes 1–3
+    </td>
+  </tr>
+</table>
+
+## Code to video
+
+**Orbit** turns a three-line outline into a **nine-second explainer**. Two equations describe a circle, a chart tracks a point’s height through one revolution, and five chrome rings bring the idea into 3D.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/orbit.webp" alt="Two lines defining a circle give way to a chart of 13 height samples over one revolution"><br>
+      <strong>Altitude</strong> · Code and data<br>
+      Edit <strong>Values</strong> to reshape the chart.<br>
+      <a href="./assets/showcase/orbit.video.json">Orbit</a> · Scenes 1–2
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/halo.webp" alt="Five polished rings turn through 180 degrees, reflecting violet light"><br>
+      <strong>Halo</strong> · 3D camera<br>
+      Set <strong>Orbit</strong> to −180° to reverse the move.<br>
+      <a href="./assets/showcase/orbit.video.json">Orbit</a> · Scene 3
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>Build Orbit from three lines</strong> · Copy the original outline</summary>
+
+With no model connected, open a fresh **Code to video** workspace. Select **Full video**, paste the outline into **Agent** and choose **Build scenes**.
+
+```text
+Code: Orbit | x = r * cos(t) | y = r * sin(t)
+Chart: Altitude | 50 75 93 100 93 75 50 25 7 0 7 25 50
+3D: Halo | chrome rings, orbit 180°, #9575ff, 3s
+```
+
+Each line creates a separate three-second scene. The chart uses the supplied values. OpenMotion displays the formula as text and never runs it.
+
+</details>
+
+For a walkthrough of your own code, import a source file via **↑ Code / JSON**. OpenMotion splits it into shots of up to eight lines and keeps the original line numbers.
+
+## Direct a scene with the Agent
+
+Open [Phase](./assets/showcase/phase.video.json) and select **Form → Scene 3 only**. Give the Agent a new direction for the final three seconds.
+
+> Gold coil, orbit 180°, light sweep.
+
+![A comparison at frame 144 reveals a gold coil in place of the chrome knot. The review panel lists the changes to the model, lighting and camera.](./assets/showcase/review-en.webp)
+
+Choose **Update scene** and drag the divider at frame 144. The cut still lands at four seconds and the film still runs for seven. Choose **Keep original** or **Apply changes**.
+
+## From canvas to delivery
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/canvas-en.webp" alt="The Phase timeline with Form selected, the Agent on the left and the current scene’s layers on the right"><br>
+      <strong>Canvas and timeline</strong><br>
+      Scrub to a shot or pick a layer. The Agent follows your selection.
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/mask-en.webp" alt="Editing the four corners of the animated polygon mask in Offset"><br>
+      <strong>Effects and masks</strong><br>
+      Animate a mask and its effect strength separately. Tune shaders per layer.
+    </td>
+  </tr>
+</table>
+
+- **Video** · Reframe for landscape, portrait or square. Render MP4, WebM or GIF, compare the render with the canvas and collect frame notes offline.
+- **Web and UI** · Share standalone HTML or export interface motion as CSS, React, Framer or Lottie.
+- **3D** · Import a GLB model, animate the camera and key light, then export the scene as an animated GLB.
+
+## Roadmap and contributions
+
+We’re exploring notes that span a range of frames and camera moves you can reuse across 3D shots.
+
+[Discuss an idea or report a bug](https://github.com/Yuan-ManX/open-motion/issues) · [Contribute a template, translation or editor change](https://github.com/Yuan-ManX/open-motion/pulls) · [MIT license](./LICENSE)
+
+Sharing a motion study? Include a short loop and the editable scene so others can try their own take.

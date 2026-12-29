@@ -1,99 +1,150 @@
 <div align="center">
-  <img src="./assets/readme/openmotion-mark.gif" width="76" height="76" alt="OpenMotion">
+  <img src="./assets/readme/openmotion-mark.gif" width="76" height="76" alt="">
   <h1>OpenMotion</h1>
-  <p><strong>用一句话起稿，逐帧打磨动效。</strong></p>
-  <p>开源的 AI 原生动效编辑器，适合制作动态标题、数据动画和 3D 片头。<br>和智能体一起搭建场景，再亲手调整图层、关键帧和镜头轨迹。</p>
+  <p><strong>开源的 AI 原生动效与视频编辑器</strong><br>
+  让智能体编排整支短片，重拍一个镜头，或只调整一个关键帧。</p>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-20252d?style=flat-square" alt="MIT 许可证"></a>
   <a href="https://github.com/Yuan-ManX/open-motion/stargazers"><img src="https://img.shields.io/github/stars/Yuan-ManX/open-motion?style=flat-square&amp;color=ff893b" alt="GitHub Stars"></a>
-  <p><strong><a href="https://github.com/Yuan-ManX/open-motion">给 OpenMotion 点星</a></strong> · <a href="https://yuan-manx.github.io/open-motion/">探索官网</a> · <a href="https://github.com/Yuan-ManX/open-motion/issues">分享动效创意</a> · <a href="./README.md">English</a></p>
+  <p><strong><a href="https://github.com/Yuan-ManX/open-motion">给 OpenMotion 点星</a></strong> · <a href="https://yuan-manx.github.io/open-motion/">探索官网</a> · <a href="#动效作品">动效作品</a> · <a href="#快速开始">快速开始</a> · <a href="https://github.com/Yuan-ManX/open-motion/issues">分享创意</a> · <a href="./README.md">English</a></p>
 </div>
 
-![OpenMotion 中文编辑器中的 Orbit 项目，左侧为智能体对话，右侧为 29 个图层，下方时间轴显示错开的关键帧](./assets/readme/editor-zh.webp)
+![在 OpenMotion 中编辑 Helix，智能体调整小球第 6 个关键帧的位置和缩放，随后回放修改后的镜头](./assets/showcase/editor-zh.webp)
 
-<p align="center"><a href="#用一句话编排-20-个圆环">试做轨道动效</a>　·　<a href="#从分镜到七秒短片">看七秒短片</a>　·　<a href="#快速开始">快速开始</a></p>
-
-## 用一句话编排 20 个圆环
-
-在起始页选择「二次创作 轨道」，输入这条指令。
-
-> 让圆环从中心向外依次启动，间隔 80 毫秒，线性
-
-点击「编排 → 预览」。中间的一对圆环先动，最外侧的一对晚 720 毫秒启动。其余九层保持原样。
-
-![编排面板选中 20 条圆环轨道，按中心向外的顺序分成 10 组，每组间隔 80 毫秒](./assets/readme/sequence-zh.webp)
-
-拖动「对比」分隔线检查节奏。选择「保留方案 → 创建项目」，就能在画布上逐层调整关键帧和缓动。
-
-- **复用节奏**　将编排保存为「波纹 80」。按住 Shift 选择多条轨道，输入「使用预设 波纹 80」即可预览。点「分享」可以把预设带到另一台设备。
-- **审核智能体操作**　接入模型后，选中标题并输入「让标题用 700 毫秒轻轻弹入」。点击「审核」，确认目标图层和操作步骤后再执行。
-
-## 从分镜到七秒短片
-
-**Phase** 的三个镜头依次展示圆环展开、柱条升起和金属表面的扫光。下面是 OpenMotion 渲染的成片。
-
-![七秒短片 Phase，依次呈现环形线条、柱状数据动画和旋转的 3D 金属绳结](./assets/readme/phase.webp)
-
-<p align="center"><strong>Signal</strong>　0–2 秒　　·　　<strong>Pulse</strong>　2–4 秒　　·　　<strong>Form</strong>　4–7 秒</p>
-
-### 只重拍最后三秒
-
-在「代码转视频 → ↑ 代码 / JSON」中导入 [phase.video.json](./assets/readme/phase.video.json)，点击「应用更改」。选中 **Form**，切换到「仅分镜 3」。
-
-> 换成金色螺旋，环绕 180°，加上扫光。
-
-点击「更新分镜」，拖动分隔线比较同一帧的两个版本。前两镜和第 4 秒的剪辑点保持不变。
-
-![在第 144 帧拖动分隔线，对比原版镀铬绳结与新版金色螺旋，分镜时长保持锁定](./assets/readme/compare-zh.webp)
-
-打开「分镜时序 → 涟漪」，让 **Signal** 的圆环和 **Pulse** 的柱条从中心向两侧入场。一次应用或撤销两镜，**Form** 的 3D 运镜保持不变。
-
-<details>
-<summary><strong>走进 3D 舞台</strong> · 查看分镜、灯光和镜头轨迹</summary>
-
-![代码转视频工作台中的 Form 分镜，展示三张分镜缩略图、运镜关键帧和材质控制](./assets/readme/stage-zh.webp)
-
-选中镜头关键帧，调整俯仰、缩放和主光方向。可以修改关键帧之间的缓动，检查运镜途中模型是否出画，再单独循环播放这一镜。除了内置几何体，也可以导入兼容的 GLB 网格。
-
-</details>
-
-### 在不同浏览器中核对画面
-
-将 **Phase** 创建为项目。在智能体输入框中输入「对比减少动态效果，第 144 帧」，选择「对比减少动态效果」。拖动原版进度条时，另一侧会停留在第 6 秒的镀铬绳结上。
-
-- **独立 HTML**　选择「使用当前帧」，再点「保存到项目」。开启了减少动态效果的观众会看到选定的静帧，其他观众看到完整动画。内嵌媒体单独控制播放。
-- **MP4 和 WebM**　以每秒 24 帧渲染全部 168 帧。点击「对比成片」，打开「滑动对比」核对画布与编码后的视频。
-- **离线审片**　在第 144 帧写下批注，选择「离线审片 → 保存 HTML」。文件包含视频（最大 32 MB）、音轨和参考帧。批注默认留在当前浏览器，勾选后才会附上未解决的意见。
-- **逐帧批注**　审片人在离线页添加意见并点击「下载反馈」。在同一版导出中点击「导入反馈」，即可跳到对应帧。
-
-## 更多创作方式
-
-| 从哪里开始 | 可以做什么 |
-| --- | --- |
-| **一段代码** | 导入最多 64 行源代码，自动拆成带行号的动画分镜。可更换转场，在横屏、竖屏和方形画幅间切换。导入的代码只作为文字展示，不会执行。 |
-| **一个图层** | 加上着色器，调整发光强度，在画布中预览。[查看日食光效示例](./assets/readme/shader.webp)。 |
-| **一个已有项目** | 按名称找到项目，复制一份尝试新方向。还可以在动效草稿中对比不同版本。 |
-| **一段完成的动效** | 渲染 MP4、WebM 或 GIF，也可以分享独立 HTML。界面动效可导出 CSS、React、Framer、JSON 或 Lottie，交付前请在目标环境核对效果。 |
-
-[探索 Motion Lab](https://yuan-manx.github.io/open-motion/#lab) · [逐帧拆解 ECHO 片头](https://yuan-manx.github.io/open-motion/#studio) · [比较三种入场节奏](./assets/readme/pulse.webp)
+<p align="center"><strong>Helix</strong> · 只改小球的一个关键帧，24 个圆环仍沿原来的轨迹运动。</p>
 
 ## 快速开始
 
-在本地调整 **Orbit** 的入场节奏、修改 **Phase** 的第三镜，都**无需 API 密钥**。编辑器默认使用英文，点击右上角地球图标可切换 **简体中文、日本語、한국어、Español**，浏览器会记住你的选择。
+在浏览器里[体验 Motion Lab](https://yuan-manx.github.io/open-motion/#lab)，或在本地改编三份示例工程。以下示例均**无需 API 密钥**。
 
 <details>
-<summary><strong>本地运行</strong> · 需要 Node.js 22.12+ 和 npm</summary>
+<summary><strong>在本地运行编辑器</strong> · 需要 Node.js 22.12+ 和 npm</summary>
 
-[下载源码](https://github.com/Yuan-ManX/open-motion/archive/refs/heads/main.zip)并解压，或克隆仓库。在项目根目录依次运行 `npm ci` 和 `npm run dev`，然后打开[编辑器](http://localhost:6001/)。
+[下载源码](https://github.com/Yuan-ManX/open-motion/archive/refs/heads/main.zip)并解压。在项目根目录依次运行 `npm ci` 和 `npm run dev`，然后打开[编辑器](http://localhost:6001/)。
 
-- **AI 创作**　内置 Mock 智能体可以处理预设指令。要生成自定义场景或自由描述修改需求，请在「设置」中接入模型。
-- **视频渲染**　需要 Chrome 或 Chromium 以及 FFmpeg。离线渲染前请先内嵌远程媒体。
+编辑器默认使用英文，点击地球图标可切换到简体中文、日本語、한국어 或 Español。在「API 设置」中接入模型后，就能用自然语言自由创作。渲染视频需要 Chrome 或 Chromium 和 FFmpeg。
 
 </details>
 
+1. 从起始页进入「代码转视频 → 脚本 → ↑ 代码 / JSON」。
+2. 在 [assets/showcase](./assets/showcase/) 中选择一个 **.video.json** 工程文件，点击「应用更改 → 分镜」。
+
+<details>
+<summary><strong>复现首屏 Helix 动效</strong> · 只改一个关键帧</summary>
+
+1. 打开 [Motion Studies](./assets/showcase/studies.video.json)，选中 **Helix**，在「图层」中选择 **Pearl** 轨道。
+2. 点击第 6 个关键帧，将智能体的编辑范围切换到「关键帧 6」。
+3. 输入「X 64，Y -32，缩放 1.25」，点击「优化」。用「对比」查看小球的运动轨迹发生了什么变化。
+
+</details>
+
+## 动效作品
+
+**Motion Studies** 用 10 秒串起三组循环动效。**Phase** 从线条动画切到数据图表，最后以 3D 标题收尾。点击动图下方的工程名可查看源文件。
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/offset.webp" alt="三行文字交错滑动，斜向遮罩经过的区域随之反色"><br>
+      <strong>Offset</strong> · 动态排版<br>
+      改写遮罩下的 <strong>Row 2</strong> 文字。<br>
+      <a href="./assets/showcase/studies.video.json">Motion Studies</a> · 分镜 1
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/helix.webp" alt="蓝色小球在 24 个发光圆环交织成的曲面中运动"><br>
+      <strong>Helix</strong> · 运动轨迹<br>
+      选中 <strong>Pearl</strong>，在「路径」上拖动控制点。<br>
+      <a href="./assets/showcase/studies.video.json">Motion Studies</a> · 分镜 2
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/cascade.webp" alt="25 根绿色柱条依次起伏、旋转和缩放，形成行进的波浪"><br>
+      <strong>Cascade</strong> · 动画节奏<br>
+      试试「时序 → 涟漪」，让波浪从中心展开。<br>
+      <a href="./assets/showcase/studies.video.json">Motion Studies</a> · 分镜 3
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/phase.webp" alt="七秒短片 Phase 中的镀铬绳结、环形线条与十二列数据图表"><br>
+      <strong>Phase</strong> · 动效短片<br>
+      保留前两镜，<a href="#让智能体只改一个镜头">换一个 3D 结尾</a>。<br>
+      <a href="./assets/showcase/phase.video.json">Phase</a> · 分镜 1–3
+    </td>
+  </tr>
+</table>
+
+## 代码转视频
+
+**Orbit** 把三行提纲变成一支 **9 秒的科普短片**。两行公式描出圆，柱状图展示一个点绕行一圈时的高度变化，最后让五个镀铬圆环在三维空间里转起来。
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/orbit.webp" alt="两行圆周运动公式逐行显现，接着用柱状图展示一圈内 13 个采样点的高度"><br>
+      <strong>Altitude</strong> · 代码与数据<br>
+      修改「数值」，改变柱条的起伏。<br>
+      <a href="./assets/showcase/orbit.video.json">Orbit</a> · 分镜 1–2
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/halo.webp" alt="镜头绕五个镀铬圆环旋转 180 度，紫色高光沿金属表面移动"><br>
+      <strong>Halo</strong> · 3D 运镜<br>
+      把「轨道」调到 −180°，让镜头反向环绕。<br>
+      <a href="./assets/showcase/orbit.video.json">Orbit</a> · 分镜 3
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>用三行文字生成 Orbit</strong> · 展开复制分镜提纲</summary>
+
+在未接入模型的本地模式下，从起始页打开「代码转视频」。选中「完整视频」，将下面三行粘贴到「智能体」输入框，点击「生成分镜」。
+
+```text
+代码：Orbit | x = r * cos(t) | y = r * sin(t)
+图表：Altitude | 50 75 93 100 93 75 50 25 7 0 7 25 50
+三维：Halo | 镀铬圆环，环绕 180°，#9575ff，3秒
+```
+
+每行生成一个 3 秒的独立镜头。图表使用第二行给出的数值。公式只作为文字展示，不会执行。
+
+</details>
+
+想做自己的代码讲解视频，可以从「↑ 代码 / JSON」导入源文件。编辑器会自动拆分镜头，每镜最多八行，并保留原始行号。
+
+## 让智能体只改一个镜头
+
+打开 [Phase](./assets/showcase/phase.video.json)，选中 **Form**，把编辑范围切到「仅分镜 3」。让智能体重拍最后 3 秒。
+
+> 把绳结换成金色螺旋，环绕 180°，加上扫光。
+
+![在第 144 帧拖动分隔线，镀铬绳结逐渐显出另一版的金色螺旋，右侧列出模型、灯光和镜头的变化](./assets/showcase/review-zh.webp)
+
+点击「更新分镜」，在第 144 帧拖动分隔线对比两个版本。剪辑点仍在第 4 秒，全片仍是 7 秒。看完再决定「保留原版」或「应用更改」。
+
+## 从画布到交付
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/canvas-zh.webp" alt="Phase 时间线上选中了 Form，左侧是智能体，右侧是当前分镜的图层列表"><br>
+      <strong>画布与时间线</strong><br>
+      拖动播放头或点选图层，智能体会跟随你的选择。
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/mask-zh.webp" alt="在 Offset 中拖动多边形遮罩的四个顶点"><br>
+      <strong>特效与遮罩</strong><br>
+      分别调整遮罩形状与特效强度的关键帧，或逐层调节着色器。
+    </td>
+  </tr>
+</table>
+
+- **视频** · 切换横屏、竖屏或方形画幅，渲染 MP4、WebM 或 GIF。对照画布检查成片，离线收集逐帧批注。
+- **网页与界面** · 分享独立 HTML，或将界面动效导出为 CSS、React、Framer 或 Lottie。
+- **3D** · 导入 GLB 模型，为镜头和主光设置动画，再导出带动画的 GLB。
+
 ## 路线图与参与贡献
 
-接下来计划探索区间批注和跨分镜复用 3D 运镜。
+接下来计划探索跨多帧的区间批注，以及能在不同 3D 分镜之间复用的运镜轨迹。
 
 [提出需求或反馈问题](https://github.com/Yuan-ManX/open-motion/issues) · [贡献模板、翻译或编辑器改进](https://github.com/Yuan-ManX/open-motion/pulls) · [MIT 许可证](./LICENSE)
 
-如果改动涉及动效，欢迎附上修改前后的短片和复现步骤，方便大家对比。
+欢迎分享一段循环动图和对应的可编辑分镜，方便其他人接着改编。
