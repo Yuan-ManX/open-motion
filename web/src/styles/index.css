@@ -336,6 +336,10 @@ button, a, [role="button"] {
 .agent-plan .bg-white {background:var(--accent)}
 .agent-chips {display:flex;gap:4px;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin}
 .agent-chips button {flex:none;color:#bbbdc9}
+.agent-scene-actions {display:flex;gap:6px;margin-bottom:7px}
+.agent-scene-actions button {padding:6px 9px;border-radius:7px;font-size:12px;background:#ffffff08;color:#d0d1da}
+.agent-scene-actions button:first-child {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.agent-scene-actions button:hover {background:#ff976622;color:#ffbd9f}
 .agent-compose > div:last-child {flex-wrap:wrap}
 .agent-compose [title="Select model"] span.truncate {max-width:90px}
 
@@ -381,7 +385,8 @@ button, a, [role="button"] {
 }
 @media(max-width:760px){
   .studio-shell > nav {height:auto;min-height:49px;flex-wrap:wrap;column-gap:6px;padding-inline:8px}
-  .studio-shell > nav>div:first-child span,.work-tools .creation-tools,.work-tools .project-history {display:none}
+  .studio-shell > nav>div:first-child span,.work-tools .creation-tools .draft-trigger,.work-tools .project-history {display:none}
+  .work-tools .creation-tools .video-trigger {border:0}
   .work-tools .studio-tools {gap:5px}
   .work-tools .workspace-switch button {padding:6px 7px}
   .work-tools button,.work-tools .language-menu {padding-inline:6px}
@@ -395,4 +400,12 @@ button, a, [role="button"] {
 @media(max-width:370px){
   .work-tools,.studio-shell > nav {gap:3px}
   .work-tools button,.work-tools .language-menu {padding-inline:3px}
+}
+.command-list {max-height:min(60dvh,530px)}
+.tool-glyph {background:#ffffff07;color:#ffb999;border-radius:6px;display:grid;place-items:center;font:13px var(--mono);width:24px;height:24px}
+.layer-toolbar select {max-width:39%}
+@media(max-width:380px) {
+  .work-tools .creation-tools .video-trigger {min-width:26px;padding:3px}
+  .work-tools .workspace-switch button {padding-inline:3px}
+  .work-tools .workspace-switch {gap:1px}
 }
