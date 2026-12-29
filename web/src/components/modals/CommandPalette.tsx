@@ -1,3 +1,4 @@
+import { useStudioActions } from "../layout/SceneContext.js";
 import { panelTools } from "../layout/panelTools.js";
 import { useT } from "../../i18n/locale.js";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
@@ -12,12 +13,14 @@ interface Command {
   hint: string;
   group: string;
   shortcut?: string;
+  icon?:string;
   action: () => void;
   disabled?: boolean;
 }
 
 /** Quick-access command palette opened with Cmd/Ctrl+K. */
-export function CommandPalette() {
+export function CommandPalette({showAgent}:{showAgent:()=>void}) {
+  const studio=useStudioActions();
   const tr = useT();
   const toolsOnly=useUiStore(s=>s.toolsOnly);
   const open = useUiStore((s) => s.commandPaletteOpen);
@@ -64,20 +67,12 @@ export function CommandPalette() {
 
   const handleDuplicate = useCallback(async () => {
     if (!selectedId || !projectId) return;
-    const comp = components.find((c) => c.id === selectedId);
-    if (!comp) return;
-    const clone = await api.createComponent(projectId, { name: `${comp.name} (copy)` });
-    // Copy the original component's motion properties onto the clone
-    await api.patchComponent(projectId, clone.id, {
-      easing: comp.easing,
-      durationMs: comp.durationMs,
-      delayMs: comp.delayMs,
-      iterationCount: comp.iterationCount,
-      direction: comp.direction,
-      keyframes: comp.keyframes,
-      style: comp.style,
-    });
-  }, [selectedId, projectId, components]);
+    const clone = await api.duplicateComponent(projectId, selectedId);
+    const current = useProjectStore.getState();
+    if (current.projectId !== projectId) return;
+    current.addComponentLocal(clone);
+    selectComponent(clone.id);
+  }, [selectedId, projectId, selectComponent]);
 
   const handleDelete = useCallback(async () => {
     if (!selectedId || !projectId) return;
@@ -91,8 +86,9 @@ export function CommandPalette() {
   // the command palette for one-click common requests.
   const handleAgentPrompt = useCallback((prompt: string) => {
     if (!projectId) return;
+    showAgent();
     useChatStore.getState().send(projectId, prompt);
-  }, [projectId]);
+  }, [projectId, showAgent]);
 
   const commands = useMemo<Command[]>(() => {
     const hasProject = !!projectId;
@@ -100,6 +96,8 @@ export function CommandPalette() {
     return [
       // --- Project ---
       { id: "new-project", label: "New Project", hint: "Create a blank motion project", group: "Project", action: () => void handleNewProject(), disabled: false },
+      { id: "edit-video", label: studio.videoLabel, hint: studio.videoLabel==="Scenes"?"Code to video":"", group: "Project", action: studio.video, disabled: studio.disabled },
+      { id: "edit-motion", label: studio.motionLabel, hint: "", group: "Project", action: studio.motion, disabled: studio.disabled },
       { id: "browse-templates", label: "Browse Templates", hint: "Open the template gallery", group: "Project", action: () => { setRightPanelCategory("assets"); setRightPanelTab("templates"); setTemplatesBrowseMode("templates"); if (rightPanelCollapsed) setRightPanelCollapsed(false); } },
       { id: "search-catalog", label: "Search Catalog", hint: "Search recipes, styles, shaders, themes, arcs across every resource", group: "Project", action: () => { setRightPanelCategory("assets"); setRightPanelTab("templates"); setTemplatesBrowseMode("catalog"); if (rightPanelCollapsed) setRightPanelCollapsed(false); } },
       { id: "skills", label: "Open Skills", hint: "Browse AI-callable skills", group: "Project", action: () => { setRightPanelCategory("assets"); setRightPanelTab("skills"); } },
@@ -107,7 +105,7 @@ export function CommandPalette() {
       { id: "close-project", label: "Close Project", hint: "Return to the home panel", group: "Project", action: () => reset(), disabled: !hasProject },
 
       ...panelTools.map(tool=>({
-        id:"goto-"+tool.id,label:tool.label,hint:tool.group,group:tool.group,
+        id:"goto-"+tool.id,label:tool.label,hint:"",group:tool.group,icon:tool.icon,
         action:()=>{setRightPanelCategory(tool.category);setRightPanelTab(tool.id);},
       })),
 
@@ -156,7 +154,7 @@ export function CommandPalette() {
       // --- Help ---
       { id: "shortcuts", label: "Keyboard Shortcuts", hint: "Show the shortcut reference", group: "Help", shortcut: "⌘/", action: () => setShortcutsOpen(true) },
     ];
-  }, [projectId, selectedId, components.length, canUndo, canRedo, handleNewProject, handleAgentPrompt, setRightPanelTab, setRightPanelCategory, setExportOpen, triggerReplay, undo, redo, handleDuplicate, handleDelete, selectComponent, reset, setShortcutsOpen, sidebarCollapsed, setSidebarCollapsed, rightPanelCollapsed, setRightPanelCollapsed, setTemplatesBrowseMode, snapToGrid, setSnapToGrid, autoKeyframe, setAutoKeyframe, showMotionPaths, setShowMotionPaths, resetCanvasView, setTimelineCommand]);
+  }, [studio, projectId, selectedId, components.length, canUndo, canRedo, handleNewProject, handleAgentPrompt, setRightPanelTab, setRightPanelCategory, setExportOpen, triggerReplay, undo, redo, handleDuplicate, handleDelete, selectComponent, reset, setShortcutsOpen, sidebarCollapsed, setSidebarCollapsed, rightPanelCollapsed, setRightPanelCollapsed, setTemplatesBrowseMode, snapToGrid, setSnapToGrid, autoKeyframe, setAutoKeyframe, showMotionPaths, setShowMotionPaths, resetCanvasView, setTimelineCommand]);
 
   const filtered = useMemo(() => {
     const pool=toolsOnly?commands.filter(c=>c.id.startsWith("goto-")):commands;
@@ -183,6 +181,7 @@ export function CommandPalette() {
   }, [open]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setActiveIndex((i) => Math.max(0,Math.min(i + 1, filtered.length - 1)));
@@ -208,7 +207,8 @@ export function CommandPalette() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh] bg-black/60 backdrop-blur-sm"
+      role="dialog" aria-label={tr(toolsOnly?"All tools":"Command palette search")}
+      className="fixed inset-0 z-50 flex items-start justify-center px-3 pt-[12dvh] bg-black/60 backdrop-blur-sm"
       onKeyDown={e=>{e.stopPropagation();if(e.key==="Escape")setOpen(false);}}
       onClick={() => setOpen(false)}
     >
@@ -226,7 +226,7 @@ export function CommandPalette() {
           className="w-full px-4 py-3 bg-transparent border-b border-edge text-sm text-gray-100 placeholder-gray-600 focus:outline-none"
           aria-label={tr("Command palette search")}
         />
-        <div className="max-h-80 overflow-y-auto py-1">
+        <div className="command-list overflow-y-auto py-1">
           {filtered.length === 0 && (
             <div className="px-4 py-6 text-center text-xs text-gray-600">{tr("No commands found.")}</div>
           )}
@@ -257,9 +257,10 @@ export function CommandPalette() {
                         : "text-gray-300 hover:bg-panel2"
                   }`}
                 >
+                  {cmd.icon && <span aria-hidden="true" className="tool-glyph">{cmd.icon}</span>}
                   <div className="flex-1 min-w-0">
                     <div className="text-sm">{tr(cmd.label)}</div>
-                    <div className="text-[10px] text-gray-600 truncate">{tr(cmd.hint)}</div>
+                    {cmd.hint && <div className="text-[10px] text-gray-600 truncate">{tr(cmd.hint)}</div>}
                   </div>
                   {cmd.shortcut && (
                     <span className="text-[10px] text-gray-600 font-mono bg-panel2 px-1.5 py-0.5 rounded border border-edge">

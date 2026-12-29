@@ -89,4 +89,4 @@ export const CATEGORIES: CategoryDef[] = [
 export const panelTools=CATEGORIES.flatMap(group=>group.tabs.map(tool=>({
   ...tool,category:group.id,group:group.label,
 })));
-export const mainTools=panelTools.slice(0,3);
+export const mainTools=panelTools.filter(t=>["layers","inspector","effects"].includes(t.id));

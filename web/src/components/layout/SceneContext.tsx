@@ -1,22 +1,30 @@
 import { useMemo } from "react";
-import { VideoScriptSchema } from "@openmotion/shared";
+import { VideoScriptSchema, type VideoScript, videoFrames } from "@openmotion/shared";
 import { useT } from "../../i18n/locale.js";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
 import { useChatStore } from "../../store/chatStore.js";
-import { openSceneTool } from "../chat/videoSession.js";
+import { openDraft } from "../chat/DraftStudio.js";
+import { addMotionScene, openVideoAt, openVideoScene, openSceneTool } from "../chat/videoSession.js";
 import { StudioTools } from "../chat/StudioBar.js";
+
+// The header, inspector, palette and Agent all read the same immutable source.
+const sources = new WeakMap<object, VideoScript | undefined>();
+function readSource(tokens?:{videoSource?:unknown}){
+  if(!tokens || typeof tokens.videoSource!=="string")return;
+  if(!sources.has(tokens)){
+    try {sources.set(tokens,VideoScriptSchema.parse(JSON.parse(tokens.videoSource)));}
+    catch {sources.set(tokens,undefined);}
+  }
+  return sources.get(tokens);
+}
 
 // A selected layer pins the editing target. Without a selection the playhead leads.
 export function useSceneTarget(){
   const project=useProjectStore(s=>s.project);
   const selected=useUiStore(s=>s.selectedComponentId);
   const layer=useProjectStore(s=>s.components.find(c=>c.id===selected));
-  const source=project?.tokens.videoSource;
-  const script=useMemo(()=>{
-    if(typeof source!=="string")return;
-    try{return VideoScriptSchema.parse(JSON.parse(source));}catch{return;}
-  },[source]);
+  const script=readSource(project?.tokens);
   const scenes=project?.scenes;
   const pinned=scenes?.findIndex(s=>s.id===layer?.sceneId)??-1;
   const index=useUiStore(s=>{
@@ -30,7 +38,24 @@ export function useSceneTarget(){
     return scenes.length-1;
   });
   if(!script || !scenes || !script.scenes[index] || script.scenes.length!==scenes.length)return;
-  return {script,scenes,index,layer};
+  const canInsert=scenes.length<8 && videoFrames(script)+12<=script.fps*60;
+  return {script,scenes,index,layer,canInsert};
+}
+
+export function useStudioActions(){
+  const target=useSceneTarget();
+  const index=target?.index;
+  const selected=useUiStore(s=>s.selectedIds.size>0);
+  const busy=useProjectStore(s=>s.loading || s.historyBusy);
+  const streaming=useChatStore(s=>s.isStreaming);
+  const append=!!target?.canInsert && !selected;
+  return useMemo(()=>({
+    disabled:busy || streaming,
+    motionLabel:append?"Add motion":"Motion drafts",
+    videoLabel:index===undefined?"Code to video":"Scenes",
+    motion:()=>append && index!==undefined ? addMotionScene(index) : openDraft(),
+    video:()=>index===undefined ? openVideoAt(useUiStore.getState().playheadMs) : openVideoScene(index),
+  }),[index,append,busy,streaming]);
 }
 
 export function SceneContext(){
