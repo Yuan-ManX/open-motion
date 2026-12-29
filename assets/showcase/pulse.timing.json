@@ -1,0 +1,9 @@
+{
+  "type": "openmotion.timing",
+  "version": 1,
+  "presets": [
+    { "name": "Pulse 0", "origin": "first", "curve": "linear", "gap": 0 },
+    { "name": "Pulse 50", "origin": "first", "curve": "linear", "gap": 50 },
+    { "name": "Pulse 100", "origin": "first", "curve": "linear", "gap": 100 }
+  ]
+}
