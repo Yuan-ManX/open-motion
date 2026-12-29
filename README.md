@@ -12,21 +12,31 @@
 
 <p align="center"><strong>Helix</strong> · One keyframe moves the pearl. All 24 rings keep their paths.</p>
 
+## Why OpenMotion
+
+OpenMotion turns a brief into a storyboard you can keep editing. Each shot has its own layers, timing and effects. The Agent and the canvas work on the same project, so you can ask for a different ending, drag a point on a motion path and render the result without rebuilding the sequence.
+
+- **Design a title sequence.** [Motion Studies](#motion-gallery) pairs kinetic type with a moving mask, a pearl with 24 orbiting rings, and 25 bars with a traveling wave.
+- **Explain an idea.** [Code to video](#code-to-video) puts source lines, animated charts and a 3D demonstration on one timeline.
+- **Try a different take.** [Direct one shot](#direct-a-scene-with-the-agent) or [change the rhythm](#timing-lab) while keeping the cuts in place.
+- **Review the actual render.** [Compare frames](#review-a-render), send an offline review copy and bring notes back to the timeline.
+
 ## Quick start
 
-[Explore Motion Lab](https://yuan-manx.github.io/open-motion/#lab) in your browser, or open the three sample projects locally. **No API key needed** for the examples below.
+[Explore Motion Lab](https://yuan-manx.github.io/open-motion/#lab) in your browser, or edit all three sample projects locally **without an API key**.
 
 <details>
 <summary><strong>Run the editor locally</strong> · Node.js 22.12+ and npm</summary>
 
 [Download the source](https://github.com/Yuan-ManX/open-motion/archive/refs/heads/main.zip) and unzip it. In the project folder, run `npm ci` followed by `npm run dev`. Open the [editor](http://localhost:6001/).
 
-The editor starts in English. The globe menu also offers 简体中文, 日本語, 한국어 and Español. Connect a model in **API Settings** for free-form prompts. Video rendering requires Chrome or Chromium and FFmpeg.
+The editor starts in English. The globe menu also offers 简体中文, 日本語, 한국어 and Español. Video rendering requires Chrome or Chromium and FFmpeg.
 
 </details>
 
 1. Open **Code to video → Script → ↑ Code / JSON** on the start screen.
 2. Select a **.video.json** file from [assets/showcase](./assets/showcase/), then choose **Apply changes → Scenes**.
+3. Stay in **Scenes** to try the edits below. When you're ready, choose **Create project** to open the whole sequence on the canvas with its layers and keyframes.
 
 <details>
 <summary><strong>Recreate the Helix edit</strong> · One keyframe</summary>
@@ -108,9 +118,11 @@ Each line creates a separate three-second scene. The chart uses the supplied val
 
 </details>
 
-For a walkthrough of your own code, import a source file via **↑ Code / JSON**. OpenMotion splits it into shots of up to eight lines and keeps the original line numbers.
+**Bring your own snippet.** Import a short source file via **↑ Code / JSON**. OpenMotion splits it into shots of up to eight lines and keeps the original line numbers. You can give a dense block more screen time or follow it with a chart. The code appears in the finished video, so use a snippet you can share.
 
 ## Direct a scene with the Agent
+
+### Try a second ending
 
 Open [Phase](./assets/showcase/phase.video.json) and select **Form → Scene 3 only**. Give the Agent a new direction for the final three seconds.
 
@@ -120,7 +132,23 @@ Open [Phase](./assets/showcase/phase.video.json) and select **Form → Scene 3 o
 
 Choose **Update scene** and drag the divider at frame 144. The cut still lands at four seconds and the film still runs for seven. Choose **Keep original** or **Apply changes**.
 
-## From canvas to delivery
+### Insert a title card
+
+Open **Motion Studies**, select **Cascade** and choose **+ Motion**. Enter **Pulse “ECHO” 4s** and select **Add motion**. The new title card takes the film from 10 to 14 seconds. The first three shots keep their original timing.
+
+To make the same title an interlude, select **Offset** before inserting it. The new shot goes directly after the selected scene.
+
+### Bring your own model
+
+The examples above use local controls and structured prompts. For open-ended direction, connect a provider in **API Settings**. OpenMotion supports OpenAI, Anthropic, Gemini, OpenAI-compatible endpoints and local models through Ollama.
+
+Try a brief in the canvas Agent with a clear subject, timing and constraint.
+
+> Bring in the headline first. Let the subtitle follow 200 ms later. Keep the logo still and hold the final layout for a second.
+
+Choose **Review** to inspect the proposed steps and the current selection. Use **Run plan** when the scope looks right. The exact result depends on your model.
+
+## Inside the editor
 
 <table>
   <tr>
@@ -135,16 +163,100 @@ Choose **Update scene** and drag the divider at frame 144. The cut still lands a
       Animate a mask and its effect strength separately. Tune shaders per layer.
     </td>
   </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/rhythm-en.webp" alt="The Ripple preset applied to Cascade with the other two shots unchecked"><br>
+      <strong>Timing across layers</strong><br>
+      Start at the center, the edges or either end. Preview the new rhythm before applying it to selected scenes.
+    </td>
+    <td width="50%" valign="top">
+      <img src="./assets/showcase/camera-en.webp" alt="Halo in the 3D stage with material swatches, camera path and key light controls"><br>
+      <strong>3D camera and lighting</strong><br>
+      Set the orbit, then keyframe tilt, zoom and light. Check the tightest framing before export.
+    </td>
+  </tr>
 </table>
 
-- **Video** · Reframe for landscape, portrait or square. Render MP4, WebM or GIF, compare the render with the canvas and collect frame notes offline.
-- **Web and UI** · Share standalone HTML or export interface motion as CSS, React, Framer or Lottie.
-- **3D** · Import a GLB model, animate the camera and key light, then export the scene as an animated GLB.
+**Two edits to try**
+
+- In **Offset → Effects**, toggle **Invert** to see what the mask contributes. Move a corner at a different frame, then compare the sweep against the original.
+- In **Halo**, try **Push in**, **Reveal** and **Light sweep**. Each replaces the camera path. Pick a move, select a camera key and adjust the light to bring out the edge of the rings.
+
+## Timing lab
+
+![Three sets of bars moving together, then with 50 and 100 millisecond gaps between starts](./assets/readme/pulse.webp)
+
+<p align="center"><strong>0 ms</strong> · All at once &nbsp; / &nbsp; <strong>50 ms</strong> · A quick ripple &nbsp; / &nbsp; <strong>100 ms</strong> · A longer sweep</p>
+
+Try the [Pulse timing presets](./assets/showcase/pulse.timing.json) on the twelve columns in [Phase](./assets/showcase/phase.video.json). The shot lasts two seconds in all three versions. With a 50 ms gap, the last column starts 550 ms after the first. At 100 ms, it starts 1.1 seconds later.
+
+1. Select **Pulse → Timing → Share → Open timing file**. Choose **pulse.timing.json** and import all three presets.
+2. Switch between **Pulse 0**, **Pulse 50** and **Pulse 100**. Choose **Compare** to check the original timing, then **Apply**.
+3. To recall the rhythm later, select **Scene 2 only** and tell the Agent **Use preset Pulse 50**.
+
+Presets stay in the current browser. **Save preset → Share** lets you pass the timing to another editor without sending the artwork.
+
+## Review a render
+
+Two versions can look close in playback and still differ at a cut. **Compare export** pairs the encoded MP4 or WebM with the canvas as it looked when you started the render.
+
+![Reviewing Motion Studies at 24 fps. The editor switches between side-by-side and split views, with three notes pinned to frames on the timeline.](./assets/showcase/playback-en.webp)
+
+1. **Check the cut.** Export **Motion Studies** as an MP4 at 24 fps. Choose **Compare export → Split view** and drag the divider across the moving mask in **Offset**.
+2. **Mark a frame.** Pause at frame 32 and open **Frame notes**. Add “Hold the diagonal mask for two more frames.” Selecting the note takes you back to that frame.
+3. **Send a review copy.** Choose **Offline review → Save HTML**. The file includes the full video, the reference frame and, optionally, unresolved notes. The video limit is 32 MB.
+4. **Import the notes.** Reviewers open the HTML in a browser, add comments and choose **Download feedback**. Use **Frame notes → Import feedback** on the matching render to jump to each comment and resolve it.
+
+## Export and reuse
+
+| Destination | What to take with you |
+| --- | --- |
+| Short film or social post | Choose 16:9, 9:16 or 1:1 in the storyboard. Render MP4 or WebM, or export a GIF for a short loop. |
+| Website or prototype | Export standalone HTML. Preview the reduced-motion version before sharing. |
+| Interface animation | Export CSS, React, Framer or Lottie for the target interface. |
+| 3D workflow | Import a GLB mesh. Export the model alone or use **Motion GLB** to include camera and light animation. |
+| Another OpenMotion project | Save the editable video script with **Script → ↓ JSON**, share a timing preset or package the project as a reusable Skill. |
+
+## Working with projects
+
+<details>
+<summary><strong>How do I keep the original while exploring a new direction?</strong></summary>
+
+Search in **Projects**, open the project menu and choose **Duplicate**. Rename the copy before trying a different aspect ratio or ending. Use **History** to find projects by their recent Agent conversations.
+
+</details>
+
+<details>
+<summary><strong>Which file should I share?</strong></summary>
+
+Send **.video.json** to someone who wants to edit the storyboard. Send **.timing.json** to share the rhythm alone. For frame-specific feedback, send the HTML from **Offline review** and ask for the feedback JSON in return.
+
+</details>
+
+<details>
+<summary><strong>Which shortcuts help with precise edits?</strong></summary>
+
+On the main timeline, press <kbd>P</kbd> to play or pause, <kbd>,</kbd> and <kbd>.</kbd> to step a frame, and <kbd>M</kbd> to add a marker. Press <kbd>S</kbd> to split a selected layer at the playhead. Open the command palette with <kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>K</kbd>.
+
+</details>
 
 ## Roadmap and contributions
 
-We’re exploring notes that span a range of frames and camera moves you can reuse across 3D shots.
+Two directions we’re exploring are **range notes** for feedback that spans a transition and **reusable camera moves** for matching shots across a 3D sequence.
 
 [Discuss an idea or report a bug](https://github.com/Yuan-ManX/open-motion/issues) · [Contribute a template, translation or editor change](https://github.com/Yuan-ManX/open-motion/pulls) · [MIT license](./LICENSE)
 
-Sharing a motion study? Include a short loop and the editable scene so others can try their own take.
+Sharing a motion study? Include a short loop, the editable scene and one change worth trying. For a playback issue, include the frame number, frame rate and export format so others can reproduce it.
+
+## ⭐ Star History
+
+<p align="center">
+  <a href="https://star-history.com/#Yuan-ManX/open-motion&amp;Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Yuan-ManX/open-motion&amp;type=Date&amp;theme=dark">
+      <img src="https://api.star-history.com/svg?repos=Yuan-ManX/open-motion&amp;type=Date" width="800" alt="GitHub stars for Yuan-ManX/open-motion over time">
+    </picture>
+  </a>
+</p>
+
+<p align="center"><a href="https://github.com/Yuan-ManX/open-motion"><strong>Star OpenMotion</strong></a> · <a href="https://github.com/Yuan-ManX/open-motion/stargazers">Meet the stargazers</a></p>
