@@ -1,10 +1,16 @@
 import type { LlmMessage, LlmProvider } from "./provider/types.js";
-import { newEffectMask, EffectStackSchema, sceneLook, VideoScriptSchema, type SceneEffect, type VideoScript } from "@openmotion/shared";
+import { readBlend } from "./blend.js";
+import { BlendModeSchema, newEffect, newEffectMask, EffectStackSchema, sceneLook, VideoScriptSchema, type SceneEffect, type VideoScript } from "@openmotion/shared";
 
 export const effectGuide=`Optional scene effects: ordered array of up to six {kind,amount,enabled?,color?,keys?,mask?,curve?}. Kinds: mono, contrast, saturate, blur, tint, vignette, scanlines, warm, invert. Amount is strength 0-100 at frame zero. Only tint needs a hex color. Keys are up to 12 {at,amount} in strictly increasing normalized time 0 < at <= 1 (last visible frame), interpolated linearly unless curve is "smooth", "in" or "out". The same curve applies between mask keys. Optional mask: {shape:"ellipse", "rectangle" or "polygon", x,y,width,height,feather,inverted?,keys?,points?}. x,y are center percentages 0-100, width,height are percentages 4-200, feather 0-100 fades inward, inverted applies outside. Mask keys use {at,x,y,width,height} with the same normalized timing rules, independent of strength. Only polygon masks require points: 3-16 {x,y} local percentages from 0 to 100, feather must be 0. Animate the path by including points in mask keys with the same vertex count and order. Omitted key points inherit the initial shape. Preserve existing effects and masks unless asked. Return the full stack when editing it.`;
 
-const command=/^(?:fx|effects?|效果|特效|エフェクト|효과|efectos?)\s*[:：]\s*(.+)$/iu;
+export const compositingGuide=`Additional effects: sweep (light beam), flare (light leak), grid and dots. All four accept color (#rrggbb), size (1..100), position (0..100, default 50) and independent positionKeys in the same {at,amount} format as strength keys. For a moving beam set position:0, positionKeys:[{"at":1,"amount":100}], blend:"screen". Only sweep has angle (-45..45 degrees). These four and tint, vignette, scanlines support blend: ${BlendModeSchema.options.join(", ")}.`;
+const command=/^(?:fx|effects?|效果|特效|エフェクト|효과|efectos?)\s*[:：]\s*([\s\S]+)$/iu;
 const names:Record<string,SceneEffect["kind"]>={
+  sweep:"sweep",beam:"sweep","light beam":"sweep",光束:"sweep",光線:"sweep",광선:"sweep",haz:"sweep","haz de luz":"sweep",
+  flare:"flare","light leak":"flare",漏光:"flare",光漏れ:"flare",빛샘:"flare",destello:"flare","fuga de luz":"flare",
+  grid:"grid",网格:"grid",グリッド:"grid",격자:"grid",cuadrícula:"grid",
+  dots:"dots",halftone:"dots",网点:"dots",網点:"dots",망점:"dots",semitono:"dots",
   mono:"mono",monochrome:"mono",黑白:"mono",モノクロ:"mono",흑백:"mono",monocromo:"mono",
   blur:"blur",模糊:"blur",ぼかし:"blur",흐림:"blur",desenfoque:"blur",
   tint:"tint",染色:"tint",着色:"tint",색조:"tint",tinte:"tint",
@@ -16,45 +22,79 @@ const names:Record<string,SceneEffect["kind"]>={
   vignette:"vignette",暗角:"vignette",ビネット:"vignette",비네트:"vignette","viñeta":"vignette",
 };
 
+export class EffectLimitError extends Error {}
+
 // Explicit FX instructions are deterministic, including when a provider is configured.
 export function directEffects(prompt:string,video:VideoScript,index?:number){
   const match=prompt.trim().match(command);
   if(!match)return;
-  const value=match[1].normalize("NFKC").trim().toLowerCase();
+  const parts=match[1].normalize("NFKC").toLowerCase().split("+").map(part=>part.trim());
+  if(parts.length>7)throw new EffectLimitError();
+  if(parts.some(p=>!p))throw new Error("Invalid stack");
+  const edits=parts.map(parseEffect);
+  const scenes=video.scenes.map((scene,i)=>{
+    if(index!==undefined && i!==index)return scene;
+    let effects=scene.effects??[];
+    for(const item of edits){
+      if(Array.isArray(item))effects=item;
+      else effects=[...effects,item];
+      if(effects.length>6)throw new EffectLimitError();
+    }
+    return {...scene,effects};
+  });
+  return VideoScriptSchema.parse({...video,scenes});
+}
+
+function parseEffect(value:string,index:number):SceneEffect | SceneEffect[]{
   let preset:SceneEffect[]|undefined;
-  if(/^(noir|黑白电影|ノワール|누아르|cine negro)$/.test(value))preset=sceneLook("Noir");
+  if(/^(solar|日耀|太陽|태양|solar cálido)$/.test(value))preset=sceneLook("Solar");
+  else if(/^(aurora|极光|オーロラ|오로라)$/.test(value))preset=sceneLook("Aurora");
+  else if(/^(blueprint|蓝图|青写真|청사진|plano)$/.test(value))preset=sceneLook("Blueprint");
+  else if(/^(newsprint|报纸|新聞|신문|periódico)$/.test(value))preset=sceneLook("Newsprint");
+  else if(/^(crosslight|交叉光|交差光|교차광|luz cruzada)$/.test(value))preset=sceneLook("Crosslight");
+  else if(/^(eclipse|日食|日蚀|일식)$/.test(value))preset=sceneLook("Eclipse");
+  else if(/^(noir|黑白电影|ノワール|누아르|cine negro)$/.test(value))preset=sceneLook("Noir");
   else if(/^(prism|棱镜|プリズム|프리즘|prisma)$/.test(value))preset=sceneLook("Prism");
   else if(/^(spotlight|聚光灯|スポットライト|스포트라이트|foco)$/.test(value))preset=sceneLook("Spotlight");
   else if(/^(dusk|暮色|夕暮れ|황혼|ocaso)$/.test(value))preset=sceneLook("Dusk");
   else if(/^(dream|梦境|夢|꿈|sueño)$/.test(value))preset=sceneLook("Dream");
   else if(/^(signal loss|信号丢失|信号ロスト|신호 손실|sin señal)$/.test(value))preset=sceneLook("Signal loss");
   else if(/^(clear|清空|クリア|지우기|borrar)$/.test(value))preset=[];
+  if(preset){
+    if(index)throw new Error("Start with the look");
+    return preset;
+  }
+  // Parse modifiers separately to keep position animation independent of opacity.
+  const params:Partial<SceneEffect>={};
+  const blend=readBlend(value);
+  if(blend){
+    params.blend=blend.mode;
+    value=value.replace(blend.token," ");
+  }
+  value=value.replace(/(?:position|位置|위치|posición)\s*(\d{1,3})%?(?:\s*(?:→|->|至|到)\s*(\d{1,3})%?)?/u,(_,a,b)=>{
+    params.position=Number(a);params.positionKeys=b===undefined?undefined:[{at:1,amount:Number(b)}];return " ";
+  }).replace(/(?:size|大小|サイズ|크기|tamaño)\s*(\d{1,3})%?/u,(_,v)=>{params.size=Number(v);return " ";})
+    .replace(/(?:angle|角度|각도|ángulo)\s*(-?\d{1,3})°?/u,(_,v)=>{params.angle=Number(v);return " ";}).trim();
   const region=value.match(/(ellipse|椭圆|楕円|타원|elipse|rectangle|矩形|長方形|사각형|rectángulo|polygon|多边形|多角形|다각형|polígono)\s*(outside|反选|反転|반전|exterior)?$/u);
   const mask=region?newEffectMask(
     /^(ellipse|椭圆|楕円|타원|elipse)$/.test(region[1])?"ellipse":
     /^(polygon|多边形|多角形|다각형|polígono)$/.test(region[1])?"polygon":"rectangle"
   ):undefined;
   if(region?.[2] && mask)mask.inverted=true;
-  const parts=value.slice(0,region?.index).trim().match(/^([^\s\d#]+)\s*(#[a-f0-9]{6})?\s*(\d{1,3})%?(?:\s*(?:→|->|至|到)\s*(\d{1,3})%?)?$/);
-  const scenes=video.scenes.map((scene,i)=>{
-    if(index!==undefined && i!==index)return scene;
-    if(preset)return {...scene,effects:preset};
-    if(!parts || !Object.hasOwn(names,parts[1]))throw new Error("Unknown effect");
-    const [,label,color,start,end]=parts;
-    const kind=names[label];
-    if(color && kind!=="tint")throw new Error("Only tint accepts a color");
-    const fx:SceneEffect={kind,amount:Number(start),...(mask?{mask}:{}),...(color?{color}:{}),
-      ...(end!==undefined?{keys:[{at:1,amount:Number(end)}]}:{})};
-    return {...scene,effects:[...scene.effects??[],fx]};
-  });
-  return VideoScriptSchema.parse({...video,scenes});
+  const fields=value.slice(0,region?.index).trim().replace(/\s+/g," ").match(/^([^\s\d#]+(?: [^\s\d#]+)*)\s*(#[a-f0-9]{6})?\s*(?:(\d{1,3})%?(?:\s*(?:→|->|至|到)\s*(\d{1,3})%?)?)?$/);
+  if(!fields || !Object.hasOwn(names,fields[1]))throw new Error("Unknown effect");
+  const [,label,color,start,end]=fields;
+  const fx=newEffect(names[label]);
+  if(color && fx.kind!=="tint" && !fx.color)throw new Error("Unsupported color");
+  return {...fx,...params,...(start?{amount:Number(start)}:{}),...(mask?{mask}:{}),...(color?{color}:{}),
+    ...(end!==undefined?{keys:[{at:1,amount:Number(end)}]}:{})};
 }
 
 // The model receives only shot metadata and the current stack, never the source artwork.
 export async function directEffectStack(provider:LlmProvider,prompt:string,video:VideoScript,index:number,signal:AbortSignal){
   const {kind,frames,accent,effects}=video.scenes[index];
   const messages:LlmMessage[]=[
-    {role:"system",content:effectGuide+" Return just the JSON array, not a scene. Use [] to remove all effects."},
+    {role:"system",content:effectGuide+" "+compositingGuide+" Return just the JSON array, not a scene. Use [] to remove all effects."},
     {role:"user",content:JSON.stringify({prompt,kind,frames,fps:video.fps,accent,effects:effects??[]})},
   ];
   for(let attempt=0;attempt<2;attempt++){
