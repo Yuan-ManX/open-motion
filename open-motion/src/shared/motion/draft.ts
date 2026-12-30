@@ -2,6 +2,7 @@ import { z } from "zod";
 import { createId } from "../ids.js";
 import { EasingPresetSchema } from "./easing.js";
 import { MotionComponentSchema, type MotionComponent } from "./spec.js";
+import { BlendModeSchema } from "./compositing.js";
 
 const coordinate = z.number().min(-1600).max(1600);
 const size = z.number().positive().max(1920);
@@ -19,12 +20,16 @@ const track = z.strictObject({
   box: z.tuple([coordinate, coordinate, size, size]).optional(),
   color: hex.optional(),
   accent: hex.optional(),
+  blend: BlendModeSchema.optional(),
   text: label.optional(),
   font: z.number().min(5).max(260).optional(),
   weight: z.number().int().min(100).max(900).optional(),
   ease: EasingPresetSchema.default("ease-in-out"),
   frames: z.array(pose).min(2).max(16),
 }).superRefine((layer, ctx) => {
+  if (layer.kind === "target" && layer.blend) {
+    ctx.addIssue({code:"custom", message:"Only independent layers support blending."});
+  }
   if (layer.kind !== "target" && (!layer.box || !layer.color)) {
     ctx.addIssue({code:"custom", message:"New layers need a box and color"});
   }
@@ -56,6 +61,7 @@ export function trackAppearance(t: DraftTrack, sx: number, sy: number): MotionCo
   const accent = t.accent ?? c;
   const unit = Math.min(sx, sy);
   const base = {
+    ...(t.blend ? {mixBlendMode:t.blend} : {}),
     position: "absolute", left: x*sx, top: y*sy, width: w*sx, height: h*sy,
     boxSizing: "border-box", _content: " ",
   };

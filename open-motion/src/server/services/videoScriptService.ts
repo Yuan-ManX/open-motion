@@ -1,4 +1,4 @@
-import { directEffects, directEffectStack } from "../../agent/effectDirection.js";
+import { directEffects, directEffectStack, EffectLimitError } from "../../agent/effectDirection.js";
 import { directType } from "../../agent/typeDirector.js";
 import { z } from "zod";
 import { VideoScriptSchema, MotionSpecSchema, matchesVideoSource, compileVideo, type VideoScript, type MotionSpec } from "@openmotion/shared";
@@ -30,8 +30,9 @@ export async function generateVideo(input:z.infer<typeof VideoBrief>,signal:Abor
       const script=directEffects(input.prompt,input.previous,input.sceneIndex) ??
         (input.effectsOnly && local?directEffects("FX: "+input.prompt,input.previous,input.sceneIndex):undefined);
       if(script)return {script,source:"effects"};
-    } catch {
-      throw new HttpError(422,"Use FX: Noir or FX: Blur 80% → 0%. Up to six effects per scene.");
+    } catch(error) {
+      if(error instanceof EffectLimitError)throw new HttpError(422,"Six effects per scene. Remove one or start with FX: Clear.");
+      throw new HttpError(422,"Try FX: Sweep 80% + Grid 25% or FX: Aurora.");
     }
   }
   try {
@@ -45,7 +46,7 @@ export async function generateVideo(input:z.infer<typeof VideoBrief>,signal:Abor
     return await directVideo(provider,input.prompt,input.previous,signal,input.sceneIndex);
   } catch(error) {
     if(signal.aborted) throw new HttpError(408,"Video generation timed out.");
-    if(input.effectsOnly)throw new HttpError(422,"Use FX: Noir or FX: Blur 80% → 0%. Up to six effects per scene.");
+    if(input.effectsOnly)throw new HttpError(422,"Try FX: Sweep 80% + Grid 25% or FX: Aurora.");
     if(input.textTarget)throw new HttpError(422,"Try quoted text, a hex color or a size from 10 to 160 px.");
     if(local && error instanceof z.ZodError) {
       const path=error.issues[0].path;

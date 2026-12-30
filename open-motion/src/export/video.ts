@@ -68,8 +68,15 @@ function ffmpegArgs(
   const input = join(framesDir, "frame_%06d.png");
   const args: string[] = ["-n", "-framerate", String(fps), "-i", input];
 
-  // RGB capture frames otherwise select VP9 Profile 1, which some players cannot decode.
-  const vp9 = ["-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p", "-b:v", "0", "-crf", "32"];
+  // Match the RGB conversion to the matrix signalled to players, even for small previews.
+  const video = [
+    ...(format === "mp4"
+      ? ["-c:v", "libx264", "-movflags", "+faststart"]
+      : ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "32"]),
+    "-vf", `scale=${width}:${height}:out_color_matrix=bt709:out_range=tv`,
+    "-pix_fmt", "yuv420p", "-color_range", "tv", "-colorspace", "bt709",
+    "-color_primaries", "bt709", "-color_trc", "bt709",
+  ];
 
   // Add audio inputs
   for (const src of format === "gif" ? [] : audioSources) {
@@ -98,52 +105,15 @@ function ffmpegArgs(
 
     args.push("-filter_complex", filterParts.join(";"));
 
-    if (format === "mp4") {
-      args.push(
-        "-map", "0:v",
-        "-map", "[aout]",
-        "-c:v", "libx264",
-        "-pix_fmt", "yuv420p",
-        "-movflags", "+faststart",
-        `-vf`, `scale=${width}:${height}`,
-        "-c:a", "aac",
-        "-b:a", "128k",
-        "-shortest",
-        outFile,
-      );
-    } else {
-      // webm
-      args.push(
-        "-map", "0:v",
-        "-map", "[aout]",
-        ...vp9,
-        `-vf`, `scale=${width}:${height}`,
-        "-c:a", "libopus",
-        "-b:a", "128k",
-        "-shortest",
-        outFile,
-      );
-    }
+    args.push(
+      "-map", "0:v", "-map", "[aout]", ...video,
+      "-c:a", format === "mp4" ? "aac" : "libopus",
+      "-b:a", "128k", "-shortest", outFile,
+    );
+  } else if (format === "gif") {
+    args.push("-lavfi", `fps=${fps},scale=${width}:${height}:flags=lanczos`, outFile);
   } else {
-    // No audio — use the original video-only args
-    if (format === "mp4") {
-      args.push(
-        "-c:v", "libx264",
-        "-pix_fmt", "yuv420p",
-        "-movflags", "+faststart",
-        `-vf`, `scale=${width}:${height}`,
-        outFile,
-      );
-    } else if (format === "webm") {
-      args.push(
-        ...vp9,
-        `-vf`, `scale=${width}:${height}`,
-        outFile,
-      );
-    } else {
-      // gif
-      args.push("-lavfi", `fps=${fps},scale=${width}:${height}:flags=lanczos`, outFile);
-    }
+    args.push(...video, outFile);
   }
 
   return args;
