@@ -6,7 +6,8 @@ import { renderSpec } from "../../motion/cssRenderer.js";
 
 export interface DraftPlayback { position:()=>number; seek: (ms:number)=>void; playFrom: (ms:number)=>void }
 
-export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,height,duration,compact=false,background,playback,fps,onFrame,onTime,onScrub,onEditText,loopStart=0,loopEnd=duration}: {
+export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,height,duration,compact=false,background,playback,fps,onFrame,onTime,onScrub,onEditText,layout,loopStart=0,loopEnd=duration}: {
+  layout?:{sources:(number|undefined)[];focus:number;start:(index:number)=>void;move:(dx:number,dy:number)=>void};
   overlay?:React.ReactNode;
   onScrub?:(frame:number)=>void;
   onEditText?:(field:TypeTarget,frame:number)=>void;
@@ -19,6 +20,7 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
   const tr = useT();
   const viewport = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const drag=useRef<{id:number;x:number;y:number}>();
   const slider = useRef<HTMLInputElement>(null);
   const clock = useRef<HTMLOutputElement>(null);
   const timeListener=useRef(onTime);
@@ -105,10 +107,11 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
   function artwork(view:typeof rendered) {
     return <>
       <style>{view.css}</style>
-        {view.nodes.map(n => {
+        {view.nodes.map((n,i) => {
           const Tag = n.tag as keyof JSX.IntrinsicElements;
           const media = ["img","video","audio"].includes(n.tag);
           return <Tag key={n.componentId} className={n.className} src={n.src ?? undefined}
+            data-source={layout?.sources[i]} data-focused={layout && layout.sources[i]===layout.focus || undefined}
             loop={n.tag==="video" && n.loop || undefined}
             onLoadedMetadata={n.tag==="video" ? ()=>seek(time.current) : undefined}
             poster={n.poster ?? undefined} muted={media || undefined} data-draft-layer={n.name}>
@@ -117,7 +120,7 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
         })}
     </>;
   }
-  const mainArt=useMemo(()=>artwork(rendered),[rendered]);
+  const mainArt=useMemo(()=>artwork(rendered),[rendered,layout?.sources,layout?.focus]);
   const comparison=useMemo(()=>reference && artwork(reference),[reference]);
   function openText(event:React.MouseEvent) {
     if(!onEditText || !stage.current || !slider.current)return;
@@ -135,7 +138,31 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
     }
   }
   return <div data-playing={playing && stillMs===undefined} className={compact ? "shot-player shot-compact" : "shot-player"}>
-    <div className="shot-viewport" ref={viewport} onDoubleClick={onEditText?openText:undefined}>
+    <div className="shot-viewport" ref={viewport} onDoubleClick={onEditText?openText:undefined}
+      onPointerDown={e=>{
+        if(!layout || e.button!==0 || !e.isPrimary)return;
+        // Alt cycles through overlapping source layers, including repeated shapes.
+        const hits=document.elementsFromPoint(e.clientX,e.clientY).filter((el):el is HTMLElement=>
+          el instanceof HTMLElement && el.dataset.source!==undefined && el.parentElement===stage.current &&
+          parseFloat(getComputedStyle(el).opacity)>.01);
+        const sources=[...new Set(hits.map(el=>Number(el.dataset.source)))];
+        if(!sources.length)return;
+        const index=e.altKey?(sources.indexOf(layout.focus)+1)%sources.length:0;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current={id:e.pointerId,x:e.clientX,y:e.clientY};
+        setPlaying(false);
+        layout.start(sources[index]);
+      }}
+      onPointerMove={e=>{
+        const d=drag.current;
+        if(!layout || !d || d.id!==e.pointerId || !stage.current)return;
+        const rect=stage.current.getBoundingClientRect();
+        if(!rect.width || !rect.height)return;
+        const dx=(e.clientX-d.x)*640/rect.width,dy=(e.clientY-d.y)*360/rect.height;
+        layout.move(e.shiftKey && Math.abs(dx)<Math.abs(dy)?0:dx,e.shiftKey && Math.abs(dx)>=Math.abs(dy)?0:dy);
+      }}
+      onLostPointerCapture={()=>{drag.current=undefined;}}>
       <div className="shot-stage" ref={stage} style={{width,height,background:backdrop,filter:rendered.boardFilter??reference?.boardFilter}}>
         {mainArt}
         {overlay}

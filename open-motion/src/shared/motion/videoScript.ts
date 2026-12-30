@@ -2,6 +2,7 @@ import { EffectStackSchema, effectFrames, effectNames, effectStyle } from "./sce
 import { minimumSpan, movingTrack, sequenceFraction, sequenceSteps, sequenceTracks, SequencePlanSchema, type SequencePlan } from "./sequence.js";
 import { SpatialSchema, spatialDefaults } from "./spatial.js";
 import { MotionDraftSchema, trackAppearance } from "./draft.js";
+import { instanceKeys, layerInstances } from "./layerDesign.js";
 import { z } from "zod";
 import { createId } from "../ids.js";
 import { MotionComponentSchema, type Keyframe, type MotionSpec } from "./spec.js";
@@ -116,6 +117,8 @@ export function styleScene(scene:VideoScene,title:string,accent:string):VideoSce
 }
 
 export const videoSizes = {"16:9":[960,540],"9:16":[540,960],"1:1":[720,720]} as const;
+// Each compiled shot starts with a generated backdrop, before authored tracks.
+export const videoTrackOffset=1;
 export const spatialStudy:VideoScript = {
   title:"Helix",fps:30,format:"16:9",scenes:[{
     title:"Helix",caption:"FORM STUDY     /     01",kind:"spatial",frames:150,accent:"#ff723d",model:spatialDefaults,
@@ -280,11 +283,8 @@ export function compileVideo(video:VideoScript,projectId:string,onlyScene?:numbe
     }
     if (scene.kind==="motion") {
       // Normalize each track to the entire scene, holding its first and last poses.
-      for(const t of scene.tracks) {
-        const poses=t.frames.map(([at,x,y,scale,angle,alpha])=>key(at/100,alpha,x*w/640,y*h/360,scale,angle));
-        if(poses[0].offset>0) poses.unshift({...poses[0],offset:0});
-        if(poses.at(-1)!.offset<1) poses.push({...poses.at(-1)!,offset:1});
-        add(t.name,trackAppearance(t,w/640,h/360),poses);
+      for(const {track:t} of layerInstances(scene.tracks)) {
+        add(t.name,trackAppearance(t,w/640,h/360),instanceKeys(t,w/640,h/360));
         layers.at(-1)!.easing={type:"preset",name:t.ease};
       }
       if(scene.caption) text("Caption",scene.caption,h*.81,18,"#e2dde8",true);

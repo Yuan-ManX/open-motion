@@ -14,10 +14,13 @@ import { getSelectedModel } from "./ModelSelector.js";
 import { PosePath, PoseControls, insertPose } from "./PoseEditor.js";
 import { DraftTiming } from "./DraftTiming.js";
 import { BlendControl } from "./BlendControl.js";
+import { AddLayer, LayerInspector, makeLayer, type Shape } from "./LayerInspector.js";
+import { instanceCount, maxInstances, repeatTiming, videoTrackOffset, layerPrefix } from "@openmotion/shared";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
 import "./draft.css";
 
 interface Clip {
+  initialTrack?:number;
   toolbar:StudioToolbar;
   script:VideoScript;
   index:number;
@@ -30,10 +33,12 @@ export function MotionSceneEditor(clip:Clip) {
   if(scene.kind!=="motion") return null;
   const start=clip.script.scenes.slice(0,clip.index).reduce((sum,s)=>sum+s.frames,0);
   const durationMs=frameMs(start+scene.frames,clip.script.fps)-frameMs(start,clip.script.fps);
-  return <Workspace entry={{clip,sample:{title:scene.title,durationMs,tracks:scene.tracks}}}/>;
+  return <Workspace entry={{clip,initialTrack:clip.initialTrack,sample:{title:scene.title,durationMs,tracks:scene.tracks}}}/>;
 }
 
 interface Entry {
+  revise?:boolean;
+  initialTrack?:number;
   clip?:Clip;
   prompt?: string;
   sample?: MotionDraft;
@@ -68,7 +73,7 @@ function Workspace({entry}: {entry: Entry}) {
   const [{hiddenIds,soloedId}] = useState(() => useUiStore.getState());
   const [selection,setSelection] = useState(!entry.sample && !!ids.length);
   const targetIds = useMemo(()=>selection ? ids : [],[selection,ids]);
-  const existing = selection || snapshot.components.length === 0;
+  const existing = selection || (entry.revise ?? (snapshot.components.length===0));
   const projectId = !clip && existing ? snapshot.projectId ?? undefined : undefined;
   const width = clip?videoSizes[clip.script.format][0]:projectId ? Number(snapshot.project?.tokens.artboardWidth)||640 : 640;
   const height = clip?videoSizes[clip.script.format][1]:projectId ? Number(snapshot.project?.tokens.artboardHeight)||360 : 360;
@@ -81,11 +86,16 @@ function Workspace({entry}: {entry: Entry}) {
   const [busy,setBusy] = useState<"design"|"save"|null>(null);
   const [original,setOriginal] = useState(false);
   const [error,setError] = useState("");
-  const mainTrack = (shot?: MotionDraft) => Math.max(0,shot?.tracks.findIndex(t=>t.kind==="text" && (t.font ?? 0)>30) ?? 0);
-  const [focus,setFocus] = useState(()=>mainTrack(entry.sample));
+  const mainTrack = (shot?: MotionDraft) => {
+    const pattern=shot?.tracks.findIndex(t=>t.repeat)??-1;
+    return pattern>=0?pattern:Math.max(0,shot?.tracks.findIndex(t=>t.kind==="text" && (t.font ?? 0)>30) ?? 0);
+  };
+  const [focus,setFocus] = useState(()=>entry.initialTrack??mainTrack(entry.sample));
   const [frame,setFrame]=useState(0);
-  const [scope,setScope]=useState<"take"|"track"|"pose">(clip?"track":"take");
+  const [scope,setScope]=useState<"take"|"track"|"pose">(clip || entry.revise?"track":"take");
   const [path,setPath]=useState(false);
+  const [layout,setLayout]=useState(false);
+  const startBox=useRef<DraftTrack["box"]>();
   const [compare,setCompare]=useState(false);
   const [sequencing,setSequencing]=useState(false);
   const lastEdit=useRef({field:"",at:0});
@@ -107,9 +117,14 @@ function Workspace({entry}: {entry: Entry}) {
   const reference=useMemo(()=>compare && take?.previous ? buildPreview(take.previous) : undefined,
     [compare,take?.previous,selection]);
   const track = draft?.tracks[focus];
+  const sources=useMemo(()=>{
+    const map=draft?.tracks.flatMap((t,i)=>Array<number>(t.repeat?.count??1).fill(i))??[];
+    return clip?[...Array<undefined>(videoTrackOffset).fill(undefined),...map]:map;
+  },[draft,clip]);
+  const spare=maxInstances-(draft?instanceCount(draft.tracks):0);
   const active = Math.min(frame,(track?.frames.length??1)-1);
   function resetTools() {
-    setFrame(0);setPath(false);setCompare(false);setScope(clip?"track":"take");
+    setFrame(0);setPath(false);setLayout(false);setCompare(false);setScope(clip?"track":"take");
     lastEdit.current.field="";
   }
 
@@ -159,26 +174,34 @@ function Workspace({entry}: {entry: Entry}) {
       : {past:past.slice(0,-1),future:[...future,current]};
     setTakes(takes.map((t,i)=>i===index?{...t,...history,draft:point.draft}:t));
     setFocus(point.focus);setFrame(point.frame);setError("");lastEdit.current.field="";
-    const percent=point.draft.tracks[point.focus].frames[point.frame][0];
-    playback.current?.seek(Math.round(percent*draft.durationMs/100));
+    const t=point.draft.tracks[point.focus];
+    playback.current?.seek(Math.round(repeatTiming(t).scene(t.frames[point.frame][0])*point.draft.durationMs/100));
   }
-  function selectPose(i:number,frames=track.frames) {
+  function selectPose(i:number,frames=track.frames,source=track) {
     setFrame(i);
-    playback.current?.seek(Math.round(frames[i][0]*draft.durationMs/100));
+    playback.current?.seek(Math.round(repeatTiming(source).scene(frames[i][0])*draft.durationMs/100));
   }
   function updateTrack(updated:DraftTrack,field="") {
     edit({...draft,tracks:draft.tracks.map((t,i)=>i===focus?updated:t)},field);
+  }
+  function addLayer(kind:Shape){
+    if(!draft || selection || draft.tracks.length>=32 || !spare)return;
+    const added=makeLayer(kind,draft.tracks);
+    edit({...draft,tracks:[...draft.tracks,added]});
+    resetTools();setFocus(draft.tracks.length);setFrame(1);setScope("track");setLayout(true);
+    playback.current?.seek(Math.round(draft.durationMs*.35));
   }
   function arrange(action:"forward"|"backward"|"duplicate"|"remove"){
     if(!track || selection)return;
     const tracks=draft.tracks.slice();
     let next=focus;
     if(action==="duplicate"){
-      if(tracks.length>=32)return;
-      const base=track.name.slice(0,79);
+      if(tracks.length>=32 || spare<instanceCount([track]))return;
+      const base=track.name.replace(/ \d+$/,"").slice(0,79);
       let n=2;
       while(tracks.some(t=>t.name===base+" "+n))n++;
-      tracks.splice(++next,0,{...track,name:base+" "+n});
+      next++;
+      tracks.splice(next,0,{...track,name:base+" "+n});
     }else if(action==="remove"){
       if(tracks.length===1)return;
       tracks.splice(focus,1);
@@ -200,13 +223,13 @@ function Workspace({entry}: {entry: Entry}) {
     updateTrack({...track,frames},field);
   }
   function alterFrames(add:boolean) {
-    const position=100*(playback.current?.position()??0)/draft.durationMs;
+    const position=repeatTiming(track).source(100*(playback.current?.position()??0)/draft.durationMs);
     const revised=add ? insertPose(track,position,active) : {
       frames:track.frames.filter((_,i)=>i!==active),index:Math.min(active,track.frames.length-2),
     };
     if(!revised) {setError("Move the playhead to a wider gap first.");return;}
     updateTrack({...track,frames:revised.frames});
-    selectPose(revised.index,revised.frames);
+    selectPose(revised.index,revised.frames,{...track,frames:revised.frames});
   }
   function changeScope(value:boolean) {
     if (value === selection) return;
@@ -225,7 +248,7 @@ function Workspace({entry}: {entry: Entry}) {
       const result = await apiPost<DraftResult>("/chat/drafts",{
         trackIndex:draft && scope!=="take"?focus:undefined,
         poseIndex:draft && scope==="pose"?active:undefined,
-        projectId,targetIds,prompt:prompt.trim(),
+        projectId:entry.revise?undefined:projectId,targetIds,prompt:prompt.trim(),
         previous:clip ? {...draft,durationMs:Math.max(500,Math.min(30000,draft.durationMs))} : draft,model:getSelectedModel() ?? undefined,
       },controller.signal);
       if (controller.signal.aborted) return;
@@ -238,8 +261,8 @@ function Workspace({entry}: {entry: Entry}) {
         setScope(scope);setFocus(focus);setPath(path);
         const selected=Math.min(active,result.draft.tracks[focus].frames.length-1);
         setFrame(selected);
-        if(scope==="pose") selectPose(selected,result.draft.tracks[focus].frames);
-        else if(matchMedia("(prefers-reduced-motion: reduce)").matches) selectPose(selected,result.draft.tracks[focus].frames);
+        if(scope==="pose" || matchMedia("(prefers-reduced-motion: reduce)").matches)
+          selectPose(selected,result.draft.tracks[focus].frames,result.draft.tracks[focus]);
         else playback.current?.playFrom(0);
       }
       setPrompt("");
@@ -255,13 +278,14 @@ function Workspace({entry}: {entry: Entry}) {
     const current = useProjectStore.getState();
     if (current.historyBusy || current.loading || current.projectId!==snapshot.projectId ||
       current.components!==snapshot.components || current.project!==snapshot.project ||
-      targetIds.some(id => useUiStore.getState().lockedIds.has(id))) {
+      targetIds.some(id => useUiStore.getState().lockedIds.has(id)) ||
+      (entry.revise && !selection && current.components.some(c=>useUiStore.getState().lockedIds.has(c.id)))) {
       setError("The canvas changed. Close and reopen the draft."); return;
     }
     setBusy("save"); setError("");
     try {
       const {spec,original:before} = await apiPost<{spec:MotionSpec; original?:MotionSpec}>("/chat/drafts/apply",{
-        projectId,targetIds,prompt:take.prompt,draft,expected:projectId ? {project:snapshot.project,components:snapshot.components} : undefined,
+        revise:entry.revise && !selection,projectId,targetIds,prompt:take.prompt,draft,expected:projectId ? {project:snapshot.project,components:snapshot.components} : undefined,
       });
       if (before) {
         useProjectStore.setState({projectId:spec.project.id, ...before, past:[], future:[], historyError:""});
@@ -289,7 +313,7 @@ function Workspace({entry}: {entry: Entry}) {
   const invalidText = draft?.tracks.some(t => t.kind==="text" && !t.text?.trim());
   const animated=draft?.tracks.filter(movingTrack).length??0;
   const still=draft && !animated;
-  const directsSequence=animated>=2 && scope==="take" && prompt.length<=1200 &&
+  const directsSequence=animated>=2 && scope==="take" && !layerPrefix.test(prompt.trim()) && prompt.length<=1200 &&
     (!!requestedPreset(prompt) || /stagger|cascade|center out|edges in|one by one|依次|错峰|错开|逐个|从中心向外|从两侧向内|順番に|時間差|中央から外へ|両端から|순차|차례로|시차|중앙에서 바깥으로|escalonad[ao]|en cascada|uno por uno|desde el centro/i.test(prompt));
   const invalid=invalidText||still;
   const previewDuration = preview.reduce((n,c)=>Math.max(n,c.delayMs+c.durationMs*(c.iterationCount==="infinite" ? 1 : c.iterationCount)),
@@ -324,7 +348,7 @@ function Workspace({entry}: {entry: Entry}) {
       redo:take?.future?.length && !original?()=>travel(true):undefined}) : <header>
       <strong><span>✦</span> {tr("Motion drafts")}</strong>
       {!!ids.length && <div className="draft-modes">
-        <button aria-pressed={!selection} disabled={!!busy} onClick={()=>changeScope(false)}>{snapshot.components.length ? tr("New project") : tr("New scene")}</button>
+        <button aria-pressed={!selection} disabled={!!busy} onClick={()=>changeScope(false)}>{entry.revise?tr("Source layers"):snapshot.components.length ? tr("New project") : tr("New scene")}</button>
         {!!ids.length && <button aria-pressed={selection} disabled={!!busy} onClick={()=>changeScope(true)}>{tr("Selection ·")} {ids.length}</button>}
       </div>}
       <button className="draft-close" aria-label={tr("Close draft")} disabled={busy==="save"} onClick={close}>×</button>
@@ -336,12 +360,29 @@ function Workspace({entry}: {entry: Entry}) {
             disabled={!!busy} onClick={()=>{resetTools();setOriginal(false);setIndex(i);setFocus(mainTrack(t.draft));setError("");}}>{tr("Take")} {t.number}</button>)}
           {selection && <button disabled={!!busy} onClick={()=>{resetTools();setOriginal(true);}} aria-pressed={original || !draft}>{tr("Original")}</button>}
           {!selection && !draft && <span>{tr("Choose a starting point")}</span>}
+          {draft && !selection && !original &&
+            <AddLayer disabled={!!busy || draft.tracks.length>=32 || !spare} add={addLayer}/>}
           {animated>=2 && !original && <button className="sequence-launch" disabled={!!busy || invalid}
             title={tr("Arrange start times across tracks")} onClick={()=>setSequencing(true)}>{tr("≋ Sequence")}</button>}
           {take && !original && <button type="button" disabled={!!busy} title={tr("Keep this take and edit a copy")}
             onClick={()=>{addTake({...take});setFocus(focus);}}>{tr("+ Duplicate")}</button>}
         </div>
         {preview.length ? <DraftPlayer layers={preview} fps={clip?.script.fps} compareLayers={reference}
+          layout={layout && !selection && !busy && !original && !compare && track ? {
+            sources,focus,
+            start:i=>{
+              startBox.current=draft.tracks[i].box;
+              lastEdit.current.field="";
+              if(i!==focus){setFocus(i);setFrame(0);}
+              setScope("track");
+            },
+            move:(dx,dy)=>{
+              if(!startBox.current)return;
+              const [x,y,w,h]=startBox.current;
+              const clamp=(n:number)=>Math.max(-1600,Math.min(1600,Math.round(n*10)/10));
+              updateTrack({...track,box:[clamp(x+dx),clamp(y+dy),w,h]},"layout");
+            },
+          }:undefined}
           overlay={path && !compare && !selection && track && !original && !busy ?
             <PosePath ratio={width/height} track={track} active={active} onSelect={selectPose} onEdit={updatePose}/> : undefined} width={width} height={height}
           background={projectId ? String(snapshot.project?.tokens.artboardBackground ?? "") : undefined}
@@ -353,11 +394,15 @@ function Workspace({entry}: {entry: Entry}) {
         {draft && track && !original && <fieldset className="pose-panel" disabled={!!busy}>
           <div className="pose-actions">
             <strong title={track.name}>{track.name}</strong>
+            {!selection && <button type="button" className="layout-toggle" aria-pressed={layout}
+              title={tr("Drag a layer to move it. Alt-click to cycle overlaps.")}
+              onClick={()=>{setLayout(!layout);setPath(false);setCompare(false);
+                if(!layout)playback.current?.seek(playback.current.position());}}>{tr("Move")}</button>}
             {!selection && <button type="button" aria-pressed={path && !compare} onClick={()=>{
-              setPath(!path||compare);setCompare(false);if(!path||compare) selectPose(active);
+              setPath(!path||compare);setLayout(false);setCompare(false);if(!path||compare) selectPose(active);
             }}>{tr("Path")}</button>}
             {take.previous && <button type="button" aria-pressed={compare}
-              onClick={()=>{setCompare(!compare);setPath(false);}}>{tr("Compare")}</button>}
+              onClick={()=>{setCompare(!compare);setPath(false);setLayout(false);}}>{tr("Compare")}</button>}
             {!clip && <>
               <button type="button" aria-label={tr("Undo motion edit")} title={tr("Undo")} disabled={!take.past?.length} onClick={()=>travel(false)}>↶</button>
               <button type="button" aria-label={tr("Redo motion edit")} title={tr("Redo")} disabled={!take.future?.length} onClick={()=>travel(true)}>↷</button>
@@ -391,12 +436,21 @@ function Workspace({entry}: {entry: Entry}) {
             </button>)}
           </div>}
           <textarea autoFocus id="draft-prompt" maxLength={2400} value={prompt} disabled={!!busy||original}
-            onChange={e=>setPrompt(e.target.value)}
+            onChange={e=>{
+              setPrompt(e.target.value);
+              if(track && !selection && layerPrefix.test(e.target.value.trim()))setScope("track");
+            }}
             onKeyDown={e=>{if(e.key==="Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();void generate();}}}
             placeholder={scope==="pose"?tr("X 24, Y -18, scale 1.1, opacity 90%"):scope==="track"?
-              (selection?tr("Reverse and smooth this motion…"):tr("Pulse with a smooth ease, #73cfff")):selection ? tr("Stagger a soft rise across the selection…") : draft ? tr("Make it slower with a blue glow…") : tr("A 4s orange orbital title, “NOVA”")}/>
-          <div className="draft-presets">{(scope==="pose"?["Y -32","Scale 1.2","Opacity 60%"]:scope==="track"?["Pulse","Reverse","Smooth"]:selection ? ["Bounce","Spin","Pulse"] : draft ? ["Faster","Slower","Blue"] : studies).map(label=>
-            <button type="button" key={label} disabled={!!busy || original} onClick={e=>{setPrompt(label);e.currentTarget.closest("aside")?.querySelector("textarea")?.focus();}}>{tr(label)}</button>)}</div>
+            (selection?tr("Reverse and smooth this motion…"):tr("Layer: Echo 8 + Glow 6")):selection ? tr("Stagger a soft rise across the selection…") : draft ? tr("Make it slower with a blue glow…") : tr("A 4s orange orbital title, “NOVA”")}/>
+          <div className="draft-presets">{(scope==="pose"?["Y -32","Scale 1.2","Opacity 60%"]:scope==="track"?
+            selection?["Pulse","Reverse","Smooth"]:["Pulse","Reverse","Radial","Echo","Glow"]:
+            selection ? ["Bounce","Spin","Pulse"] : draft ? ["Faster","Slower","Blue"] : studies).map(label=>{
+            const example=label==="Radial"?tr("Layer: Radial 12 radius 90"):label==="Echo"?tr("Layer: Echo 8 + Glow 6"):
+              label==="Glow"?tr("Layer: Glow #72D9FF 8"):label;
+            return <button type="button" key={label} title={example} disabled={!!busy || original}
+              onClick={e=>{setPrompt(example);e.currentTarget.closest("aside")?.querySelector("textarea")?.focus();}}>{tr(label)}</button>;
+          })}</div>
           <div className="draft-submit">
             <small>{take?.source==="model" ? (take.repaired ? tr("AI · repaired") : tr("AI model")) : source==="mock" || take?.source==="local" ? tr("Local studies") : getSelectedModel() || tr("Auto model")}</small>
             {busy==="design" ? <button key="cancel" type="button" onClick={e=>{ e.preventDefault(); request.current?.abort(); }}>{tr("Cancel")}</button> :
@@ -414,17 +468,21 @@ function Workspace({entry}: {entry: Entry}) {
           <label>{tr("Duration")} <output>{(draft.durationMs/1000).toFixed(2)}s</output></label>
           {!clip && <input type="range" min={500} max={Math.max(10000,draft.durationMs)} step={50} value={draft.durationMs} aria-label={tr("Draft duration")}
             onChange={e=>edit({...draft,durationMs:e.target.valueAsNumber},"duration")}/>}
-          <label>{tr("Track")} <select aria-label={tr("Draft track")} value={focus} onChange={e=>{setFocus(Number(e.target.value));setFrame(0);if(scope==="pose"||path)selectPose(0,draft.tracks[Number(e.target.value)].frames);}}>
-            {draft.tracks.map((t,i)=><option key={i} value={i}>{t.name}</option>)}
+          <label>{tr("Track")} <select aria-label={tr("Draft track")} value={focus} onChange={e=>{
+            const i=Number(e.target.value);
+            setFocus(i);setFrame(0);if(scope==="pose"||path)selectPose(0,draft.tracks[i].frames,draft.tracks[i]);
+          }}>
+            {draft.tracks.map((t,i)=><option key={i} value={i}>{t.name}{t.repeat?" ×"+t.repeat.count:""}</option>)}
           </select></label>
           {!selection && <div className="track-order">
             <output>{focus+1} / {draft.tracks.length}</output>
             <button type="button" aria-label={tr("Send backward")} title={tr("Send backward")} disabled={!focus} onClick={()=>arrange("backward")}>↓</button>
             <button type="button" aria-label={tr("Bring forward")} title={tr("Bring forward")} disabled={focus===draft.tracks.length-1} onClick={()=>arrange("forward")}>↑</button>
-            <button type="button" disabled={draft.tracks.length>=32} onClick={()=>arrange("duplicate")}>{tr("Duplicate")}</button>
+            <button type="button" disabled={draft.tracks.length>=32 || spare<instanceCount([track])} onClick={()=>arrange("duplicate")}>{tr("Duplicate")}</button>
             <button type="button" disabled={draft.tracks.length===1 || (movingTrack(track) && animated===1)}
               onClick={()=>arrange("remove")}>{tr("Remove")}</button>
           </div>}
+          <LayerInspector track={track} tracks={draft.tracks} change={updateTrack}>
           {track.kind==="text" && <label>{tr("Text")} <input className="track-text" aria-label={tr("Track text")} value={track.text} maxLength={84}
             onChange={e=>updateTrack({...track,text:e.target.value},"text")}/></label>}
           <label>{tr("Easing")} <select aria-label={tr("Draft easing")} value={track.ease} onChange={e=>{
@@ -441,12 +499,13 @@ function Workspace({entry}: {entry: Entry}) {
                 onChange={e=>updateTrack({...track,accent:e.target.value},"accent")}/></label>}
             </div>
           </>}
+          </LayerInspector>
         </fieldset>}
         <div className="draft-commit">
           {clip && pending && <button className="clip-cancel" onClick={close}>{tr("Cancel")}</button>}
           {selection && <small>{tr("Replaces timing on {n} unlocked layers.",{n:ids.length})}</small>}
           <button disabled={!draft || !!busy || original || invalid} onClick={()=>void apply()}>
-            {busy==="save" ? tr("Saving…") : clip ? tr("Apply to scene") : selection ? tr("Apply motion") : projectId ? tr("Add to canvas") : tr("Create project")} →
+            {busy==="save" ? tr("Saving…") : clip ? tr("Apply to scene") : selection ? tr("Apply motion") : entry.revise?tr("Update layers"):projectId ? tr("Add to canvas") : tr("Create project")} →
           </button>
           {!clip && !selection && draft && <button className="send-video" disabled={!!busy || invalid}
             onClick={()=>openVideo("",draft,()=>{entry.onApplied?.();studio.setState({entry:null});})}>{tr("Use in video ↗")}</button>}
