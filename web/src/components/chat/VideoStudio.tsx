@@ -145,12 +145,12 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
   });
   const [revision,setRevision]=useState(0);
   const [view,setView]=useState<
-    {mode:"scenes"|"script"} | {mode:"effects";start?:{frame?:number;effect:number}} | {mode:"design";field:TypeTarget} |
+    {mode:"scenes"|"script"} | {mode:"effects";start?:{frame?:number;effect:number}} | {mode:"design";field:TypeTarget;track?:number} |
     {mode:"timing";pattern:TimingPattern;only:boolean;fromPrompt:boolean}
   >(()=>{
     if(restored)return {mode:"scenes"};
     if(mode==="script")return {mode};
-    if(mode==="design")return {mode,field:field??"title"};
+    if(mode==="design")return {mode,field:field??"title",track:canUpdate && ordinal!==undefined && ordinal>=0?ordinal:undefined};
     if(mode==="timing")return {mode,pattern:{origin:"first",curve:"linear",gap:80},only:true,fromPrompt:false};
     if(mode!=="effects")return {mode:"scenes"};
     const scene=script.scenes[active];
@@ -629,7 +629,7 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
         seekAfterEdit.current=frameMs(first(active,doc)+frame,doc.fps);
       }}/> :
     view.mode==="design" ? (scene.kind==="motion" ?
-      <MotionSceneEditor key={active+"-"+revision} script={script} index={active} toolbar={toolbar}
+      <MotionSceneEditor initialTrack={view.track} key={active+"-"+revision} script={script} index={active} toolbar={toolbar}
         onClose={close} onApply={doc=>navigate(returnMode.current,active,doc)}/> :
       <TypeStudio key={active+"-"+revision} script={script} index={active} original={scene} initial={view.field}
         toolbar={toolbar} close={close} apply={doc=>navigate(returnMode.current,active,doc)}/>

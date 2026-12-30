@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { VideoScriptSchema, type VideoScript, videoFrames } from "@openmotion/shared";
+import { VideoScriptSchema, type VideoScript, videoFrames, matchesDraftSource, readDraftSource, sourceTrack, videoTrackOffset } from "@openmotion/shared";
 import { useT } from "../../i18n/locale.js";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
@@ -58,12 +58,32 @@ export function useStudioActions(){
   }),[index,append,busy,streaming]);
 }
 
+function SourceLayers({disabled}:{disabled:boolean}){
+  const tr=useT();
+  const project=useProjectStore(s=>s.project);
+  const components=useProjectStore(s=>s.components);
+  const selected=useUiStore(s=>s.selectedComponentId);
+  const locks=useUiStore(s=>s.lockedIds);
+  const draft=useMemo(()=>project && readDraftSource(project.tokens),[project]);
+  const linked=useMemo(()=>!!project && !!draft && matchesDraftSource({project,components},draft),[project,components,draft]);
+  if(!draft)return null;
+  const revise=linked && !components.some(c=>locks.has(c.id));
+  return <div className="scene-context">
+    <label><b>{tr("Source layers")} · {draft.tracks.length}</b><small>{components.length} {tr("layers")}</small></label>
+    <nav><button type="button" data-edit-source disabled={disabled} onClick={()=>{
+      const initialTrack=linked?sourceTrack(draft.tracks,components.findIndex(c=>c.id===selected)):undefined;
+      useUiStore.getState().setIsPlaying(false);
+      openDraft({sample:draft,revise,initialTrack});
+    }}>{tr(revise?"Edit source layers":"Open source as a copy")} ↗</button></nav>
+  </div>;
+}
+
 export function SceneContext(){
   const tr=useT();
   const target=useSceneTarget();
   const busy=useProjectStore(s=>s.loading || s.historyBusy);
   const streaming=useChatStore(s=>s.isStreaming);
-  if(!target)return null;
+  if(!target)return <SourceLayers disabled={busy||streaming}/>;
   const {script,scenes,index,layer}=target;
   const scene=script.scenes[index];
   return <div className="scene-context">
@@ -81,7 +101,9 @@ export function SceneContext(){
       <small>{(scene.frames/script.fps).toFixed(2)}s</small>
     </label>
     <StudioTools layers={scene.kind==="motion"} locked={busy||streaming} go={mode=>{
-      const ordinal=layer?.name.startsWith("FX · ")?useProjectStore.getState().components
+      const ordinal=mode==="design" && layer && scene.kind==="motion" ?
+        sourceTrack(scene.tracks,useProjectStore.getState().components.filter(c=>c.sceneId===layer.sceneId).findIndex(c=>c.id===layer.id)-videoTrackOffset)??-1 :
+        layer?.name.startsWith("FX · ")?useProjectStore.getState().components
         .filter(c=>c.sceneId===layer.sceneId && c.name.startsWith("FX · "))
         .sort((a,b)=>a.orderIndex-b.orderIndex).findIndex(c=>c.id===layer.id):-1;
       openSceneTool(mode,index,ordinal,layer?.name==="Caption"?"caption":"title");

@@ -2,7 +2,10 @@ import { useSceneTarget } from "../layout/SceneContext.js";
 import { useT } from "../../i18n/locale.js";
 import { LayerIcon, useLayerSelection } from "../common/LayerControls.js";
 import { useState, useEffect, useRef, useMemo, useLayoutEffect } from "react";
-import type { Template } from "@openmotion/shared";
+import { layerInstances, readDraftSource, matchesDraftSource, videoTrackOffset, type DraftTrack, type Template } from "@openmotion/shared";
+import { openSceneTool } from "../chat/videoSession.js";
+import { openDraft } from "../chat/DraftStudio.js";
+import { useChatStore } from "../../store/chatStore.js";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
 import * as api from "../../api/endpoints.js";
@@ -69,6 +72,12 @@ export function LayersPanel() {
   const scenes = useProjectStore(s=>s.project?.scenes);
   const target=useSceneTarget();
   const currentId=target?.scenes[target.index].id;
+  const tokens=useProjectStore(s=>s.project?.tokens);
+  const draft=useMemo(()=>tokens && readDraftSource(tokens),[tokens]);
+  const script=target?.script;
+  const busy=useProjectStore(s=>s.loading || s.historyBusy);
+  const streaming=useChatStore(s=>s.isStreaming);
+  const [opened,setOpened]=useState<Set<string>>(new Set());
   const [filter, setFilter] = useState(currentId?"current":"all");
   const query = search.trim().toLowerCase();
   const filtering = !!query || (filter !== "all" && filter !== "current");
@@ -77,10 +86,36 @@ export function LayersPanel() {
   const resetFilters = () => { setSearch(""); setFilter("all"); };
   useEffect(()=>{
     setSearch("");setFilter(currentId?"current":"all");
+    setOpened(new Set());
   },[projectId,!!currentId]);
+
+  // Fold intact runs in the inspector without changing canvas order or group membership.
+  const repeats=useMemo(()=>{
+    const runs=new Map<string,{name:string;ids:string[];source:number;scene?:number}>();
+    const parents=new Set(scoped.map(c=>c.parentId));
+    function collect(tracks:DraftTrack[],layers:typeof scoped,scene?:number){
+      let start=scene===undefined?0:videoTrackOffset;
+      tracks.forEach((track,source)=>{
+        const count=track.repeat?.count??1;
+        const group=layers.slice(start,start+count);
+        start+=count;
+        if(count===1 || group.length!==count)return;
+        const instances=layerInstances([track]);
+        if(group.some((c,i)=>c.parentId || parents.has(c.id) || c.name!==instances[i].track.name))return;
+        const run={name:track.name,source,scene,ids:group.map(c=>c.id)};
+        for(const id of run.ids)runs.set(id,run);
+      });
+    }
+    if(draft)collect(draft.tracks,scoped);
+    script?.scenes.forEach((scene,i)=>{
+      if(scene.kind==="motion")collect(scene.tracks,scoped.filter(c=>c.sceneId===scenes?.[i]?.id),i);
+    });
+    return runs;
+  },[draft,script,scenes,scoped]);
 
   const flatList = useMemo(() => {
     type FlatItem =
+      | { type:"repeat";groupId:string;name:string;ids:string[];source:number;scene?:number }
       | { type: "component"; component: typeof scoped[number]; depth: number }
       | { type: "group"; groupId: string; depth: number; count: number };
     const out: FlatItem[] = [];
@@ -119,13 +154,20 @@ export function LayersPanel() {
         }
       }
       for (const c of childrenOf(parent)) {
+        const run=repeats.get(c.id);
+        if(run){
+          const groupId=run.ids[0];
+          if(c.id===groupId)out.push({type:"repeat",groupId,...run});
+          if(opened.has(groupId))out.push({type:"component",component:c,depth:1});
+          continue;
+        }
         out.push({ type: "component", component: c, depth });
         visit(c.id, depth + 1);
       }
     };
     visit(null, 0);
     return out;
-  }, [scoped, collapsedGroups, filtering, query, filter, hiddenIds, lockedIds]);
+  }, [scoped, collapsedGroups, filtering, query, filter, hiddenIds, lockedIds, repeats, opened]);
 
   // Per-instance FlipRegistry drives FLIP animations when reorder operations
   // change the layer order. We snapshot before React commits the new layout
@@ -394,6 +436,30 @@ export function LayersPanel() {
         )}
         <AnimatePresence duration={200} enterFromScale={0.96} exitToScale={0.96}>
           {flatList.map((item) => {
+            if(item.type==="repeat"){
+              const expanded=opened.has(item.groupId);
+              return <div key={"repeat-"+item.groupId} className="repeat-row" data-selected={item.ids.some(id=>selectedIds.has(id))}>
+                <button type="button" data-repeat-group={item.name} aria-expanded={expanded}
+                  onClick={()=>setOpened(current=>{
+                    const next=new Set(current);
+                    if(expanded)next.delete(item.groupId);else next.add(item.groupId);
+                    return next;
+                  })}>
+                  <span aria-hidden="true">{expanded?"▾":"▸"}</span>
+                  <strong>{item.name}</strong><small>×{item.ids.length}</small>
+                </button>
+                <button type="button" data-edit-repeat={item.name} disabled={busy||streaming}
+                  title={tr("Edit source layers")} aria-label={tr("Edit source layers")+" · "+item.name}
+                  onClick={()=>{
+                    if(item.scene!==undefined)return openSceneTool("design",item.scene,item.source);
+                    const {project,components}=useProjectStore.getState();
+                    if(!draft || !project)return;
+                    const revise=!components.some(c=>lockedIds.has(c.id)) && matchesDraftSource({project,components},draft);
+                    useUiStore.getState().setIsPlaying(false);
+                    openDraft({sample:draft,initialTrack:item.source,revise});
+                  }}>{tr("Repeater")} ↗</button>
+              </div>;
+            }
             if (item.type === "group") {
               const isCollapsed = collapsedGroups.has(item.groupId);
               return (
