@@ -3,8 +3,7 @@ import { compileDraft, studies, study } from "@openmotion/shared";
 import { useT } from "../../i18n/locale.js";
 import { useChatStore } from "../../store/chatStore.js";
 import { DraftPlayer } from "../chat/DraftPlayer.js";
-import { openDraft } from "../chat/DraftStudio.js";
-import { openSpatial, openVideo } from "../chat/videoSession.js";
+import { openSpatial, openComposition, openSceneTool } from "../chat/videoSession.js";
 
 export function CanvasEmptyState(){
   const tr=useT();
@@ -20,8 +19,8 @@ export function CanvasEmptyState(){
       </div>
       <DraftPlayer compact layers={layers} width={640} height={360} duration={draft.durationMs}/>
       <div className="study-open">
-        <button disabled={streaming} onClick={()=>openVideo("",draft)}>{tr("Remix")} {tr(active)} →</button>
-        <button disabled={streaming} onClick={()=>openDraft()}>{tr("✦ Design with AI")}</button>
+        <button disabled={streaming} onClick={()=>openComposition("",draft)}>{tr("Remix")} {tr(active)} →</button>
+        <button disabled={streaming} onClick={()=>openSceneTool("scenes")}>{tr("✦ Design with AI")}</button>
         <button disabled={streaming} onClick={()=>openSpatial()}>{tr("◇ 3D stage")}</button>
       </div>
     </section>

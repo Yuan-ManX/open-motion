@@ -1,6 +1,7 @@
 import { useStudioActions } from "../components/layout/SceneContext.js";
 import { useT } from "../i18n/locale.js";
-import { VideoStudio } from "../components/chat/VideoStudio.js";
+import { CompositionEditor } from "../components/chat/VideoStudio.js";
+import { useComposition } from "../components/chat/videoSession.js";
 import { DraftStudio } from "../components/chat/DraftStudio.js";
 import { useProjectStore } from "../store/projectStore.js";
 import { useUiStore } from "../store/uiStore.js";
@@ -23,7 +24,7 @@ import { useState, type ReactNode } from "react";
 export function ProjectTools({children}:{children:ReactNode}){
   const tr=useT();
   const studio=useStudioActions();
-  const motionLabel=tr(studio.motionLabel);
+  const composing=useComposition(s=>!!s.entry);
   const projectId = useProjectStore((s) => s.projectId);
   const project = useProjectStore((s) => s.project);
   const undo = useProjectStore((s) => s.undo);
@@ -37,7 +38,8 @@ export function ProjectTools({children}:{children:ReactNode}){
   const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
   return <div className="work-tools">
-    <span className="project-title">{project?.name}</span>
+    <span className="project-title">{composing?tr("Composition"):project?.name}</span>
+    {!composing && <>
     <button
       onClick={() => setCommandPaletteOpen(true)}
       className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-gray-500 bg-panel2 border border-edge hover:border-accent hover:text-gray-300 transition-colors"
@@ -51,14 +53,13 @@ export function ProjectTools({children}:{children:ReactNode}){
       <span className="text-[9px] font-mono text-gray-600 border border-edge rounded px-1 py-0.5">⌘K</span>
     </button>
 
-    <div className="creation-tools" role="group" aria-label={tr("Motion")}>
-      <button className="draft-trigger" title={motionLabel} aria-label={motionLabel} disabled={studio.disabled} onClick={studio.motion}>
-        <span aria-hidden="true">✦</span> <span>{motionLabel}</span>
+    {studio.tools?<div className="canvas-tools">{studio.tools}</div>:<div className="creation-tools">
+      <button className="composition-trigger" title={tr(studio.label)} aria-label={tr(studio.label)} disabled={studio.disabled} onClick={studio.open}>
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <rect x="2" y="3" width="16" height="14" rx="2"/><path d="m8 7 5 3-5 3z"/>
+        </svg><span>{tr(studio.label)}</span>
       </button>
-      <button className="video-trigger" title={tr("Code to video")} aria-label={tr(studio.videoLabel)} disabled={studio.disabled} onClick={studio.video}>
-        <span aria-hidden="true">&lt;/&gt; </span><span>{tr(studio.videoLabel)}</span>
-      </button>
-    </div>
+    </div>}
     {historyError && <span role="alert" className="text-xs text-red-400">{historyError}</span>}
     {historyBusy && <span role="status" className="text-xs text-gray-400">{tr("Saving…")}</span>}
     {projectId && (
@@ -83,14 +84,15 @@ export function ProjectTools({children}:{children:ReactNode}){
         </button>
       </div>
     )}
+    </>}
     {children}
-    <button
+    {!composing && <button
       onClick={() => setExportOpen(true)}
       disabled={!projectId}
       className="project-export px-3 py-1 rounded-md bg-accent hover:bg-accent2 disabled:opacity-30 disabled:cursor-not-allowed text-black text-xs font-medium transition-colors"
     >
       {tr("Export")}
-    </button>
+    </button>}
     <button
       onClick={() => setSettingsOpen(true)}
       className="px-2 py-1 rounded-md text-xs text-gray-400 bg-panel2 border border-edge hover:border-accent transition-colors flex items-center gap-1"
@@ -103,14 +105,14 @@ export function ProjectTools({children}:{children:ReactNode}){
       </svg>
 
     </button>
-    <button
+    {!composing && <button
       onClick={() => setShortcutsOpen(true)}
       className="project-help px-2 py-1 rounded-md text-xs text-gray-400 bg-panel2 border border-edge hover:border-accent transition-colors"
       title={tr("Keyboard shortcuts (Cmd+/)")}
       aria-label={tr("Keyboard shortcuts")}
     >
       ?
-    </button>
+    </button>}
   </div>;
 }
 
@@ -127,18 +129,19 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
   const chatStreaming = useChatStore((s) => s.isStreaming);
   const clearChat = useChatStore((s) => s.clear);
 
+  const composing=useComposition(s=>!!s.entry);
   useKeyboard();
 
   return (
     <div className="editor-layout flex h-full">
       <DraftStudio />
-      <VideoStudio />
+      {composing && <CompositionEditor agent={agent} timeline={timeline}/>}
       {/* Project library */}
-      <ConversationSidebar showAgent={showAgent} />
+      {!composing && <ConversationSidebar showAgent={showAgent} />}
 
       {/* Agent Chat (resizable) */}
       <aside
-        className={agent ? "agent-panel bg-panel flex flex-col flex-shrink-0" : "hidden"}
+        className={!composing && agent ? "agent-panel bg-panel flex flex-col flex-shrink-0" : "hidden"}
         style={{ width: chatWidth }}
       >
         <div className="px-4 py-2.5 border-b border-edge flex items-center gap-2 flex-shrink-0">
@@ -177,7 +180,7 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
       </aside>
 
       {/* Resizable divider */}
-      {agent && <ResizableDivider
+      {!composing && agent && <ResizableDivider
         size={chatWidth}
         onResize={setChatWidth}
         min={280}
@@ -186,7 +189,7 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
       />}
 
       {/* Motion Editor */}
-      <main className="flex-1 flex flex-col min-w-0">
+      {!composing && <main className="flex-1 flex flex-col min-w-0">
         {/* Editor body: Canvas | Right Panel */}
         <div className="stage-layout flex-1 min-h-0 flex">
           <div className="stage-wrap flex-1 min-w-0 p-2">
@@ -203,7 +206,7 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
 
         {/* Status bar — project info, zoom, fps, playback, provider */}
         <StatusBar />
-      </main>
+      </main>}
 
       <ExportDialog />
       <PreviewOverlay />

@@ -1,12 +1,12 @@
-.draft-trigger,.agent-draft,.study-open button,.draft-studio button {
+.agent-draft,.study-open button,.draft-studio button {
   font-size:12px;font-weight:550;transition:background .16s,color .16s,border-color .16s;
 }
-.draft-trigger,.agent-draft {
+.agent-draft {
   background:#ff976615;border:1px solid #ff976634;border-radius:7px;color:#ffb394;
   padding:5px 10px;display:flex;align-items:center;gap:6px;
 }
 .agent-draft {justify-content:space-between;width:calc(100% - 16px);margin:8px 8px 0}
-.draft-trigger:hover,.agent-draft:hover {background:#ff97662d}
+.agent-draft:hover {background:#ff97662d}
 .motion-start section {margin:auto;width:min(590px,91%,max(345px,64vh));padding:18px 0;text-align:center}
 .study-nav,.study-open,.draft-studio header,.draft-foot,.draft-submit,.take-strip,.draft-presets,.shot-transport {
   display:flex;align-items:center;gap:7px;

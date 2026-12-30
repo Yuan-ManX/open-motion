@@ -1,9 +1,7 @@
-import { useSceneTarget } from "../layout/SceneContext.js";
+import { useStudioActions } from "../layout/SceneContext.js";
 import { useT } from "../../i18n/locale.js";
 import { useModelJobs } from "../../store/modelJobs.js";
-import { addMotionScene, openSpatial } from "./videoSession.js";
-import { openVideo, openVideoScene } from "./VideoStudio.js";
-import { openDraft } from "./DraftStudio.js";
+import { addMotionScene, openSpatial, openComposition, openCompositionScene } from "./videoSession.js";
 import { useUiStore } from "../../store/uiStore.js";
 import { useState, useRef, useEffect, useMemo, useCallback, useLayoutEffect } from "react";
 import { QUEUE_LIMIT, useChatStore, type GoalNode } from "../../store/chatStore.js";
@@ -186,7 +184,8 @@ export function ChatPanel() {
   const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const modelJob=useModelJobs(s=>projectId?s.items[projectId]?.[0]:undefined);
-  const sceneTarget=useSceneTarget();
+  const studio=useStudioActions();
+  const sceneTarget=studio.target;
   const sceneCount=sceneTarget?.scenes.length??0;
   const components = useProjectStore((s) => s.components);
   const selectedComponentId = useUiStore((s) => s.selectedComponentId);
@@ -442,7 +441,7 @@ export function ChatPanel() {
   const targetScene=sceneNumber<=sceneCount ? sceneNumber : null;
   const spatialRequest=/\b3d\b|三维|立体分镜|3d动画|3d模型/i.test(input);
   const appendMotion=sceneTarget && sceneCount<8 && /^(?:\+\s*motion|add motion|新增动效|添加动效|モーションを追加|모션 추가|añadir movimiento)\s*[:：]\s*(.+)$/iu.exec(input.trim());
-  const videoRequest=targetScene || spatialRequest || /v[ií]deo|動画|映像|영상|동영상|影片|视频|分镜|短片|mp4|(?:^|\n)(?:code|chart|代码|图表)[:：]/i.test(input);
+  const compositionRequest=targetScene || spatialRequest || /v[ií]deo|動画|映像|영상|동영상|影片|视频|分镜|短片|mp4|(?:^|\n)(?:code|chart|代码|图表)[:：]/i.test(input);
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -1095,12 +1094,12 @@ export function ChatPanel() {
         )}
         {!isStreaming && !pending.length && !review && !input && (sceneTarget && !selectedLayer ? (
           <div className="agent-scene-actions">
-            <button type="button" disabled={busy} onClick={()=>openVideoScene(sceneTarget.index)}>
-              {tr("Edit scene {n}",{n:sceneTarget.index+1})} · {sceneTarget.scenes[sceneTarget.index].name}
+            <button type="button" disabled={busy} onClick={()=>openCompositionScene(sceneTarget.index)}>
+              {tr("Edit scene {n}",{n:sceneTarget.index+1})+" · "+sceneTarget.scenes[sceneTarget.index].name}
             </button>
             {sceneTarget.canInsert && <button type="button" disabled={busy}
               title={tr("Insert after scene {n}",{n:sceneTarget.index+1})}
-              onClick={()=>addMotionScene(sceneTarget.index)}>+ {tr("Motion")}</button>}
+              onClick={()=>addMotionScene(sceneTarget.index)}>+ {tr("Scene")}</button>}
           </div>
         ) : messages.length > 0 && (
           <div className="agent-chips">
@@ -1158,20 +1157,20 @@ export function ChatPanel() {
             <button type="button" className="agent-draft" disabled={busy}
               onClick={()=>addMotionScene(sceneTarget.index,appendMotion[1],clearInput)}>
               <span>{tr("Insert after scene {n}",{n:sceneTarget.index+1})}</span><span>↗</span>
-            </button> : videoRequest ?
+            </button> : compositionRequest ?
             <button type="button" disabled={busy} className="agent-draft" onClick={()=>{
-              if(targetScene) openVideoScene(targetScene-1,input.replace(sceneRequest![0],"").replace(/^\s*[:：,，]\s*/,"").trim(),clearInput);
+              if(targetScene) openCompositionScene(targetScene-1,input.replace(sceneRequest![0],"").replace(/^\s*[:：,，]\s*/,"").trim(),clearInput);
               else if(spatialRequest) openSpatial(input,clearInput);
-              else openVideo(input,undefined,clearInput);
+              else openComposition(input,undefined,clearInput);
             }}>
-              <span>{targetScene?tr("Edit scene {n}",{n:targetScene}):spatialRequest?tr("Preview on 3D stage"):tr("</> Code to video")}</span><span>↗</span>
+              <span>{targetScene?tr("Edit scene {n}",{n:targetScene}):spatialRequest?tr("Preview on 3D stage"):tr("Preview composition")}</span><span>↗</span>
             </button> : sceneTarget ?
             <button type="button" disabled={busy} className="agent-draft"
-              onClick={()=>openVideoScene(sceneTarget.index,input,clearInput)}>
-              <span>{tr("Edit scene {n}",{n:sceneTarget.index+1})} · {sceneTarget.scenes[sceneTarget.index].name}</span><span>↗</span>
+              onClick={()=>studio.preview(input,clearInput)}>
+              <span>{selectedLayer?tr("Edit layer")+" · "+selectedLayer.name:tr("Edit scene {n}",{n:sceneTarget.index+1})+" · "+sceneTarget.scenes[sceneTarget.index].name}</span><span>↗</span>
             </button> : <button type="button" disabled={busy}
-            className="agent-draft" onClick={()=>openDraft({prompt:input,onApplied:clearInput})}>
-            <span>{tr("✦ Preview as motion draft")}</span><span>↗</span>
+            className="agent-draft" onClick={()=>studio.preview(input,clearInput)}>
+            <span>{tr("Preview composition")}</span><span>↗</span>
           </button>)}
           {selectedLayer && (
             <div className="agent-target" title={tr("Refer to this as the selected layer")}>

@@ -1,7 +1,7 @@
 import { EffectStackSchema, effectFrames, effectNames, effectStyle } from "./sceneEffects.js";
 import { minimumSpan, movingTrack, sequenceFraction, sequenceSteps, sequenceTracks, SequencePlanSchema, type SequencePlan } from "./sequence.js";
 import { SpatialSchema, spatialDefaults } from "./spatial.js";
-import { MotionDraftSchema, trackAppearance } from "./draft.js";
+import { matchesDraftSource, readDraftSource, MotionDraftSchema, trackAppearance } from "./draft.js";
 import { instanceKeys, layerInstances } from "./layerDesign.js";
 import { z } from "zod";
 import { createId } from "../ids.js";
@@ -337,6 +337,15 @@ export function compileVideo(video:VideoScript,projectId:string,onlyScene?:numbe
     finishScene();
   }
   return {components:layers,scenes,width:w,height:h,durationMs:onlyScene===undefined?frameMs(cursor,video.fps):scenes[0]?.durationMs??0};
+}
+
+// A blank project or an intact single-shot source can adopt its first composition.
+export function canInitializeComposition(spec:MotionSpec) {
+  const {tokens,scenes}=spec.project;
+  if(tokens.videoSource!==undefined || scenes.length || tokens.clips!==undefined)return false;
+  if(tokens.draftSource===undefined)return spec.components.length===0;
+  const source=readDraftSource(tokens);
+  return !!source && matchesDraftSource(spec,source);
 }
 
 // Compare authored values independently of generated database IDs and timestamps.

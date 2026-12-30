@@ -1,5 +1,5 @@
 import { useT } from "../../i18n/locale.js";
-import { openSceneEffects, openVideoScene } from "../chat/videoSession.js";
+import { openSceneEffects, openCompositionScene } from "../chat/videoSession.js";
 import { useChatStore } from "../../store/chatStore.js";
 import { LayerIcon, useLayerSelection } from "../common/LayerControls.js";
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
@@ -1351,7 +1351,7 @@ export function TimelineBar({ onReplay }: Props) {
                       {index>=0 ? <button type="button" disabled={videoLocked||streaming}
                         aria-label={`Edit scene ${index+1}`} title={`Edit scene ${index+1} · ${clip.name}`}
                         className="h-full flex items-center justify-center w-5 text-white/60 hover:text-accent hover:bg-black/40"
-                        onClick={e=>{e.stopPropagation();setIsPlaying(false);openVideoScene(index);}}>
+                        onClick={e=>{e.stopPropagation();setIsPlaying(false);openCompositionScene(index);}}>
                         <svg aria-hidden="true" width="11" height="11" viewBox="0 0 20 20" fill="none"
                           stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
                           <path d="M3 17l1-4L14 3l3 3L7 16zM12 5l3 3"/>

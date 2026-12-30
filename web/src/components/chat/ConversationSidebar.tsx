@@ -1,8 +1,7 @@
 import { useLocale, useT } from "../../i18n/locale.js";
 import { HistoryDialog } from "./HistoryDialog.js";
 import { draftKey, removeDraft, useVideoDrafts } from "./videoDrafts.js";
-import { openSpatial } from "./videoSession.js";
-import { openVideo, resumeScratch } from "./VideoStudio.js";
+import { openSpatial, openComposition, resumeScratch } from "./videoSession.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
@@ -128,14 +127,14 @@ export function ConversationSidebar({showAgent}:{showAgent:()=>void}) {
     </div>
     <div className="library-kinds" role="group" aria-label={tr("Project views")}>
       {(["all","videos","history"] as const).map(key=><button key={key} aria-pressed={view===key}
-        onClick={()=>{setView(key);setAction(null);}}>{key==="all"?tr("All"):key==="videos"?tr("Videos"):tr("History")}</button>)}
+        onClick={()=>{setView(key);setAction(null);}}>{key==="all"?tr("All"):key==="videos"?tr("Compositions"):tr("History")}</button>)}
     </div>
     {error && <p role="alert">{tr(error)}</p>}
     <div className="library-list">
       {scratch.map(spatial=><button key={draftKey(null,spatial)} className="resume-draft" disabled={disabled} onClick={()=>resumeScratch(spatial)}>
         <b>{drafts[draftKey(null,spatial)].script.title}</b><span>{tr(spatial?"Resume 3D draft ↗":"Resume draft ↗")}</span>
       </button>)}
-      {!scratch.length && !filtered.length && <p>{loading?tr("Loading…"):query?tr("No matches"):view==="videos"?tr("No videos yet"):view==="history"?tr("No chat history"):tr("No projects yet")}</p>}
+      {!scratch.length && !filtered.length && <p>{loading?tr("Loading…"):query?tr("No matches"):view==="videos"?tr("No compositions yet"):view==="history"?tr("No chat history"):tr("No projects yet")}</p>}
       {filtered.map(item=>{
         const pending=drafts[draftKey(item.id)];
         const stage=drafts[draftKey(item.id,true)];
@@ -160,7 +159,7 @@ export function ConversationSidebar({showAgent}:{showAgent:()=>void}) {
                 onClick={()=>setAction(mode?null:{kind:"options",item})}>•••</button>
             </div>
             {pending && view!=="history" && <button className="resume-draft" disabled={disabled}
-              onClick={()=>void run(async()=>{await open(item.id);openVideo();})}>
+              onClick={()=>void run(async()=>{await open(item.id);openComposition();})}>
               <span>{tr("Resume draft ↗")}</span>
               <small>{new Date(pending.updated).toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit"})}</small>
             </button>}
@@ -171,7 +170,7 @@ export function ConversationSidebar({showAgent}:{showAgent:()=>void}) {
             </button>}
             {mode==="options" && <div className="library-actions">
               {!pending && !!item.videoFps && <button className="library-script" disabled={disabled}
-                onClick={()=>void run(async()=>{await open(item.id);openVideo();})}>{tr("Edit video script ↗")}</button>}
+                onClick={()=>void run(async()=>{await open(item.id);openComposition();})}>{tr("Composition")+" ↗"}</button>}
               <button disabled={disabled} onClick={()=>{setValue(item.name);setAction({kind:"rename",item});}}>{tr("Rename")}</button>
               <button disabled={disabled} onClick={()=>void run(async()=>{const copy=await api.duplicateProject(item.id);setQuery("");if(view==="history") setView("all");await open(copy.id);})}>{tr("Duplicate")}</button>
               <button disabled={disabled} className="danger" onClick={()=>setAction({kind:"delete",item})}>{tr("Delete")}</button>

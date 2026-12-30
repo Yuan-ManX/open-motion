@@ -96,8 +96,8 @@ export function CommandPalette({showAgent}:{showAgent:()=>void}) {
     return [
       // --- Project ---
       { id: "new-project", label: "New Project", hint: "Create a blank motion project", group: "Project", action: () => void handleNewProject(), disabled: false },
-      { id: "edit-video", label: studio.videoLabel, hint: studio.videoLabel==="Scenes"?"Code to video":"", group: "Project", action: studio.video, disabled: studio.disabled },
-      { id: "edit-motion", label: studio.motionLabel, hint: "", group: "Project", action: studio.motion, disabled: studio.disabled },
+      { id: "composition", label: studio.label, hint: "", group: "Project", action: studio.open, disabled: studio.disabled },
+      { id: "composition-code", label: "Composition code", hint: "JSON", group: "Project", action: studio.code, disabled: studio.disabled },
       { id: "browse-templates", label: "Browse Templates", hint: "Open the template gallery", group: "Project", action: () => { setRightPanelCategory("assets"); setRightPanelTab("templates"); setTemplatesBrowseMode("templates"); if (rightPanelCollapsed) setRightPanelCollapsed(false); } },
       { id: "search-catalog", label: "Search Catalog", hint: "Search recipes, styles, shaders, themes, arcs across every resource", group: "Project", action: () => { setRightPanelCategory("assets"); setRightPanelTab("templates"); setTemplatesBrowseMode("catalog"); if (rightPanelCollapsed) setRightPanelCollapsed(false); } },
       { id: "skills", label: "Open Skills", hint: "Browse AI-callable skills", group: "Project", action: () => { setRightPanelCategory("assets"); setRightPanelTab("skills"); } },

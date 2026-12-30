@@ -2,9 +2,8 @@ import { useSceneTarget } from "../layout/SceneContext.js";
 import { useT } from "../../i18n/locale.js";
 import { LayerIcon, useLayerSelection } from "../common/LayerControls.js";
 import { useState, useEffect, useRef, useMemo, useLayoutEffect } from "react";
-import { layerInstances, readDraftSource, matchesDraftSource, videoTrackOffset, type DraftTrack, type Template } from "@openmotion/shared";
+import { layerInstances, readDraftSource, videoTrackOffset, type DraftTrack, type Template } from "@openmotion/shared";
 import { openSceneTool } from "../chat/videoSession.js";
-import { openDraft } from "../chat/DraftStudio.js";
 import { useChatStore } from "../../store/chatStore.js";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
@@ -452,11 +451,7 @@ export function LayersPanel() {
                   title={tr("Edit source layers")} aria-label={tr("Edit source layers")+" · "+item.name}
                   onClick={()=>{
                     if(item.scene!==undefined)return openSceneTool("design",item.scene,item.source);
-                    const {project,components}=useProjectStore.getState();
-                    if(!draft || !project)return;
-                    const revise=!components.some(c=>lockedIds.has(c.id)) && matchesDraftSource({project,components},draft);
-                    useUiStore.getState().setIsPlaying(false);
-                    openDraft({sample:draft,initialTrack:item.source,revise});
+                    if(draft)openSceneTool("design",0,item.source);
                   }}>{tr("Repeater")} ↗</button>
               </div>;
             }

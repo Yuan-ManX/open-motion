@@ -1,10 +1,15 @@
-import type { ReactNode } from "react";
+import type { DraftPlayback } from "./DraftPlayer.js";
+import type { ReactNode, RefObject } from "react";
 import type { VideoScript } from "@openmotion/shared";
 import { useT } from "../../i18n/locale.js";
 
 export type StudioMode = "scenes" | "design" | "effects" | "timing" | "script";
 export type ToolState = {
   index:number;
+  agent?:ReactNode;
+  player?:RefObject<DraftPlayback>;
+  track?:number;
+  selectTrack?:(track:number,pose?:number)=>void;
   frame?:number;
   pending?:VideoScript;
   locked?:boolean;
@@ -24,7 +29,8 @@ const icons = {
   script:"M7 7l-5 5 5 5 M17 7l5 5-5 5 M14 4l-4 16",
 };
 
-export function StudioTools({mode,layers,locked,go}:{
+export function StudioTools({mode,layers,locked,go,canvas,dirty}:{
+  canvas?:()=>void;dirty?:boolean;
   mode?:StudioMode;layers:boolean;locked?:boolean;go:(mode:StudioMode)=>void;
 }){
   const tr=useT();
@@ -33,9 +39,15 @@ export function StudioTools({mode,layers,locked,go}:{
     ["design",layers?"Layers":"Text",layers?"layers":"text"],
     ["effects","Effects","effects"],
     ["timing","Timing","timing"],
-    ["script","Script","script"],
+    ["script","Code","script"],
   ] as const;
-  return <nav aria-label={tr("Code to video")}>
+  return <nav aria-label={tr("Composition")}>
+      {canvas && <button data-tool="canvas" aria-pressed={!mode} title={tr(dirty?"Save and open canvas":"Canvas")}
+        aria-label={tr(dirty?"Save and open canvas":"Canvas")} disabled={locked} onClick={canvas}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <path d="M4 2v20M20 2v20M2 5h20M2 19h20"/>
+        </svg><span>{tr(dirty?"Save + canvas":"Canvas")}</span>
+      </button>}
       {items.map(([id,label,icon])=><button key={id} data-tool={id} aria-pressed={mode===id}
         className={id==="design"&&!layers?"type-trigger":id==="timing"?"scene-timing-open":undefined}
         aria-label={tr(label)} title={tr(id==="design"&&!layers?"Edit text":id==="timing"?"Scene timing":label)}
@@ -47,7 +59,8 @@ export function StudioTools({mode,layers,locked,go}:{
     </nav>;
 }
 
-export function StudioBar({mode,script,index,pending,locked,select,navigate,close,actions}:ToolState & {
+export function StudioBar({mode,script,index,pending,locked,select,navigate,close,actions,canvas,dirty}:ToolState & {
+  canvas?:()=>void;dirty?:boolean;
   mode:StudioMode; script:VideoScript; actions?:ReactNode;
   navigate:(next:StudioMode,index:number,doc?:VideoScript)=>void;
   close:()=>void;
@@ -61,17 +74,16 @@ export function StudioBar({mode,script,index,pending,locked,select,navigate,clos
   }
   return <header className="studio-bar">
     <label className="studio-shot">
-      <img src="/openmotion-mark.svg" width="28" alt="OpenMotion"/>
       <b>{String(index+1).padStart(2,"0")}</b>
       <select aria-label={tr("Scene")} value={index} disabled={locked}
         onChange={e=>go(mode,Number(e.target.value))}>
         {(pending??script).scenes.map((s,i)=><option key={i} value={i}>{s.title}</option>)}
       </select>
     </label>
-    <StudioTools mode={mode} layers={layers} locked={locked} go={go}/>
+    <StudioTools canvas={canvas} dirty={dirty} mode={mode} layers={layers} locked={locked} go={go}/>
     <div className="studio-actions">
       {actions}
-      <button className="draft-close" aria-label={tr(mode==="scenes" || mode==="script"?"Close video studio":"Back")}
+      <button className="draft-close" aria-label={tr(mode==="scenes" || mode==="script"?"Close composition":"Back")}
         disabled={!!pending && !!locked} onClick={()=>pending?navigate("scenes",index,pending):close()}>×</button>
     </div>
   </header>;

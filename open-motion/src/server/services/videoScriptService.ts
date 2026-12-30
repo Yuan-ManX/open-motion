@@ -1,7 +1,7 @@
 import { directEffects, directEffectStack, EffectLimitError } from "../../agent/effectDirection.js";
 import { directType } from "../../agent/typeDirector.js";
 import { z } from "zod";
-import { VideoScriptSchema, MotionSpecSchema, matchesVideoSource, compileVideo, type VideoScript, type MotionSpec } from "@openmotion/shared";
+import { VideoScriptSchema, MotionSpecSchema, canInitializeComposition, matchesVideoSource, compileVideo, type VideoScript, type MotionSpec } from "@openmotion/shared";
 import { directVideo } from "../../agent/videoDirector.js";
 import { providerMode } from "../../config.js";
 import { getDb } from "../../db/index.js";
@@ -73,10 +73,12 @@ export function createVideoProject(script:VideoScript,expected?:MotionSpec) {
     if(expected) {
       if(!current) throw new HttpError(404,"Project no longer exists.");
       if(isChatActive(current.project.id)) throw new HttpError(409,"Wait for the active Agent turn.");
-      try { previous=VideoScriptSchema.parse(JSON.parse(String(current.project.tokens.videoSource))); }
-      catch { throw new HttpError(409,"This project has no valid video source."); }
-      if(!matchesVideoSource(current,previous)) throw new HttpError(409,"Canvas edits detected. Save a copy to preserve them.");
-      saveVersion(current.project.id,"Before video revision");
+      if(!canInitializeComposition(current)){
+        try { previous=VideoScriptSchema.parse(JSON.parse(String(current.project.tokens.videoSource))); }
+        catch { throw new HttpError(409,"The composition has no editable source. Save a copy to preserve the canvas."); }
+        if(!matchesVideoSource(current,previous)) throw new HttpError(409,"Canvas edits detected. Save a copy to preserve them.");
+      }
+      saveVersion(current.project.id,"Before composition edit");
     }
     const base=current?.project ?? createProject({name:script.title});
     const {components,scenes,width,height,durationMs}=compileVideo(script,base.id);
@@ -110,8 +112,9 @@ export function createVideoProject(script:VideoScript,expected?:MotionSpec) {
       start+=scene.durationMs!;
       return {id:scene.id,name:scene.name,startMs,endMs:start,color:script.scenes[i].accent};
     });
-    const project={...base,name:previous?.title===script.title?base.name:script.title,scenes,globalTiming:{...base.globalTiming,totalDurationMs:durationMs},
-      tokens:{...base.tokens,artboardWidth:width,artboardHeight:height,videoFps:script.fps,clips:JSON.stringify(clips),videoSource:JSON.stringify(script)}};
+    const {draftSource:_,...tokens}=base.tokens;
+    const project={...base,name:current && (!previous || previous.title===script.title)?base.name:script.title,scenes,globalTiming:{...base.globalTiming,totalDurationMs:durationMs},
+      tokens:{...tokens,artboardWidth:width,artboardHeight:height,videoFps:script.fps,clips:JSON.stringify(clips),videoSource:JSON.stringify(script)}};
     const saved=restoreSnapshot(base.id,{project,components},expected??{project:base,components:[]});
     if (!saved) throw new HttpError(409,"The project changed. Reopen the script or save a copy.");
     addMessage(base.id,{role:"assistant",content:`${current?"Updated":"Created"} “${script.title}” · ${scenes.length} scenes · ${script.fps} fps · ${durationMs}ms`});

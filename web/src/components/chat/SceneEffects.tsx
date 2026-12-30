@@ -201,8 +201,16 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
     const next=keys.filter(k=>k!==current);
     setKeys(next);
   }
+  const agentForm=(
+        <form className="fx-direct" onSubmit={e=>{e.preventDefault();void direct();}}>
+          <input maxLength={400} disabled={locked} aria-label={tr("Agent")}
+            placeholder={tr("FX: Sweep 80% + Grid 25%")} value={brief} onChange={e=>setBrief(e.target.value)}/>
+          {busy?<button key="stop" type="button" onClick={()=>request.current?.abort()}>{tr("Cancel")}</button>:
+            <button key="send" type="submit" disabled={locked || !brief.trim()}>{tr("Agent")} ↗</button>}
+        </form>
+  );
   return <>
-    {toolbar({index,frame,locked,pending:proposal.changed?proposal.doc:undefined,
+    {toolbar({agent:agentForm,player,index,frame,locked,pending:proposal.changed?proposal.doc:undefined,
       undo:past.length?()=>restore(false):undefined,
       redo:future.length?()=>restore(true):undefined})}
     <div className="timing-layout">
@@ -316,12 +324,7 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
             {full && <small>{tr("Remove a keyframe to add another.")}</small>}
           </div>}
         </fieldset>
-        <form className="fx-direct" onSubmit={e=>{e.preventDefault();void direct();}}>
-          <input maxLength={400} disabled={locked} aria-label={tr("Agent")}
-            placeholder={tr("FX: Sweep 80% + Grid 25%")} value={brief} onChange={e=>setBrief(e.target.value)}/>
-          {busy?<button key="stop" type="button" onClick={()=>request.current?.abort()}>{tr("Cancel")}</button>:
-            <button key="send" type="submit" disabled={locked || !brief.trim()}>{tr("Agent")} ↗</button>}
-        </form>
+
         {error && <small role="alert">{tr(error)}</small>}
         {script.scenes.length>1 && <fieldset className="fx-destinations" disabled={locked}>
           <label className="fx-sync">

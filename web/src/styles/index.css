@@ -385,8 +385,7 @@ button, a, [role="button"] {
 }
 @media(max-width:760px){
   .studio-shell > nav {height:auto;min-height:49px;flex-wrap:wrap;column-gap:6px;padding-inline:8px}
-  .studio-shell > nav>div:first-child span,.work-tools .creation-tools .draft-trigger,.work-tools .project-history {display:none}
-  .work-tools .creation-tools .video-trigger {border:0}
+  .studio-shell > nav>div:first-child span,.work-tools .project-history {display:none}
   .work-tools .studio-tools {gap:5px}
   .work-tools .workspace-switch button {padding:6px 7px}
   .work-tools button,.work-tools .language-menu {padding-inline:6px}
@@ -405,7 +404,27 @@ button, a, [role="button"] {
 .tool-glyph {background:#ffffff07;color:#ffb999;border-radius:6px;display:grid;place-items:center;font:13px var(--mono);width:24px;height:24px}
 .layer-toolbar select {max-width:39%}
 @media(max-width:380px) {
-  .work-tools .creation-tools .video-trigger {min-width:26px;padding:3px}
+  .work-tools .creation-tools .composition-trigger {min-width:26px;padding:3px}
   .work-tools .workspace-switch button {padding-inline:3px}
   .work-tools .workspace-switch {gap:1px}
 }
+
+.canvas-tools nav,.canvas-tools button {display:flex;align-items:center;justify-content:center;gap:4px}
+.canvas-tools nav {background:#101116;border:1px solid var(--edge);border-radius:8px;padding:2px}
+.canvas-tools button {border-radius:5px;padding:5px 7px;color:#acacb9;font-size:12px;white-space:nowrap}
+.canvas-tools button:hover {color:white;background:#ffffff0c}
+.canvas-tools button[aria-pressed=true] {color:#ffb99a;background:#342824}
+.canvas-tools button svg {flex-shrink:0}
+@media(max-width:1530px){.canvas-tools button span {display:none}}
+@media(max-width:820px){
+  .work-tools:has(.canvas-tools) .project-title,.work-tools:has(.canvas-tools)>button[title*="⌘"] {display:none}
+  .canvas-tools button {padding:4px}
+  .canvas-tools nav {gap:0}
+}
+@media(max-width:670px) {
+  .studio-shell>nav:has(.canvas-tools) {padding-bottom:43px;position:relative}
+  .canvas-tools {position:absolute;bottom:4px;left:6px;right:6px}
+  .canvas-tools button {flex:1;font-size:11px;padding:5px 0}
+  .canvas-tools button span {display:inline}
+}
+@media(max-width:490px){.canvas-tools button span {display:none}}

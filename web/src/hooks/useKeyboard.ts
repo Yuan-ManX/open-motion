@@ -1,3 +1,4 @@
+import { useComposition } from "../components/chat/videoSession.js";
 import { useEffect } from "react";
 import { useUiStore } from "../store/uiStore.js";
 import { useProjectStore } from "../store/projectStore.js";
@@ -33,7 +34,7 @@ export function useKeyboard() {
           t.tagName === "TEXTAREA" ||
           t.tagName === "SELECT" ||
           t.isContentEditable);
-      if (typing || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (useComposition.getState().entry || typing || e.defaultPrevented || document.querySelector("dialog[open]")) return;
 
       // Space key — toggle canvas pan mode (only when not typing)
       if (e.key === " " || e.code === "Space") {
