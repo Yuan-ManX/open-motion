@@ -30,6 +30,10 @@ export type Template = z.infer<typeof TemplateSchema>;
 export const CreateProjectInputSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   templateId: z.string().optional(),
+  artboard: z.object({
+    width: z.number().int().min(64).max(4096),
+    height: z.number().int().min(64).max(4096),
+  }).optional(),
 });
 
 /* ----------------------------- Projects ----------------------------- */
