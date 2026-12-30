@@ -3,7 +3,7 @@ import { useT } from "../../i18n/locale.js";
 import { RenderReview, type RenderSource } from "./RenderReview.js";
 import { authHeaders, getApiKey } from "../../api/auth.js";
 import { ExportVideoInputSchema, previewTiming, videoExportDefaults, videoDurationMs } from "@openmotion/shared";
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
 import * as api from "../../api/endpoints.js";
@@ -14,7 +14,6 @@ type CodeFormat = "css" | "json" | "react" | "framer";
 
 export function ExportDialog() {
   const tr = useT();
-  const dialog=useRef<HTMLDialogElement>(null);
   const open = useUiStore((s) => s.exportOpen);
   const setOpen = useUiStore((s) => s.setExportOpen);
   const health = useUiStore((s) => s.health);
@@ -307,12 +306,6 @@ export function ExportDialog() {
     }
   };
 
-  useLayoutEffect(()=>{
-    const el=dialog.current;
-    if(!el || !open)return;
-    el.showModal();
-    return ()=>el.close();
-  },[open]);
   if (!open) return null;
 
   const inputCls =
@@ -326,9 +319,8 @@ export function ExportDialog() {
     }`;
 
   return (
-    <dialog ref={dialog} aria-label={tr("Export")}
-      className="fixed inset-0 m-0 h-full w-full max-h-none max-w-none p-0 border-0 text-inherit flex items-center justify-center bg-black/60"
-      onCancel={e=>{e.preventDefault();setOpen(false);}}
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
       onClick={() => setOpen(false)}
     >
       <div
@@ -641,6 +633,6 @@ export function ExportDialog() {
           </section>
         </div>
       </div>
-    </dialog>
+    </div>
   );
 }
