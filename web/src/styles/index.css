@@ -156,7 +156,6 @@ button, a, [role="button"] {
 .tool-picker:is(:hover,:focus-within){background:var(--panel3);color:var(--accent)}
 .agent-panel {background:linear-gradient(180deg,#1c1b20,var(--panel) 35%)}
 .agent-panel textarea:focus {outline:1px solid #ff956f99;outline-offset:3px}
-.motion-start {position:absolute;inset:0;z-index:2;display:flex;overflow:auto;overscroll-behavior:contain;cursor:default;background:radial-gradient(ellipse at 50% 34%,#3923278a,transparent 64%);container-type:inline-size}
 @media(max-width:1023px){
   .editor-layout > .w-12,.stage-layout > .w-8,.editor-layout > .studio-divider {display:none}
   .drawer-shade {position:absolute;inset:0;z-index:30;background:#04060a85;backdrop-filter:blur(3px)}
@@ -222,11 +221,8 @@ button, a, [role="button"] {
 @container (max-width:640px){.canvas-tools > span:first-child {display:none}}
 
 /* Agent studies and live turn controls */
-.agent-start {padding:clamp(12px,4vh,48px) 0 8px; text-align:center}
-.agent-signal {display:flex;height:38px;align-items:center;justify-content:center;gap:3px;margin-bottom:13px}
-.agent-signal i {width:2px;border-radius:4px;background:linear-gradient(#ffdbbe,#ff8655);transform:scaleY(.65)}
-.agent-start h3 {font-size:16px;font-weight:550;letter-spacing:-.025em;overflow-wrap:anywhere}
-.agent-start p {font-size:12px;color:#a0a1ae;margin:4px 0 22px}
+.agent-start {padding:0 0 8px;text-align:left}
+.agent-start h3 {font-size:12px;font-weight:500;color:#b2b2be;margin-bottom:10px}
 .agent-study {display:flex;align-items:center;border:1px solid var(--edge);border-radius:12px;margin-top:8px;background:linear-gradient(100deg,#212228,#191a1f);transition:border-color .2s,background .2s}
 .agent-study:is(:hover,:focus-within) {border-color:#ffab8666;background:#25242a}
 .agent-study button:first-child {flex:1;min-width:0;display:flex;align-items:center;text-align:left;padding:9px;gap:11px}
@@ -281,14 +277,12 @@ button, a, [role="button"] {
 .run-actions button:disabled,.run-stop:disabled {opacity:.46}
 .run-actions button:enabled:hover,.run-stop:enabled:hover {filter:brightness(1.18)}
 @media(prefers-reduced-motion:no-preference) {
-  .agent-signal i {animation:agent-level 2.4s ease-in-out infinite alternate}
   .run-beacon {animation:agent-pulse .9s ease infinite alternate}
   .agent-study:is(:hover,:focus-within) i {animation:study-enter .75s ease-in-out both}
   .agent-study:is(:hover,:focus-within) .study-0 i {animation-name:study-bounce}
   .agent-study:is(:hover,:focus-within) i:nth-child(2) {animation-delay:.08s}
   .agent-study:is(:hover,:focus-within) i:last-child {animation-delay:.16s}
 }
-@keyframes agent-level {0%,100% {transform:scaleY(.36)} 50% {transform:scaleY(1)}}
 @keyframes agent-pulse {to {opacity:.36}}
 @keyframes study-enter {0% {opacity:0;transform:translateX(-12px) scale(.65)} 65% {transform:translateX(1px)}}
 @keyframes study-bounce {0% {transform:translateY(-24px)} 38%,78% {transform:translateY(4px) scaleY(.8)} 56% {transform:translateY(-9px)}}
@@ -344,14 +338,13 @@ button, a, [role="button"] {
 .agent-compose [title="Select model"] span.truncate {max-width:90px}
 
 /* Shared project header and contextual inspector */
-.work-tools,.work-tools .creation-tools,.tool-strip,.panel-crumb,.scene-context :is(label,nav) {
+.work-tools,.tool-strip,.panel-crumb,.scene-context :is(label,nav) {
   display:flex;align-items:center;gap:6px;min-width:0
 }
 .work-tools {flex:1;gap:9px}
 .work-tools .project-title {font-size:13px;font-weight:500;color:#d5d6e0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;max-width:18vw}
 .work-tools .project-title:not(:empty) {border-left:1px solid var(--edge);padding-left:12px}
 .work-tools .studio-tools {margin-left:auto;gap:9px}
-.work-tools .creation-tools {gap:0;flex:none}
 .work-tools>button,.work-tools .project-history button {height:30px;flex:none}
 .work-tools .project-history {flex:none}
 .work-tools .project-export {order:2;font-weight:600}
@@ -373,20 +366,15 @@ button, a, [role="button"] {
 .scene-context nav {margin-top:7px;gap:4px}
 .scene-context nav button {flex:1;background:#ffffff06;color:#dedee6}
 .scene-context nav span {display:none}
-.motion-start section {width:min(740px,92%,95dvh)}
-.motion-start .study-open button {font-size:12px}
 @media(max-width:1270px) {
   .work-tools .workspace-switch span,.work-tools>button span,.work-tools .project-help {display:none}
   .work-tools,.work-tools .studio-tools {gap:6px}
 }
 @media(max-width:1000px) {
-  .work-tools .creation-tools button span:last-child,.work-tools .project-title {display:none}
-  .work-tools .creation-tools button {height:30px;font:13px var(--mono);min-width:33px}
 }
 @media(max-width:760px){
   .studio-shell > nav {height:auto;min-height:49px;flex-wrap:wrap;column-gap:6px;padding-inline:8px}
-  .studio-shell > nav>div:first-child span,.work-tools .creation-tools .draft-trigger,.work-tools .project-history {display:none}
-  .work-tools .creation-tools .video-trigger {border:0}
+  .studio-shell > nav>div:first-child span,.work-tools .project-history {display:none}
   .work-tools .studio-tools {gap:5px}
   .work-tools .workspace-switch button {padding:6px 7px}
   .work-tools button,.work-tools .language-menu {padding-inline:6px}
@@ -405,7 +393,140 @@ button, a, [role="button"] {
 .tool-glyph {background:#ffffff07;color:#ffb999;border-radius:6px;display:grid;place-items:center;font:13px var(--mono);width:24px;height:24px}
 .layer-toolbar select {max-width:39%}
 @media(max-width:380px) {
-  .work-tools .creation-tools .video-trigger {min-width:26px;padding:3px}
   .work-tools .workspace-switch button {padding-inline:3px}
   .work-tools .workspace-switch {gap:1px}
+}
+
+/* Keep project actions and creative tools in the same place across projects. */
+.workspace-brand>span {padding-right:14px;border-right:1px solid var(--edge)}
+.library-trigger,.work-tools .new-canvas,.workspace-tools,.workspace-tools button,.agent-expand {
+  display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;
+  height:30px;padding:0 10px;font:500 12px var(--sans);border-radius:7px
+}
+.library-trigger,.work-tools .new-canvas,.agent-expand {background:#ffffff08;color:#d0d0d9;border:1px solid var(--edge)}
+.work-tools .new-canvas {color:#ffc0a0}
+.workspace-tools {flex:none;margin-left:auto;height:35px;gap:2px;padding:2px;background:#0e0f13;border:1px solid var(--edge);border-radius:9px}
+.workspace-tools button {height:29px;color:#d0d0d9}
+.workspace-tools button svg {color:#a3a4b3}
+.workspace-tools button:enabled:hover,.library-trigger:is(:hover,[aria-expanded=true]),.new-canvas:enabled:hover,.agent-expand:hover {background:#392923;color:#ffb598}
+.workspace-tools button:hover svg {color:inherit}
+.work-tools :disabled,.starter-clips button:disabled {opacity:.48;cursor:default}
+.drawer-shade {position:absolute;inset:0;z-index:30;background:#04060a85}
+.editor-layout>.library {position:absolute;inset:0 auto 0 0;z-index:33;width:min(320px,96vw)!important;box-shadow:15px 0 40px #0006}
+.library-filter button {white-space:nowrap}
+.agent-expand {height:26px;font-size:11px}
+.chat-heading {min-height:46px}
+.agent-chat[data-starting=true]>form {order:-1;border-top:none;padding:14px 14px 4px}
+.agent-chat[data-starting=true] .agent-compose {background:linear-gradient(140deg,#24242c,#1c1d24)}
+.agent-chat .agent-compose textarea {min-height:44px}
+.agent-chat[data-starting=true] .agent-compose textarea {min-height:96px}
+.agent-chat:is([data-starting=true],.editor-layout[data-docked=true] .agent-chat) form .bottom-full {
+  top:calc(100% + 5px);bottom:auto;max-height:min(45dvh,340px);margin:0
+}
+.agent-chat .agent-compose [aria-haspopup] .truncate {max-width:100px}
+.agent-chat .agent-compose textarea:focus {outline:none}
+.agent-chat .agent-compose:focus-within {border-color:#ff996d99;box-shadow:0 0 0 2px #ff97660a}
+.empty-layer-actions {
+  display:flex;align-items:center;gap:5px;position:absolute;z-index:3;top:50%;left:50%;transform:translate(-50%,-50%);
+  padding:5px;border-radius:12px;background:#1b1c22eb;border:1px solid #ffffff18;box-shadow:0 9px 22px #0004
+}
+.empty-layer-actions button {display:flex;align-items:center;gap:6px;min-height:35px;padding:6px 12px;border-radius:7px;color:#d9d8e0;font-size:12px}
+.empty-layer-actions button svg {color:#ffb08b}
+.empty-layer-actions button:hover {background:#353640;color:white}
+.canvas-header {container:canvas-header / inline-size}
+@container canvas-header (max-width:720px){
+  .canvas-tools {gap:4px;padding-inline:5px}
+  .canvas-tools>span:first-child {display:none}
+  .canvas-tools>.ml-auto {gap:2px}
+  .canvas-tools button {min-width:24px;padding-inline:4px}
+  .canvas-tools .canvas-dimension input {width:40px}
+  .insert-tools {padding-inline:5px}
+}
+@container canvas-header (max-width:625px){
+  .canvas-tools {flex-wrap:wrap;justify-content:center;gap:3px}
+  .canvas-tools>.ml-auto {display:contents}
+  .canvas-tools>.ml-auto>* {flex:none}
+  .canvas-tools button {min-height:26px;min-width:24px;padding-inline:3px}
+  .insert-tools>button span {display:none}
+}
+.empty-timeline {padding:9px 16px 12px;background:#15161c;border-top:1px solid var(--edge)}
+.empty-timeline header {display:flex;align-items:center;gap:8px;font-size:12px;color:#aaabb9;margin-bottom:9px}
+.empty-timeline header svg {color:#ffad86}
+.empty-timeline header strong {font-weight:550;color:#dedee6}
+.empty-timeline header small {font:11px var(--mono)}
+.empty-timeline header span {margin-left:auto}
+.starter-clips {
+  display:grid;grid-template-columns:repeat(5,minmax(126px,1fr));gap:10px;
+  overflow-x:auto;overscroll-behavior:contain;scrollbar-width:thin
+}
+.starter-clips button {
+  border:1px solid #ffffff15;border-radius:8px;overflow:hidden;min-width:0;
+  background:#202127;transition:border-color .18s,color .18s
+}
+.starter-clips button:hover,.starter-clips button:focus-visible {border-color:#ffac82a6;color:#ffb28f}
+.starter-clips .scene-poster {
+  display:block;position:relative;background:#0e0e14;overflow:hidden;isolation:isolate;
+  height:clamp(66px,11dvh,136px);pointer-events:none
+}
+.starter-clips .clip-name {display:flex;align-items:center;justify-content:space-between;padding:5px 10px;font-size:12px}
+.starter-clips .clip-name small {font:11px var(--mono);color:#a3a4b2}
+@media(prefers-reduced-motion:no-preference){
+  .starter-clips .scene-poster {transition:filter .24s ease}
+  .starter-clips button:hover .scene-poster {filter:brightness(1.22)}
+}
+@media(max-width:1410px){
+  .work-tools .workspace-switch span,.work-tools>button[data-search] span,.work-tools .project-help {display:none}
+  .workspace-switch button:first-child[aria-pressed=false] span {display:inline}
+  .work-tools .project-title {max-width:10vw}
+}
+@media(max-width:1180px){
+  .workspace-brand>span,.work-tools .project-title {display:none}
+  .workspace-tools button {padding-inline:6px}
+}
+@media(max-width:1023px){
+  .studio-shell>nav {height:auto;min-height:86px;position:relative;gap:5px;flex-wrap:nowrap;padding:6px 8px 46px}
+  .workspace-tools {position:absolute;bottom:5px;left:8px;right:8px}
+  .workspace-tools button {flex:1}
+  .editor-layout[data-docked=true] {flex-direction:column}
+  .editor-layout[data-docked=true]>.agent-panel {
+    position:relative;inset:auto;z-index:25;width:100%!important;max-width:none;
+    box-shadow:none;border-bottom:1px solid var(--edge)
+  }
+  .editor-layout[data-docked=true] .chat-heading {min-height:34px;padding:4px 11px;border:0}
+  .editor-layout[data-docked=true] .agent-chat>:not(.agent-thread,form),
+  .editor-layout[data-docked=true] .agent-thread:has(>.agent-start:only-child),
+  .editor-layout[data-docked=true] .agent-thread:empty {display:none}
+  .editor-layout[data-docked=true] .agent-thread {max-height:10dvh;flex:none;padding:5px 8px}
+  .editor-layout[data-docked=true] .agent-chat>form {border:0;padding:0 9px 8px}
+  .editor-layout[data-docked=true] .agent-compose textarea {min-height:40px;max-height:11dvh!important}
+  .editor-layout[data-docked=true] .agent-thread>div {font-size:12px;padding:4px 8px}
+  .editor-layout[data-docked=true] .agent-chat .agent-compose .relative>.absolute {position:fixed;inset:160px auto auto 10px}
+  .editor-layout[data-docked=true] .timeline-dock {max-height:22dvh}
+  .editor-layout[data-docked=true] .studio-divider {display:none}
+  .empty-timeline {padding:6px 8px 8px}
+  .empty-timeline header {margin-bottom:6px}
+  .starter-clips {grid-template-columns:repeat(5,minmax(115px,1fr));gap:6px}
+  .starter-clips .scene-poster {height:clamp(46px,9dvh,86px)}
+  .starter-clips .clip-name {padding:3px 7px;font-size:11px}
+}
+@media(max-width:620px){
+  .work-tools>button[data-search],.workspace-brand>img {display:none}
+  .workspace-brand .library-trigger,.work-tools .new-canvas {padding:0 6px}
+  .empty-layer-actions {padding:4px;gap:1px}
+  .empty-layer-actions button {padding:6px;gap:4px;font-size:11px}
+  .workspace-tools button {font-size:11px;padding-inline:4px}
+  .work-tools,.work-tools .studio-tools {gap:4px}
+}
+@media(max-width:470px){
+  .workspace-switch button:first-child[aria-pressed=false] svg {display:none}
+  .library-trigger svg {display:none}
+  .studio-shell>nav {padding-inline:5px;gap:4px}
+  .work-tools .workspace-switch button {padding:5px}
+  .work-tools .workspace-switch {gap:1px}
+  .workspace-brand .library-trigger,.work-tools .new-canvas,.work-tools button.project-export {padding-inline:4px;font-size:11px}
+}
+@media(max-width:374px){
+  .workspace-tools button svg {display:none}
+  .work-tools .workspace-switch button {padding-inline:2px}
+  .work-tools .language-menu {font-size:10px;padding-inline:2px}
 }

@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import type { MotionComponent, MotionProject, MotionSpec } from "@openmotion/shared";
+import type { MotionComponent, MotionProject, MotionSpec, VideoScript } from "@openmotion/shared";
+import { apiPost } from "../api/client.js";
 import * as api from "../api/endpoints.js";
 import { useUiStore } from "./uiStore.js";
 
@@ -187,6 +188,51 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     });
   },
 }));
+
+// The first edit and the first Agent turn can arrive in the same frame.
+// Share their project, and never replace a project opened while awaiting the API.
+let creating: { request: number; promise: Promise<string> } | undefined;
+
+export function ensureCanvasProject(sample?: VideoScript): Promise<string> {
+  const state = useProjectStore.getState();
+  if (state.projectId && !sample) return Promise.resolve(state.projectId);
+  if (creating?.request === loadRequestId && !sample) return creating.promise;
+  if (state.loading || state.projectId) return Promise.reject(new Error("Project changed."));
+
+  const request = ++loadRequestId;
+  const artboard = useUiStore.getState().canvasSize;
+  useProjectStore.setState({ loading: true, historyError: "" });
+  const promise = (async () => {
+    try {
+      const spec = sample
+        ? await apiPost<MotionSpec>("/chat/video/create", sample)
+        : (await api.createProject({ name: "Untitled motion", artboard })).spec as MotionSpec;
+      if (request !== loadRequestId || useProjectStore.getState().projectId) {
+        throw new Error("Project changed.");
+      }
+      const { project, components } = spec;
+      const ui = useUiStore.getState();
+      useProjectStore.setState({ projectId: project.id, project, components, past: [], future: [] });
+      if (sample) {
+        ui.setCanvasSize({
+          width: Number(project.tokens.artboardWidth),
+          height: Number(project.tokens.artboardHeight),
+        });
+        useUiStore.setState({ rightPanelTab: "layers", rightPanelCategory: "design" });
+        ui.triggerFitToScreen();
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          ui.setPlayheadMs(Math.round(Number(project.globalTiming.totalDurationMs) * .65));
+        } else ui.triggerReplay();
+      }
+      return project.id;
+    } finally {
+      if (request === loadRequestId) useProjectStore.setState({ loading: false });
+      if (creating?.request === request) creating = undefined;
+    }
+  })();
+  creating = { request, promise };
+  return promise;
+}
 
 // Keep the active target valid across project loads, undo and Agent deletions.
 useProjectStore.subscribe((current, previous) => {

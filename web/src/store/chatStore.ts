@@ -891,9 +891,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
 // Project switches can happen while the chat panel is unmounted.
 useProjectStore.subscribe((current, previous) => {
   if (current.projectId === previous.projectId) return;
-  historyRequestId++;
   useChatStore.getState().abort();
-  useChatStore.setState({ messages: [], toolActivity: [], error: null, planProgress: null, provider: null });
+  resetConversationView();
 });
 
 // Invalidate in-flight history reads before clearing Agent-derived UI state.

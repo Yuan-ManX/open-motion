@@ -136,7 +136,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   health: null,
   replayTrigger: 0,
   hiddenIds: new Set<string>(),
-  canvasSize: { width: 640, height: 360 },
+  canvasSize: { width: 960, height: 540 },
   playbackSpeed: 1,
   chatWidth: 328,
   rightPanelTab: "layers",
