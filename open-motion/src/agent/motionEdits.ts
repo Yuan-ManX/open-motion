@@ -1,11 +1,13 @@
-import { EasingPresetSchema, MotionDraftSchema, type DraftTrack, type MotionDraft, type Pose } from "@openmotion/shared";
+import { BlendModeSchema, EasingPresetSchema, MotionDraftSchema, type DraftTrack, type MotionDraft, type Pose } from "@openmotion/shared";
 import { z } from "zod";
+import { readBlend } from "./blend.js";
 
 const poseEdit=z.strictObject({
   x:z.number().optional(),y:z.number().optional(),scale:z.number().optional(),
   rotate:z.number().optional(),opacity:z.number().optional(),
 });
 const trackEdit=z.strictObject({
+  blend:BlendModeSchema.optional(),
   ease:EasingPresetSchema.optional(),
   frames:MotionDraftSchema.shape.tracks.element.shape.frames.optional(),
   color:z.string().optional(), accent:z.string().optional(), text:z.string().optional(),
@@ -19,7 +21,7 @@ A keyframe is [timePercent,x,y,scale,rotate,opacity].`;
 export function editInstructions(pose:boolean) {
   return instructions+(pose ? `
 Change only the specified pose. Allowed numeric keys: x,y,scale,rotate,opacity. Preserve its time. Example: {"y":-40,"scale":1.15}.` : `
-Allowed keys: ease, frames. For non-target tracks you may also change six-digit color and accent,
+Allowed keys: ease, frames. For non-target tracks you may also change blend (${BlendModeSchema.options.join(", ")}), six-digit color and accent,
 and for text tracks text, font size 5..260 or weight 100..900. Do not change the name, kind, box or duration.
 Ease may be linear, smooth, ease-in-out, ease-out-cubic, snappy or back.
 If editing frames include all 2..16 frames in order between 0 and 100, separated by at least 0.25.
@@ -37,7 +39,7 @@ export function mergeMotionEdit(previous:MotionDraft,index:number,pose:number|un
     updated={...track,frames};
   } else {
     const patch=trackEdit.parse(value);
-    if(track.kind==="target" && (patch.color || patch.accent)) throw new Error("Targets only accept timing and easing.");
+    if(track.kind==="target" && (patch.color || patch.accent || patch.blend)) throw new Error("Targets only accept timing and easing.");
     if(track.kind!=="text" && ["text","font","weight"].some(k=>Object.hasOwn(patch,k))) {
       throw new Error("Only text tracks accept typography.");
     }
@@ -63,7 +65,12 @@ export function localMotionEdit(prompt:string,track:DraftTrack,pose?:number) {
   if(pose!==undefined) return localPose(prompt);
   const patch:z.infer<typeof trackEdit>={};
   const label=prompt.match(/["“「]([^"”」\n]+)["”」]/);
-  const command=label?prompt.replace(label[0],""):prompt;
+  let command=(label?prompt.replace(label[0],""):prompt).normalize("NFKC");
+  const blend=readBlend(command);
+  if(blend){
+    patch.blend=blend.mode;
+    command=command.replace(blend.token,"");
+  }
   if(label && track.kind==="text") patch.text=label[1];
   const color=command.match(/#[a-f\d]{6}\b/i)?.[0];
   if(color) patch.color=color;
