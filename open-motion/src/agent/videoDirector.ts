@@ -1,4 +1,5 @@
 import { compositingGuide, effectGuide } from "./effectDirection.js";
+import { layerGuide } from "./layerDirection.js";
 import { changeSpatial, framingObservation, spatialCommand, spatialGuide } from "./spatialDirection.js";
 import { z } from "zod";
 import { spatialDefaults, VideoSceneSchema, VideoScriptSchema, sampleVideo, styleScene, type VideoScene, type VideoScript } from "@openmotion/shared";
@@ -12,6 +13,7 @@ Every scene must have title, frames, accent (#rrggbb), kind and caption.
 ${effectGuide}
 ${compositingGuide}
 Motion tracks also accept optional blend using the same blend modes.
+${layerGuide}
 Optional transition into a scene: cut, fade (through black), wipe or curtain. Preserve transitions unless asked to change them.
 Except on motion scenes, optional typography.title and typography.caption may each contain x,y (center percentages 0-100), size (10-160 px), face (sans, serif, mono), color (#rrggbb), entrance (rise, focus, reveal, spring), enterMs (integer duration up to 60% of the shot). Preserve typography and stagger unless asked.
 signal: kinetic headline.

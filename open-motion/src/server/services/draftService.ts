@@ -1,13 +1,14 @@
 import { directSequence, SequenceError } from "../../agent/sequenceDirector.js";
 import { z } from "zod";
-import { type SequenceRequest, compileDraft, MotionDraftSchema, MotionSpecSchema, type MotionSpec } from "@openmotion/shared";
+import { type SequenceRequest, compileDraft, matchesDraftSource, readDraftSource, MotionDraftSchema, MotionSpecSchema, type MotionSpec } from "@openmotion/shared";
 import { directMotion, validateScope } from "../../agent/motionDraft.js";
+import { layerPrefix } from "../../agent/layerDirection.js";
 import { clearMemory } from "../../agent/memory/store.js";
 import { providerMode } from "../../config.js";
 import { getDb } from "../../db/index.js";
 import { addMessage } from "../../db/repositories/messages.js";
 import { createProject, getProjectSpec } from "../../db/repositories/projects.js";
-import { restoreSnapshot } from "../../db/repositories/versions.js";
+import { restoreSnapshot, saveVersion } from "../../db/repositories/versions.js";
 import { HttpError } from "../middleware/error.js";
 import { isChatActive, resolveProvider } from "./chatService.js";
 
@@ -23,16 +24,21 @@ export const DraftRequest = scope.extend({
   model: z.string().max(160).optional(),
 });
 export const ApplyDraft = scope.extend({
+  revise:z.boolean().optional(),
   draft: MotionDraftSchema,
   expected: MotionSpecSchema.optional(),
 });
 
-function readScope(input: z.infer<typeof scope>) {
+function readScope(input: z.infer<typeof scope>,revise=false) {
   const { projectId, targetIds } = input;
   const spec = projectId ? getProjectSpec(projectId) : null;
   if (projectId && !spec) throw new HttpError(404,"Project not found.");
   if (projectId && isChatActive(projectId)) throw new HttpError(409,"Wait for the active Agent turn.");
-  if (spec?.components.length && !targetIds.length) throw new HttpError(409,"Select layers or create a separate project.");
+  if(revise){
+    const source=spec && readDraftSource(spec.project.tokens);
+    if(!spec || targetIds.length || !source || !matchesDraftSource(spec,source))
+      throw new HttpError(409,"The canvas changed. Close and reopen the draft.");
+  }else if (spec?.components.length && !targetIds.length) throw new HttpError(409,"Select layers or create a separate project.");
   const targets = targetIds.map(id => {
     const layer = spec?.components.find(item => item.id === id);
     if (!layer) throw new HttpError(409,"Selection changed. Reopen the draft.");
@@ -56,11 +62,16 @@ export async function generateDraft(input: z.infer<typeof DraftRequest>, signal:
   const track=input.trackIndex===undefined?undefined:input.previous?.tracks[input.trackIndex];
   if(input.trackIndex!==undefined && !track) throw new HttpError(400,"Select an existing track.");
   if(input.poseIndex!==undefined && !track?.frames[input.poseIndex]) throw new HttpError(400,"Select an existing keyframe.");
-  const provider = providerMode() === "mock" ? null : await resolveProvider(input.model);
+  const layerEdit=!!track && input.poseIndex===undefined && layerPrefix.test(input.prompt);
+  const provider = layerEdit || providerMode() === "mock" ? null : await resolveProvider(input.model);
   try {
     return await directMotion(provider,input.prompt,targets,input.previous,signal,input.trackIndex,input.poseIndex);
-  } catch {
+  } catch(err) {
     if (signal.aborted) throw new HttpError(408,"Draft cancelled or timed out.");
+    if(layerEdit){
+      if(err instanceof Error && err.message.startsWith("No changes."))throw new HttpError(422,"No changes. Try another direction.");
+      throw new HttpError(422,"Try Layer: Radial 12 radius 90 + Glow 6. Use 2–24 copies and up to 96 layers per scene.");
+    }
     if(!provider && track) throw new HttpError(422,input.poseIndex!==undefined
       ? "Use a new pose such as X 40, Y -20, scale 1.2, opacity 80%. Keep at least one layer moving."
       : "Try Reverse, Pulse, Spin or Smooth. Keep at least one layer moving.");
@@ -69,7 +80,7 @@ export async function generateDraft(input: z.infer<typeof DraftRequest>, signal:
 }
 
 export function applyDraft(input: z.infer<typeof ApplyDraft>) {
-  const { spec } = readScope(input);
+  const { spec } = readScope(input,input.revise);
   const {draft,targetIds,expected} = input;
   if (spec && expected?.project.id !== spec.project.id) throw new HttpError(409,"Review the current project first.");
   try {
@@ -86,13 +97,25 @@ export function applyDraft(input: z.infer<typeof ApplyDraft>) {
     const { project, components } = original;
     const width = Number(project.tokens.artboardWidth) || 640;
     const height = Number(project.tokens.artboardHeight) || 360;
-    const layers = compileDraft(draft,project.id,components,targetIds,width,height);
-    const tokens = {...project.tokens,artboardWidth:width,artboardHeight:height};
+    const layers = compileDraft(draft,project.id,input.revise?[]:components,targetIds,width,height);
+    if(input.revise){
+      saveVersion(project.id,"Before layer revision");
+      const prior=components.slice();
+      for(const layer of layers){
+        const index=prior.findIndex(c=>c.name===layer.name);
+        if(index<0)continue;
+        const [match]=prior.splice(index,1);
+        layer.id=match.id;
+        layer.createdAt=match.createdAt;
+      }
+    }
+    const tokens = {...project.tokens,artboardWidth:width,artboardHeight:height,
+      ...(!targetIds.length && !project.tokens.videoSource?{draftSource:JSON.stringify(draft)}:{})};
     const saved = restoreSnapshot(project.id,{project:{...project,tokens},components:layers},spec ? expected : original);
     if (!saved) throw new HttpError(409,"Project changed since preview. Reopen the draft to continue.");
     result = saved;
-    addMessage(project.id,{role:"user",content:input.prompt});
-    addMessage(project.id,{role:"assistant",content:`Applied “${draft.title}” · ${draft.tracks.length} ${targetIds.length ? "animated" : "new"} layers · ${draft.durationMs}ms`});
+    if(!input.revise)addMessage(project.id,{role:"user",content:input.prompt});
+    addMessage(project.id,{role:"assistant",content:`Applied “${draft.title}” · ${targetIds.length || layers.length} ${targetIds.length ? "animated" : input.revise ? "updated" : "new"} layers · ${draft.durationMs}ms`});
     db.exec("RELEASE apply_motion_draft");
   } catch (err) {
     db.exec("ROLLBACK TO apply_motion_draft");

@@ -1,12 +1,15 @@
 import { BlendModeSchema, EasingPresetSchema, MotionDraftSchema, type DraftTrack, type MotionDraft, type Pose } from "@openmotion/shared";
 import { z } from "zod";
 import { readBlend } from "./blend.js";
+import { layerCommand, layerGuide, layerPrefix } from "./layerDirection.js";
 
 const poseEdit=z.strictObject({
   x:z.number().optional(),y:z.number().optional(),scale:z.number().optional(),
   rotate:z.number().optional(),opacity:z.number().optional(),
 });
 const trackEdit=z.strictObject({
+  repeat:MotionDraftSchema.shape.tracks.element.shape.repeat.nullable(),
+  finish:MotionDraftSchema.shape.tracks.element.shape.finish.nullable(),
   blend:BlendModeSchema.optional(),
   ease:EasingPresetSchema.optional(),
   frames:MotionDraftSchema.shape.tracks.element.shape.frames.optional(),
@@ -23,6 +26,7 @@ export function editInstructions(pose:boolean) {
 Change only the specified pose. Allowed numeric keys: x,y,scale,rotate,opacity. Preserve its time. Example: {"y":-40,"scale":1.15}.` : `
 Allowed keys: ease, frames. For non-target tracks you may also change blend (${BlendModeSchema.options.join(", ")}), six-digit color and accent,
 and for text tracks text, font size 5..260 or weight 100..900. Do not change the name, kind, box or duration.
+${layerGuide} Supply the full repeat or finish object for a change. Set the corresponding field to null to remove it.
 Ease may be linear, smooth, ease-in-out, ease-out-cubic, snappy or back.
 If editing frames include all 2..16 frames in order between 0 and 100, separated by at least 0.25.
 Example: {"ease":"smooth","frames":[[0,0,30,1,0,0],[45,0,0,1,0,1],[100,0,0,1,0,1]]}.`);
@@ -38,12 +42,16 @@ export function mergeMotionEdit(previous:MotionDraft,index:number,pose:number|un
     frames[pose]=[at,patch.x??x,patch.y??y,patch.scale??scale,patch.rotate??rotate,patch.opacity??opacity];
     updated={...track,frames};
   } else {
-    const patch=trackEdit.parse(value);
-    if(track.kind==="target" && (patch.color || patch.accent || patch.blend)) throw new Error("Targets only accept timing and easing.");
+    const {repeat,finish,...patch}=trackEdit.parse(value);
+    if(track.kind==="target" && (patch.color || patch.accent || patch.blend || repeat!==undefined || finish!==undefined)) throw new Error("Targets only accept timing and easing.");
     if(track.kind!=="text" && ["text","font","weight"].some(k=>Object.hasOwn(patch,k))) {
       throw new Error("Only text tracks accept typography.");
     }
     updated={...track,...patch};
+    if(repeat===null)delete updated.repeat;
+    else if(repeat)updated.repeat=repeat;
+    if(finish===null)delete updated.finish;
+    else if(finish)updated.finish=finish;
   }
   if(JSON.stringify(track)===JSON.stringify(updated)) throw new Error("No changes. Try different values.");
   const tracks=previous.tracks.slice();
@@ -63,6 +71,7 @@ function localPose(prompt:string) {
 
 export function localMotionEdit(prompt:string,track:DraftTrack,pose?:number) {
   if(pose!==undefined) return localPose(prompt);
+  if(layerPrefix.test(prompt.trim()) || /^(?:repeat|重复|繰り返し|반복|repetir)\s/iu.test(prompt))return layerCommand(prompt,track);
   const patch:z.infer<typeof trackEdit>={};
   const label=prompt.match(/["“「]([^"”」\n]+)["”」]/);
   let command=(label?prompt.replace(label[0],""):prompt).normalize("NFKC");
