@@ -11,3 +11,4 @@ export * from "./spatialPainter.js";
 export * from "./preview.js";
 export * from "./effectMask.js";
 export * from "./compositing.js";
+export * from "./layerDesign.js";
