@@ -59,7 +59,7 @@
 .video-strip button[data-over=true] {box-shadow:inset 3px 0 var(--accent)}
 .video-strip button:active {cursor:grabbing}
 .video-strip button :is(b,small) {padding-inline:4px;text-align:left}
-:is(.video-strip,.type-shots,.fx-looks) .scene-poster {display:block;background:#090a0d;pointer-events:none;position:relative;isolation:isolate;height:clamp(46px,8vh,85px);margin-bottom:6px;overflow:hidden;border-radius:4px}
+:is(.video-strip,.type-shots,.fx-looks,.look-import) .scene-poster {display:block;background:#090a0d;pointer-events:none;position:relative;isolation:isolate;height:clamp(46px,8vh,85px);margin-bottom:6px;overflow:hidden;border-radius:4px}
 .scene-poster>span {overflow:hidden;position:absolute;left:50%;top:50%;text-align:left}
 .video-scope,.save-copy {display:flex;align-items:center;gap:7px}
 .video-scope {justify-content:space-between}
@@ -289,7 +289,7 @@ dialog.video-workspace::backdrop {background:#060609ce;backdrop-filter:blur(10px
 .fx-adjust {border-block:1px solid var(--edge);padding:13px 0;display:grid;gap:12px}
 .fx-adjust input[type=range] {width:100%}
 .fx-adjust input[type=color] {width:28px;height:24px;background:none}
-.fx-curve {height:74px;position:relative;margin:6px 8px;
+.fx-curve {height:74px;position:relative;margin:9px 16px;
   background:repeating-linear-gradient(90deg,#ffffff0b 0 1px,transparent 1px 12.5%),
     repeating-linear-gradient(#ffffff0b 0 1px,transparent 1px 25%),#0e0f14;border:1px solid #ffffff10}
 .fx-curve svg {width:100%;height:100%}
@@ -319,6 +319,13 @@ dialog.video-workspace::backdrop {background:#060609ce;backdrop-filter:blur(10px
 
 .fx-guide {position:absolute;inset:0;pointer-events:none;z-index:5}
 .shot-player[data-playing=true] .fx-guide {display:none}
+.effect-studio .fx-guide .fx-light {
+  pointer-events:auto;touch-action:none;cursor:ew-resize;position:absolute;translate:-50% -50%;
+  width:40px;height:40px;padding:0;border-radius:50%;background:#092520bf;color:#c2fff3;
+  border:2px solid #8afce2;box-shadow:0 0 0 5px #001d2440;font:24px/1 var(--mono);
+}
+.effect-studio .fx-guide .fx-light:is(:hover,:focus-visible,:active) {background:#7ce6d5;color:#0c2321}
+.fx-guide .fx-light::after {content:"";position:absolute;inset:-12px}
 .fx-guide svg {position:absolute;width:100%;height:100%}
 .effect-studio .fx-guide button.mask-boundary {
   pointer-events:auto;touch-action:none;cursor:move;position:absolute;translate:-50% -50%;padding:0;
@@ -505,3 +512,53 @@ dialog.video-workspace[open]:has(.story-rail) {
 .video-workspace .scene-agent .draft-submit button {max-width:70%;white-space:normal}
 .video-workspace .draft-commit:has(.clip-cancel) {grid-template-columns:auto 1fr}
 .video-workspace .draft-commit .clip-cancel {background:var(--panel2);color:var(--text);padding-inline:15px}
+
+/* Keep the controls attached to the shot at all panel widths. */
+.effect-studio .look-shelf {display:grid;min-width:0;gap:8px;border:0;padding:0}
+.look-bar,.look-name,.fx-style,.fx-channels,.fx-params label,.fx-style .blend-control {
+  display:flex;align-items:center;gap:8px;min-width:0
+}
+.look-bar {flex-wrap:wrap;gap:4px}
+.effect-studio .look-bar button,.effect-studio .fx-channels button {
+  padding:6px 9px;font-size:11px;color:#aaaebc;background:transparent;border-radius:6px;box-shadow:none
+}
+.effect-studio :is(.look-bar,.fx-channels) button[aria-pressed=true] {background:#ff98651f;color:#ffb694}
+.effect-studio .look-bar button:hover,.effect-studio .fx-channels button:hover {background:#ffffff10;color:#fff}
+.effect-studio .look-bar .look-save {margin-left:auto;background:#22242c;color:#e8e9ee}
+.look-name input {flex:1;min-width:0;background:#101116;border:1px solid #ffffff22;padding:7px 10px;border-radius:6px;color:#eee}
+.look-shelf small {color:#b4b5c2;font-size:12px}
+.look-shelf small[role=alert] {color:#ff967c}
+.look-import {display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:#1d1f28;padding:8px;border-radius:8px}
+.look-import .scene-poster {width:80px;height:46px;margin:0}
+.look-import strong {margin-right:auto;font-size:12px}
+.look-import button:last-child {color:#ffc3a7}
+.look-bar button[title] {min-width:26px;background:#ffffff09}
+.look-shelf .look-card {position:relative;min-width:0}
+.effect-studio .look-card>button:first-child {display:block;width:100%;padding:4px 4px 6px;border:1px solid #ffffff0c;background:#1d1f28}
+.effect-studio .look-card>button:first-child[aria-pressed=true] {border-color:#ff9468;color:#ffc4a2;background:#ff925015}
+.effect-studio .look-card>button:first-child:hover {border-color:#ffffff55}
+.look-card button>span:last-child {display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.effect-studio .look-card .look-delete {position:absolute;right:4px;top:4px;border-radius:50%;padding:0;width:20px;height:20px;background:#090a0ccc}
+.look-confirm {display:flex;position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:#17181fee}
+.effect-studio .look-confirm button {padding:4px 8px}
+.look-confirm button:last-child {color:#ff967c}
+.fx-style .blend-control {flex:1;justify-content:space-between;gap:6px;color:#c6c8d4}
+.fx-style select {width:58%;padding:5px 8px;background:#24262f;color:#efeff4;border:1px solid #ffffff12;border-radius:6px;font-size:12px}
+.fx-style input[type=color] {padding:0;border:0}
+.fx-params {display:grid;gap:8px}
+.effect-studio .fx-params label {color:#bcbdc7;font-size:12px}
+.fx-params input[type=range] {flex:1;min-width:30px}
+.fx-params output {min-width:36px;text-align:right;color:#eee;font:11px var(--mono)}
+.fx-channels {margin-right:auto;gap:1px;border-radius:8px;padding:2px;background:#0d0e13}
+.fx-adjust[data-channel=position] :is(.fx-channels button[aria-pressed=true],.fx-header output) {color:#72dbca}
+.fx-adjust[data-channel=position] input[type=range] {accent-color:#72dbca}
+.effect-studio .fx-adjust[data-channel=position] .fx-curve button {border-color:#72dbca}
+.effect-studio .fx-adjust[data-channel=position] .fx-curve button[aria-pressed=true] {background:#72dbca}
+.effect-studio .fx-destinations {display:grid;gap:9px;min-width:0;border-top:1px solid var(--edge);padding:12px 0 0}
+.fx-destinations>div {display:flex;gap:4px;flex-wrap:wrap}
+.effect-studio .fx-destinations button {padding:6px 8px;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:11px}
+.effect-studio .fx-destinations button[aria-pressed=true] {color:#ffc3a7;background:#ff905223}
+@media(max-width:600px) {
+  .effect-studio .fx-looks {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .effect-studio .look-bar button {padding:6px 5px}
+}

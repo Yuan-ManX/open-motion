@@ -1,6 +1,6 @@
 import { useT } from "../../i18n/locale.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { effectCurves, effectNames, compileVideo, inspectSpatial, frameMs, videoFrames, type VideoScene, type VideoScript } from "@openmotion/shared";
+import { blendLabels, effectCurves, effectNames, compileVideo, inspectSpatial, frameMs, videoFrames, type VideoScene, type VideoScript } from "@openmotion/shared";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
 
 type Props = {
@@ -24,6 +24,9 @@ function describe(scene:VideoScene,key:string,tr:ReturnType<typeof useT>) {
   }
   if(key==="effects")return scene.effects?.map(fx=>[
     tr(effectNames[fx.kind]),fx.enabled===false?tr("Disabled"):fx.amount+"%",fx.color,fx.curve && tr(effectCurves[fx.curve]),
+    fx.blend && tr(blendLabels[fx.blend]),fx.size!==undefined && tr("Size")+" "+fx.size,
+    fx.angle!==undefined && fx.angle+"°",fx.position!==undefined && tr("Position")+" "+fx.position+"%",
+    ...fx.positionKeys?.map(k=>tr("Position")+" "+Math.round(k.at*100)+"% → "+k.amount+"%")??[],
     ...fx.keys?.map(k=>Math.round(k.at*100)+"% → "+k.amount+"%")??[],
     ...(fx.mask?[tr(fx.mask.shape==="ellipse"?"Ellipse":fx.mask.shape==="polygon"?"Polygon":"Rectangle"),
       fx.mask.inverted?tr("Invert mask"):"",fx.mask.points?fx.mask.points.length+" "+tr("Vertices"):tr("Feather")+" "+fx.mask.feather+"%",

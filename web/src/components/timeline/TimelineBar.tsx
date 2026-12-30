@@ -449,6 +449,19 @@ export function TimelineBar({ onReplay }: Props) {
   /** Whether the clipboard has content to paste. */
   const canPaste = useClipboardStore((s) => s.entries.length > 0);
 
+  // Video frames are discrete. Keep the playback clock continuous, but land
+  // scrubs, pauses and frame steps on the same sample as the video renderer.
+  const frameProject=!!project?.tokens.videoSource;
+  const seekTime=useCallback((ms:number)=>{
+    const start=playbackRange?.startMs??0;
+    const end=playbackRange?.endMs??maxSpan;
+    if(!frameProject)return Math.max(start,Math.min(end,ms));
+    const first=Math.round(start*fps/1000);
+    const last=Math.max(first,Math.round(end*fps/1000)-1);
+    const sample=Math.max(first,Math.min(last,Math.round(ms*fps/1000)));
+    return Math.max(start,Math.min(end,sample*1000/fps));
+  },[playbackRange,maxSpan,frameProject,fps]);
+
   const stop = useCallback(() => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
@@ -467,7 +480,7 @@ export function TimelineBar({ onReplay }: Props) {
       const rangeEnd = playbackRange?.endMs ?? maxSpan;
       const next = useUiStore.getState().playheadMs + delta;
       if (next >= rangeEnd && !loop) {
-        setPlayheadMs(rangeEnd);
+        setPlayheadMs(seekTime(rangeEnd));
         stop();
         return;
       }
@@ -475,21 +488,22 @@ export function TimelineBar({ onReplay }: Props) {
       setPlayheadMs(next >= rangeEnd ? rangeStart + (next - rangeStart) % span : Math.max(rangeStart, next));
       rafRef.current = requestAnimationFrame(tick);
     },
-    [maxSpan, speed, loop, onReplay, stop, playbackRange],
+    [maxSpan, speed, loop, onReplay, stop, playbackRange, seekTime],
   );
 
   const play = useCallback(() => {
     const rangeStart = playbackRange?.startMs ?? 0;
     const rangeEnd = playbackRange?.endMs ?? maxSpan;
     const time = useUiStore.getState().playheadMs;
-    setPlayheadMs(time >= rangeEnd || time < rangeStart ? rangeStart : time);
+    setPlayheadMs(time >= seekTime(rangeEnd) || time < rangeStart ? seekTime(rangeStart) : time);
     setIsPlaying(true);
 
-  }, [maxSpan, onReplay, playbackRange]);
+  }, [maxSpan, onReplay, playbackRange, seekTime]);
 
   const pause = useCallback(() => {
     stop();
-  }, [stop]);
+    if(frameProject)setPlayheadMs(seekTime(useUiStore.getState().playheadMs));
+  }, [stop, frameProject, seekTime, setPlayheadMs]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -516,21 +530,21 @@ export function TimelineBar({ onReplay }: Props) {
     const rangeStart = playbackRange?.startMs ?? 0;
     const rangeEnd = playbackRange?.endMs ?? maxSpan;
     if (action === "play") play();
-    else if (action === "pause") stop();
+    else if (action === "pause") pause();
     else if (action === "togglePlay") {
-      if (isPlaying) stop();
+      if (isPlaying) pause();
       else play();
     } else if (["stepForward", "stepBackward", "skipForward", "skipBackward"].includes(action)) {
       stop();
       const frames = action.startsWith("skip") ? 10 : 1;
       const delta = (action.endsWith("Forward") ? frames : -frames) * 1000 / fps;
-      setPlayheadMs(Math.max(rangeStart, Math.min(rangeEnd, currentTime + delta)));
+      setPlayheadMs(seekTime(currentTime + delta));
     } else if (action === "jumpStart") {
       stop();
-      setPlayheadMs(rangeStart);
+      setPlayheadMs(seekTime(rangeStart));
     } else if (action === "jumpEnd") {
       stop();
-      setPlayheadMs(rangeEnd);
+      setPlayheadMs(seekTime(rangeEnd));
     } else if (action === "addMarker") {
       void handleAddMarker();
     } else if (action === "fitView") {
@@ -544,8 +558,8 @@ export function TimelineBar({ onReplay }: Props) {
     const rect = trackInnerRef.current?.getBoundingClientRect();
     if (!rect?.width) return 0;
     const ms = ((x - rect.left) / rect.width) * maxSpan;
-    return Math.max(playbackRange?.startMs ?? 0, Math.min(playbackRange?.endMs ?? maxSpan, ms));
-  }, [maxSpan, playbackRange]);
+    return seekTime(ms);
+  }, [maxSpan, seekTime]);
 
   /** Start a drag-scrub on the timeline track. */
   const startScrub = useCallback(
