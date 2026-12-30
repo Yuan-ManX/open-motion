@@ -13,6 +13,7 @@ import { useUiStore } from "../../store/uiStore.js";
 import { getSelectedModel } from "./ModelSelector.js";
 import { PosePath, PoseControls, insertPose } from "./PoseEditor.js";
 import { DraftTiming } from "./DraftTiming.js";
+import { BlendControl } from "./BlendControl.js";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
 import "./draft.css";
 
@@ -167,6 +168,30 @@ function Workspace({entry}: {entry: Entry}) {
   }
   function updateTrack(updated:DraftTrack,field="") {
     edit({...draft,tracks:draft.tracks.map((t,i)=>i===focus?updated:t)},field);
+  }
+  function arrange(action:"forward"|"backward"|"duplicate"|"remove"){
+    if(!track || selection)return;
+    const tracks=draft.tracks.slice();
+    let next=focus;
+    if(action==="duplicate"){
+      if(tracks.length>=32)return;
+      const base=track.name.slice(0,79);
+      let n=2;
+      while(tracks.some(t=>t.name===base+" "+n))n++;
+      tracks.splice(++next,0,{...track,name:base+" "+n});
+    }else if(action==="remove"){
+      if(tracks.length===1)return;
+      tracks.splice(focus,1);
+      if(!tracks.some(movingTrack))return;
+      next=Math.min(focus,tracks.length-1);
+    }else{
+      next+=action==="forward"?1:-1;
+      if(!tracks[next])return;
+      [tracks[focus],tracks[next]]=[tracks[next],tracks[focus]];
+    }
+    edit({...draft,tracks});
+    setFocus(next);
+    if(action==="remove")resetTools();
   }
   function updatePose(i:number,pose:Pose,field:string) {
     const frames=track.frames.slice();
@@ -392,6 +417,14 @@ function Workspace({entry}: {entry: Entry}) {
           <label>{tr("Track")} <select aria-label={tr("Draft track")} value={focus} onChange={e=>{setFocus(Number(e.target.value));setFrame(0);if(scope==="pose"||path)selectPose(0,draft.tracks[Number(e.target.value)].frames);}}>
             {draft.tracks.map((t,i)=><option key={i} value={i}>{t.name}</option>)}
           </select></label>
+          {!selection && <div className="track-order">
+            <output>{focus+1} / {draft.tracks.length}</output>
+            <button type="button" aria-label={tr("Send backward")} title={tr("Send backward")} disabled={!focus} onClick={()=>arrange("backward")}>↓</button>
+            <button type="button" aria-label={tr("Bring forward")} title={tr("Bring forward")} disabled={focus===draft.tracks.length-1} onClick={()=>arrange("forward")}>↑</button>
+            <button type="button" disabled={draft.tracks.length>=32} onClick={()=>arrange("duplicate")}>{tr("Duplicate")}</button>
+            <button type="button" disabled={draft.tracks.length===1 || (movingTrack(track) && animated===1)}
+              onClick={()=>arrange("remove")}>{tr("Remove")}</button>
+          </div>}
           {track.kind==="text" && <label>{tr("Text")} <input className="track-text" aria-label={tr("Track text")} value={track.text} maxLength={84}
             onChange={e=>updateTrack({...track,text:e.target.value},"text")}/></label>}
           <label>{tr("Easing")} <select aria-label={tr("Draft easing")} value={track.ease} onChange={e=>{
@@ -399,8 +432,15 @@ function Workspace({entry}: {entry: Entry}) {
             updateTrack({...track,ease});
           }}>{EASING_PRESETS.map(value=>
             <option key={value}>{value}</option>)}</select></label>
-          {!selection && track.color && <label>{tr("Color")} <input aria-label={tr("Track color")} type="color" value={track.color}
-            onChange={e=>updateTrack({...track,color:e.target.value},"color")}/></label>}
+          {!selection && track.color && <>
+            <BlendControl value={track.blend} change={blend=>updateTrack({...track,blend})}/>
+            <div className="track-colors">
+              <label>{tr("Color")} <input aria-label={tr("Track color")} type="color" value={track.color}
+                onChange={e=>updateTrack({...track,color:e.target.value},"color")}/></label>
+              {track.kind!=="text" && <label>{tr("Accent")} <input aria-label={tr("Accent")} type="color" value={track.accent??track.color}
+                onChange={e=>updateTrack({...track,accent:e.target.value},"accent")}/></label>}
+            </div>
+          </>}
         </fieldset>}
         <div className="draft-commit">
           {clip && pending && <button className="clip-cancel" onClick={close}>{tr("Cancel")}</button>}

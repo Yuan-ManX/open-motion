@@ -1,13 +1,49 @@
 import { useEffectMask } from "./EffectMaskEditor.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { EffectStackSchema, compileScene, effectAmount, effectCurves, effectKinds, effectNames, frameMs, looks, sceneLook,
+import { EffectStackSchema, compileScene, effectAmount, effectCurves, effectKinds, effectNames, frameMs, isOptical, lightCenterX, newEffect,
   type SceneEffect, type VideoScript } from "@openmotion/shared";
 import { apiPost } from "../../api/client.js";
 import { getSelectedModel } from "./ModelSelector.js";
 import { useT } from "../../i18n/locale.js";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
-import { ScenePoster } from "./ScenePoster.js";
+import { LookShelf } from "./LookShelf.js";
+import { BlendControl } from "./BlendControl.js";
 import type { StudioToolbar } from "./StudioBar.js";
+
+function LightHandle({value,move,leak}:{value:number; move:(n:number)=>void; leak:boolean}){
+  const tr=useT();
+  const handle=useRef<{id:number;start:number;width:number;value:number}>();
+  const x=lightCenterX(value);
+  const label=tr("Move light");
+  const set=(next:number)=>move(Math.max(0,Math.min(100,Math.round(next*10)/10)));
+  return <div className="fx-guide">
+    <button className="fx-light" type="button" role="slider" aria-label={label} title={label}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={Number(value.toFixed(1))}
+      style={{left:"clamp(22px, "+x+"%, 100% - 22px)",top:leak?"40%":"50%"}}
+      onKeyDown={e=>{
+        const step=e.shiftKey?10:1;
+        if(e.key==="ArrowRight" || e.key==="ArrowUp")set(value+step);
+        else if(e.key==="ArrowLeft" || e.key==="ArrowDown")set(value-step);
+        else if(e.key==="Home")set(0);
+        else if(e.key==="End")set(100);
+        else return;
+        e.preventDefault();e.stopPropagation();
+      }}
+      onPointerDown={e=>{
+        if(!e.isPrimary || e.button!==0)return;
+        const width=e.currentTarget.parentElement!.getBoundingClientRect().width;
+        handle.current={id:e.pointerId,width,start:e.clientX,value:Math.max(25,Math.min(75,value))};
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={e=>{
+        const d=handle.current;
+        if(d?.id===e.pointerId && d.width)set(d.value+50*(e.clientX-d.start)/d.width);
+      }}
+      onLostPointerCapture={()=>{handle.current=undefined;}}>
+      {x<0?"←":x>100?"→":"↔"}
+    </button>
+  </div>;
+}
 
 type Props={
   start?:{frame?:number;effect:number};
@@ -27,21 +63,21 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
   const [frame,setFrame]=useState(0);
   const [stack,setStack]=useState<SceneEffect[]>(scene.effects??[]);
   const [selected,setSelected]=useState(start && stack[start.effect]?start.effect:0);
-  type Snapshot={stack:SceneEffect[];selected:number;frame:number};
+  const [targets,setTargets]=useState<number[]>([]);
+  const [position,setPosition]=useState(false);
+  type Snapshot={stack:SceneEffect[];selected:number;frame:number;targets:number[];position:boolean};
   const [past,setPast]=useState<Snapshot[]>([]);
   const [future,setFuture]=useState<Snapshot[]>([]);
   const recorded=useRef(false);
   const [compare,setCompare]=useState(false);
   const drag=useRef<{id:number;x:number;y:number;frame:number;amount:number;w:number;h:number}>();
-  const [sync,setSync]=useState(false);
   const before=useMemo(()=>compileScene(script,index,scene),[script,index,scene]);
   const preview=useMemo(()=>compileScene(script,index,{...scene,effects:stack}),[script,index,scene,stack]);
-  const samples=useMemo(()=>looks.map(name=>({name,shot:{...scene,effects:sceneLook(name)}})),[scene]);
   const proposal=useMemo(()=>{
     const value=JSON.stringify(stack);
     let changed=0;
     const scenes=script.scenes.map((s,i)=>{
-      if((!sync && i!==index) || value===JSON.stringify(s.effects??[]))return s;
+      if((!targets.includes(i) && i!==index) || value===JSON.stringify(s.effects??[]))return s;
       changed++;
       const shot={...s};
       if(stack.length)shot.effects=stack;
@@ -49,7 +85,7 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
       return shot;
     });
     return {doc:{...script,scenes},changed};
-  },[stack,sync,script,index]);
+  },[stack,targets,script,index]);
 
   function seek(f:number){player.current?.seek(frameMs(f,script.fps));}
   useLayoutEffect(()=>{
@@ -68,7 +104,7 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
       },controller.signal);
       if(controller.signal.aborted)return;
       const next=EffectStackSchema.parse(result.script.scenes[0].effects);
-      load(next,Math.max(0,next.length-1));setBrief("");
+      load(next,Math.max(0,next.length-1));setBrief("");setPosition(false);
       setCompare(true);
     } catch(e){
       if(!controller.signal.aborted)setError(e instanceof Error?e.message:"Could not write script.");
@@ -78,20 +114,30 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
     const list=redo?future:past;
     const step=list.at(-1);
     if(!step)return;
-    (redo?setPast:setFuture)(items=>[...items,{stack,selected,frame}]);
+    (redo?setPast:setFuture)(items=>[...items,{stack,selected,frame,targets,position}]);
     (redo?setFuture:setPast)(list.slice(0,-1));
     setStack(step.stack);setSelected(step.selected);seek(step.frame);
+    setTargets(step.targets);setPosition(step.position);
     setCompare(false);setError("");
   }
   // A continuous drag contributes one snapshot, regardless of pointer update rate.
   function load(next:SceneEffect[],focus=0){
     if(!recorded.current){
-      setPast(items=>[...items.slice(-39),{stack,selected,frame}]);
+      setPast(items=>[...items.slice(-39),{stack,selected,frame,targets,position}]);
       recorded.current=true;
     }
     setFuture([]);
     setError("");setStack(next);
     setSelected(focus);
+  }
+  function route(next:number[]){
+    load(stack,selected);
+    setTargets(next);
+  }
+  function duplicate(){
+    const next=stack.slice();
+    next.splice(selected+1,0,stack[selected]);
+    load(next,selected+1);
   }
   function move(i:number,delta:number){
     const next=stack.slice();
@@ -116,35 +162,44 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
       window.removeEventListener("keydown",reset,true);
     };
   },[]);
-  const keys=fx?.keys??[];
+  const optical=!!fx && isOptical(fx.kind);
+  const travel=optical && position;
+  const channel=travel?{amount:fx.position??50,keys:fx.positionKeys,curve:fx.curve}:fx;
+  const keys=channel?.keys??[];
+  const setBase=(amount:number)=>patch(selected,travel?{position:amount}:{amount});
+  const setKeys=(values:typeof keys)=>{
+    const next=values.length?values:undefined;
+    patch(selected,travel?{positionKeys:next}:{keys:next});
+  };
   const at=frame/last;
   const current=keys.find(k=>Math.max(1,Math.round(k.at*last))===frame);
-  const strength=fx?Math.round(effectAmount(fx,at)):0;
+  const value=channel?effectAmount(channel,at):0;
+  const strength=Math.round(value);
   const full=keys.length>=12 && !current && frame>0;
   function change(value:number,add=false){
     seek(frame);
-    if(!frame || (!add && !keys.length))return patch(selected,{amount:value});
+    if(!frame || (!add && !keys.length))return setBase(value);
     if(full)return;
     const next=keys.filter(k=>k!==current);
     next.push({at,amount:value});
-    patch(selected,{keys:next.sort((a,b)=>a.at-b.at)});
+    setKeys(next.sort((a,b)=>a.at-b.at));
   }
   function moveKey(index:number,f:number,value:number){
     const amount=Math.max(0,Math.min(100,Math.round(value)));
     if(!index){
-      seek(0);patch(selected,{amount});return;
+      seek(0);setBase(amount);return;
     }
     const min=Math.floor((keys[index-2]?.at??0)*last)+1;
     const max=keys[index]?Math.ceil(keys[index].at*last)-1:last;
     const target=min<=max?Math.max(min,Math.min(max,Math.round(f))):keys[index-1].at*last;
     seek(Math.round(target));
-    patch(selected,{keys:keys.map((k,i)=>i===index-1?{at:target/last,amount}:k)});
+    setKeys(keys.map((k,i)=>i===index-1?{at:target/last,amount}:k));
   }
   function toggleKey(){
     seek(frame);
     if(!current)return change(strength,true);
     const next=keys.filter(k=>k!==current);
-    patch(selected,{keys:next.length?next:undefined});
+    setKeys(next);
   }
   return <>
     {toolbar({index,frame,locked,pending:proposal.changed?proposal.doc:undefined,
@@ -158,17 +213,15 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
             onClick={()=>setCompare(!compare)}>{tr("Compare")}</button>
           <button disabled={locked} onClick={()=>player.current?.playFrom(0)}>↻ {tr("Replay")}</button>
         </div>
-        <DraftPlayer playback={player} overlay={maskEditor.overlay} layers={preview.components} compareLayers={compare?before.components:undefined}
+        <DraftPlayer playback={player} overlay={<>
+          {maskEditor.overlay}
+          {travel && !locked && !full && !compare && fx.enabled!==false && (fx.kind==="sweep" || fx.kind==="flare") &&
+            <LightHandle value={value} move={change} leak={fx.kind==="flare"}/>}
+        </>} layers={preview.components} compareLayers={compare?before.components:undefined}
           width={preview.width} height={preview.height} duration={preview.durationMs} fps={script.fps} onFrame={setFrame}/>
         {fx && maskEditor.controls}
-        <div className="fx-looks">
-          {samples.map(({name,shot})=>
-            <button key={name} disabled={locked} data-look={name} aria-pressed={JSON.stringify(shot.effects)===JSON.stringify(stack)}
-              onClick={()=>{seek(frame);setCompare(false);load(shot.effects);}}>
-              <ScenePoster scene={shot} script={script} index={index}/>
-              {tr(name)}
-            </button>)}
-        </div>
+        <LookShelf script={script} index={index} stack={stack} locked={locked}
+          apply={(effects,review=false)=>{seek(frame);setCompare(review);setPosition(false);load(effects);}}/>
       </section>
       <aside>
         <fieldset className="fx-tools" disabled={locked}>
@@ -177,7 +230,7 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
             <select value="" aria-label={tr("Add effect")} disabled={stack.length>=6}
               onChange={e=>{
                 const kind=e.target.value as SceneEffect["kind"];
-                load([...stack,{kind,amount:kind==="tint"?20:50}],stack.length);
+                setPosition(false);load([...stack,newEffect(kind)],stack.length);
               }}>
               <option disabled value="">+ {tr("Add effect")}</option>
               {effectKinds.map(kind=><option key={kind} value={kind}>{tr(effectNames[kind])}</option>)}
@@ -188,30 +241,44 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
             {stack.map((item,i)=><div key={i} data-active={selected===i}>
               <input type="checkbox" checked={item.enabled!==false} aria-label={tr(effectNames[item.kind])}
                 onChange={e=>patch(i,{enabled:e.target.checked})}/>
-              <button aria-pressed={selected===i} onClick={()=>setSelected(i)}>{tr(effectNames[item.kind])}
-                {item.mask && <span title={tr("Mask")}> ◩</span>}{(item.keys || item.mask?.keys) && <span> ◆</span>}</button>
+              <button aria-pressed={selected===i} onClick={()=>{setSelected(i);setPosition(false);}}>{tr(effectNames[item.kind])}
+                {item.mask && <span title={tr("Mask")}> ◩</span>}{(item.keys || item.mask?.keys || item.positionKeys) && <span> ◆</span>}</button>
+              {i===selected && <button type="button" aria-label={tr("Duplicate effect")} title={tr("Duplicate effect")}
+                disabled={stack.length===6} onClick={duplicate}>⧉</button>}
               <button aria-label={tr("Move up")} disabled={!i} onClick={()=>move(i,-1)}>↑</button>
               <button aria-label={tr("Move down")} disabled={i===stack.length-1} onClick={()=>move(i,1)}>↓</button>
               <button aria-label={tr("Remove")} onClick={()=>load(stack.filter((_,j)=>i!==j),
                 Math.max(0,selected>i || selected===stack.length-1?selected-1:selected))}>×</button>
             </div>)}
           </div>
-          {fx && <div className="fx-adjust">
-            <div className="fx-header">
-              <strong>{tr("Strength")}</strong>
-              {fx.kind==="tint" && <input type="color" aria-label={tr("Color")} value={fx.color??"#8f72ff"}
+          {fx && <div className="fx-adjust" data-channel={travel?"position":"strength"}>
+            {(optical || ["tint","vignette","scanlines"].includes(fx.kind)) && <div className="fx-style">
+              <BlendControl value={fx.blend} change={blend=>patch(selected,{blend})}/>
+              {(optical || fx.kind==="tint") && <input type="color" aria-label={tr("Color")} value={fx.color??(optical?"#ffffff":"#8f72ff")}
                 onChange={e=>patch(selected,{color:e.target.value})}/>}
+            </div>}
+            {optical && <div className="fx-params">
+              <label>{tr("Size")}<input type="range" min="1" max="100" value={fx.size??30}
+                onChange={e=>patch(selected,{size:e.target.valueAsNumber})}/><output>{fx.size??30}</output></label>
+              {fx.kind==="sweep" && <label>{tr("Angle")}<input type="range" min="-45" max="45" value={fx.angle??0}
+                onChange={e=>patch(selected,{angle:e.target.valueAsNumber})}/><output>{fx.angle??0}°</output></label>}
+            </div>}
+            <div className="fx-header">
+              {optical?<div className="fx-channels">
+                <button type="button" aria-pressed={!travel} onClick={()=>setPosition(false)}>{tr("Strength")}</button>
+                <button type="button" aria-pressed={travel} onClick={()=>setPosition(true)}>{tr("Position")}</button>
+              </div>:<strong>{tr("Strength")}</strong>}
               <output>{strength}%</output>
             </div>
             <input type="range" min="0" max="100" value={strength} disabled={full}
-              aria-label={tr("Strength")} onPointerDown={()=>seek(frame)} onChange={e=>change(e.target.valueAsNumber)}/>
+              aria-label={tr(travel?"Position":"Strength")} onPointerDown={()=>seek(frame)} onChange={e=>change(e.target.valueAsNumber)}/>
             <div className="fx-curve">
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <polyline points={Array.from({length:101},(_,i)=>i+","+(100-effectAmount(fx,i/100))).join(" ")}
-                  fill="none" stroke="#ffa67a" strokeWidth="1.6" vectorEffect="non-scaling-stroke"/>
+                <polyline points={Array.from({length:101},(_,i)=>i+","+(100-effectAmount(channel,i/100))).join(" ")}
+                  fill="none" stroke={travel?"#72dbca":"#ffa67a"} strokeWidth="1.6" vectorEffect="non-scaling-stroke"/>
               </svg>
               <i style={{left:at*100+"%"}}/>
-              {[{at:0,amount:fx.amount},...keys].map((k,i)=>{
+              {[{at:0,amount:channel.amount},...keys].map((k,i)=>{
                 const f=k.at?Math.max(1,Math.round(k.at*last)):0;
                 return <button key={i} title={"F"+f+" · "+k.amount+"%"} aria-label={tr("Keyframe")+" "+f}
                   aria-pressed={f===frame} style={{left:k.at*100+"%",top:100-k.amount+"%"}}
@@ -251,15 +318,22 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
         </fieldset>
         <form className="fx-direct" onSubmit={e=>{e.preventDefault();void direct();}}>
           <input maxLength={400} disabled={locked} aria-label={tr("Agent")}
-            placeholder={tr("FX: Noir or FX: Blur 80% → 0%")} value={brief} onChange={e=>setBrief(e.target.value)}/>
+            placeholder={tr("FX: Sweep 80% + Grid 25%")} value={brief} onChange={e=>setBrief(e.target.value)}/>
           {busy?<button key="stop" type="button" onClick={()=>request.current?.abort()}>{tr("Cancel")}</button>:
             <button key="send" type="submit" disabled={locked || !brief.trim()}>{tr("Agent")} ↗</button>}
         </form>
         {error && <small role="alert">{tr(error)}</small>}
-        {script.scenes.length>1 && <label className="fx-sync">
-          <input type="checkbox" checked={sync} disabled={locked} onChange={e=>setSync(e.target.checked)}/>
-          {tr("Replace effects on all scenes")}
-        </label>}
+        {script.scenes.length>1 && <fieldset className="fx-destinations" disabled={locked}>
+          <label className="fx-sync">
+            <input type="checkbox" checked={targets.length===script.scenes.length-1}
+              ref={el=>{if(el)el.indeterminate=targets.length>0 && targets.length<script.scenes.length-1;}}
+              onChange={e=>route(e.target.checked?script.scenes.map((_,i)=>i).filter(i=>i!==index):[])}/>
+            {tr("Replace effects on all scenes")}
+          </label>
+          <div>{script.scenes.map((s,i)=>i!==index && <button type="button" key={i} title={s.title}
+            aria-pressed={targets.includes(i)} onClick={()=>route(targets.includes(i)?targets.filter(v=>v!==i):[...targets,i])}>
+            {i+1} · {s.title}</button>)}</div>
+        </fieldset>}
         <button className="fx-clear" disabled={locked || !stack.length} onClick={()=>load([])}>{tr("Reset all effects")}</button>
       </aside>
     </div>
