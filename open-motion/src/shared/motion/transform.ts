@@ -24,6 +24,7 @@ export const NON_TRANSFORM_PROPERTIES = [
   "blur",
   "color",
   "backgroundColor",
+  "backgroundPosition",
   "width",
   "height",
   "borderRadius",

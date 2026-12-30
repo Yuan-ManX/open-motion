@@ -146,3 +146,10 @@
  .pose-actions button {padding:7px}
  .pose-actions strong {font-size:12px}
 }
+
+.draft-body .track-order,.draft-body .track-colors {display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.draft-body .track-order output {margin-right:auto;font:11px var(--mono);color:#acaeba}
+.draft-body .track-order button {font-size:11px;padding:5px 8px}
+.draft-body .track-colors {gap:16px}
+.draft-body .track-colors label {flex:1;min-width:86px;gap:6px}
+.draft-body .track-colors input {height:28px;border:0;padding:0}
