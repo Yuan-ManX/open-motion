@@ -9,7 +9,7 @@
 .language-menu select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;color-scheme:dark}
 .language-menu svg:first-child {color:#ffac8e}
 .studio-shell nav {gap:8px}
-.studio-shell .workspace-switch button,.studio-shell .study-open button {white-space:nowrap}
+.studio-shell .workspace-switch button {white-space:nowrap}
 @media(max-width:700px){
   .studio-tools {gap:6px}
   .language-menu {padding:0 7px;gap:4px}
@@ -21,12 +21,6 @@
   .language-menu svg:last-of-type {display:none}
 }
 
-@media(max-width:560px){
-  .studio-shell .study-open {gap:6px}
-  .studio-shell .study-open button {white-space:normal;line-height:1.35;padding:8px 4px}
-  .studio-shell .study-nav {flex-wrap:wrap}
-  .studio-shell .study-nav button {padding-inline:6px}
-}
 html:not(:lang(en)) .camera-time select {max-width:40%}
 html:lang(es) .camera-presets button {padding-inline:4px;font-size:10px}
 html:lang(es) .spatial-types>button {font-size:10px}

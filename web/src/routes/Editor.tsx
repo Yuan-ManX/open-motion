@@ -20,10 +20,9 @@ import { useKeyboard } from "../hooks/useKeyboard.js";
 
 import { useState, type ReactNode } from "react";
 
-export function ProjectTools({children}:{children:ReactNode}){
+export function ProjectTools({children,onNew}:{children:ReactNode;onNew:()=>void}){
   const tr=useT();
   const studio=useStudioActions();
-  const motionLabel=tr(studio.motionLabel);
   const projectId = useProjectStore((s) => s.projectId);
   const project = useProjectStore((s) => s.project);
   const undo = useProjectStore((s) => s.undo);
@@ -36,9 +35,21 @@ export function ProjectTools({children}:{children:ReactNode}){
   const setShortcutsOpen = useUiStore((s) => s.setShortcutsOpen);
   const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
+  function newProject(){
+    useProjectStore.getState().reset();
+    const ui = useUiStore.getState();
+    ui.setCanvasSize({width:960,height:540});
+    ui.resetCanvasView();
+    ui.triggerFitToScreen();
+    useUiStore.setState({rightPanelTab:"layers",rightPanelCategory:"design"});
+    onNew();
+    requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>(".agent-compose textarea")?.focus());
+  }
   return <div className="work-tools">
-    <span className="project-title">{project?.name}</span>
-    <button
+    <button className="new-canvas" aria-label={tr("New project")} title={tr("New project")}
+      disabled={studio.disabled} onClick={newProject}>＋ {tr("New")}</button>
+    {project && <span className="project-title" title={project.name}>{project.name}</span>}
+    <button data-search
       onClick={() => setCommandPaletteOpen(true)}
       className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-gray-500 bg-panel2 border border-edge hover:border-accent hover:text-gray-300 transition-colors"
       title={tr("Command palette (Cmd+K)")}
@@ -51,13 +62,19 @@ export function ProjectTools({children}:{children:ReactNode}){
       <span className="text-[9px] font-mono text-gray-600 border border-edge rounded px-1 py-0.5">⌘K</span>
     </button>
 
-    <div className="creation-tools" role="group" aria-label={tr("Motion")}>
-      <button className="draft-trigger" title={motionLabel} aria-label={motionLabel} disabled={studio.disabled} onClick={studio.motion}>
-        <span aria-hidden="true">✦</span> <span>{motionLabel}</span>
-      </button>
-      <button className="video-trigger" title={tr("Code to video")} aria-label={tr(studio.videoLabel)} disabled={studio.disabled} onClick={studio.video}>
-        <span aria-hidden="true">&lt;/&gt; </span><span>{tr(studio.videoLabel)}</span>
-      </button>
+    <div className="workspace-tools" role="group" aria-label={tr("Composition")}>
+      {([
+        ["scenes",studio.videoLabel,studio.video,"M2 4h16v12H2zM7 4v12m6-12v12"],
+        ["animate",studio.motionLabel,studio.motion,"M1 10h3l3-7 5 14 3-7h4"],
+        ["spatial","3D",studio.spatial,"m10 2 8 4.5v7L10 18l-8-4.5v-7zM2 6.5l8 4 8-4m-8 4V18"],
+        ["code","Code",studio.code,"m6 6-4 4 4 4m8-8 4 4-4 4m-3-11-2 14"],
+      ] as const).map(([id,label,action,path])=>
+        <button key={id} data-open={id} disabled={studio.disabled} onClick={action}
+          title={tr(id==="spatial"?"3D stage":label)}>
+          <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.5"
+            fill="none" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={path}/></svg>
+          {tr(label)}
+        </button>)}
     </div>
     {historyError && <span role="alert" className="text-xs text-red-400">{historyError}</span>}
     {historyBusy && <span role="status" className="text-xs text-gray-400">{tr("Saving…")}</span>}
@@ -114,12 +131,19 @@ export function ProjectTools({children}:{children:ReactNode}){
   </div>;
 }
 
-export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: boolean; showAgent:()=>void}) {
+interface EditorProps {
+  agent: boolean;
+  timeline: boolean;
+  showAgent: () => void;
+  docked: boolean;
+  toggleSize?: () => void;
+}
+
+export function Editor({agent, timeline, showAgent, docked, toggleSize}: EditorProps) {
   const tr = useT();
   const [height, setHeight] = useState(204);
   const hasLayers = useProjectStore(s => s.components.length > 0);
   const projectId = useProjectStore((s) => s.projectId);
-  const reset = useProjectStore((s) => s.reset);
   const triggerReplay = useUiStore(s=>s.triggerReplay);
   const chatWidth = useUiStore((s) => s.chatWidth);
   const setChatWidth = useUiStore((s) => s.setChatWidth);
@@ -130,7 +154,7 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
   useKeyboard();
 
   return (
-    <div className="editor-layout flex h-full">
+    <div className="editor-layout flex h-full" data-docked={agent && docked} data-empty={!hasLayers}>
       <DraftStudio />
       <VideoStudio />
       {/* Project library */}
@@ -141,18 +165,13 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
         className={agent ? "agent-panel bg-panel flex flex-col flex-shrink-0" : "hidden"}
         style={{ width: chatWidth }}
       >
-        <div className="px-4 py-2.5 border-b border-edge flex items-center gap-2 flex-shrink-0">
-          {projectId && (
-            <button
-              onClick={() => reset()}
-              className="text-xs text-gray-400 hover:text-accent transition-colors"
-              title={tr("Close project")}
-              aria-label={tr("Close project")}
-            >
-              ←
-            </button>
-          )}
-          <span className="text-sm font-semibold text-gray-200 tracking-tight">{tr("Agent")}</span>
+        <div className="chat-heading px-4 py-2.5 border-b border-edge flex items-center gap-2 flex-shrink-0">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="var(--accent)" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+            <path d="M2 9v2m4-6v10m4-13v16m4-12v8m4-6v4"/>
+          </svg>
+          <span className="text-sm font-semibold text-gray-200 tracking-tight">{tr("AI Agent")}</span>
+          {toggleSize && <button type="button" className="agent-expand" aria-expanded={!docked}
+            onClick={toggleSize}>{tr(docked ? "Expand" : "Collapse")}</button>}
           {chatMessages.length > 0 && !chatStreaming && (
             <button
               onClick={() => {
@@ -172,7 +191,7 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
           )}
         </div>
         <div className="flex-1 min-h-0">
-          <ChatPanel />
+          <ChatPanel visible={agent} />
         </div>
       </aside>
 
@@ -186,7 +205,7 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
       />}
 
       {/* Motion Editor */}
-      <main className="flex-1 flex flex-col min-w-0">
+      <main className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* Editor body: Canvas | Right Panel */}
         <div className="stage-layout flex-1 min-h-0 flex">
           <div className="stage-wrap flex-1 min-w-0 p-2">
@@ -197,7 +216,7 @@ export function Editor({agent, timeline, showAgent}: {agent: boolean; timeline: 
 
 
         {timeline && hasLayers && <ResizableDivider orientation="vertical" side="right" size={height} min={112} max={420} onResize={setHeight}/>}
-        <div className="timeline-dock" hidden={!timeline || !hasLayers} style={{ height: hasLayers ? height : 44 }}>
+        <div className="timeline-dock" hidden={!timeline} style={{ height: hasLayers ? height : projectId ? 44 : undefined }}>
           <TimelineBar onReplay={triggerReplay} />
         </div>
 
