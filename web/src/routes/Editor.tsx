@@ -35,19 +35,9 @@ export function ProjectTools({children,onNew}:{children:ReactNode;onNew:()=>void
   const setShortcutsOpen = useUiStore((s) => s.setShortcutsOpen);
   const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
-  function newProject(){
-    useProjectStore.getState().reset();
-    const ui = useUiStore.getState();
-    ui.setCanvasSize({width:960,height:540});
-    ui.resetCanvasView();
-    ui.triggerFitToScreen();
-    useUiStore.setState({rightPanelTab:"layers",rightPanelCategory:"design"});
-    onNew();
-    requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>(".agent-compose textarea")?.focus());
-  }
   return <div className="work-tools">
     <button className="new-canvas" aria-label={tr("New project")} title={tr("New project")}
-      disabled={studio.disabled} onClick={newProject}>＋ {tr("New")}</button>
+      disabled={studio.disabled} onClick={onNew}>＋ {tr("New")}</button>
     {project && <span className="project-title" title={project.name}>{project.name}</span>}
     <button data-search
       onClick={() => setCommandPaletteOpen(true)}
@@ -145,6 +135,7 @@ export function Editor({agent, timeline, showAgent, docked, toggleSize}: EditorP
   const hasLayers = useProjectStore(s => s.components.length > 0);
   const projectId = useProjectStore((s) => s.projectId);
   const triggerReplay = useUiStore(s=>s.triggerReplay);
+  const session = useProjectStore(s => s.session);
   const chatWidth = useUiStore((s) => s.chatWidth);
   const setChatWidth = useUiStore((s) => s.setChatWidth);
   const chatMessages = useChatStore((s) => s.messages);
@@ -191,7 +182,7 @@ export function Editor({agent, timeline, showAgent, docked, toggleSize}: EditorP
           )}
         </div>
         <div className="flex-1 min-h-0">
-          <ChatPanel visible={agent} />
+          <ChatPanel key={session} visible={agent} />
         </div>
       </aside>
 
@@ -209,7 +200,7 @@ export function Editor({agent, timeline, showAgent, docked, toggleSize}: EditorP
         {/* Editor body: Canvas | Right Panel */}
         <div className="stage-layout flex-1 min-h-0 flex">
           <div className="stage-wrap flex-1 min-w-0 p-2">
-            <MotionCanvas />
+            <MotionCanvas showAgent={showAgent} />
           </div>
           <RightPanel />
         </div>
