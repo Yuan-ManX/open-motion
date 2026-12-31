@@ -1,4 +1,4 @@
-.agent-draft,.study-open button,.draft-studio button {
+.agent-draft,.draft-studio button {
   font-size:12px;font-weight:550;transition:background .16s,color .16s,border-color .16s;
 }
 .agent-draft {
@@ -7,15 +7,12 @@
 }
 .agent-draft {justify-content:space-between;width:calc(100% - 16px);margin:8px 8px 0}
 .agent-draft:hover {background:#ff97662d}
-.motion-start section {margin:auto;width:min(590px,91%,max(345px,64vh));padding:18px 0;text-align:center}
-.study-nav,.study-open,.draft-studio header,.draft-foot,.draft-submit,.take-strip,.draft-presets,.shot-transport {
+.draft-studio header,.draft-foot,.draft-submit,.take-strip,.draft-presets,.shot-transport {
   display:flex;align-items:center;gap:7px;
 }
-.study-nav {margin-bottom:12px;gap:2px}
-.study-nav span {margin-right:auto;font-size:14px;letter-spacing:-.025em;font-weight:550;color:#e1e1e7}
-.study-nav button,.take-strip button,.draft-modes button {padding:5px 10px;border-radius:7px;font-size:12px;color:#a5a4b0;white-space:nowrap}
-.study-nav button:hover,.take-strip button:hover,.draft-modes button:hover {color:white}
-.study-nav button[aria-pressed=true],.take-strip button[aria-pressed=true],.draft-modes button[aria-pressed=true] {background:#333039;color:#ffbd9f}
+.take-strip button,.draft-modes button {padding:5px 10px;border-radius:7px;font-size:12px;color:#a5a4b0;white-space:nowrap}
+.take-strip button:hover,.draft-modes button:hover {color:white}
+.take-strip button[aria-pressed=true],.draft-modes button[aria-pressed=true] {background:#333039;color:#ffbd9f}
 .shot-player {min-width:0;border:1px solid #ffffff1c;border-radius:12px;overflow:hidden;background:#0b0b0f}
 .shot-compact {box-shadow:0 16px 46px #0006}
 .shot-viewport {width:100%;position:relative;aspect-ratio:16/9;overflow:hidden}
@@ -25,15 +22,8 @@
 .shot-transport button:hover {background:#353640}
 .shot-transport input,.draft-studio input[type=range] {flex:1;min-width:0;accent-color:var(--accent);height:5px;cursor:ew-resize}
 .shot-transport output {font-variant-numeric:tabular-nums;color:#ffbc9c}
-.study-open {margin:14px 0;gap:9px}
-.study-open button,.draft-commit button {background:var(--accent);font-size:13px;color:#21110b;border-radius:9px;flex:1;padding:10px 5px}
-.study-open button+button {background:#23232b;color:#e5e5f1;box-shadow:inset 0 0 0 1px #ffffff19}
-.study-open button:hover,.draft-commit button:hover {filter:brightness(1.1)}
-@container (max-width:390px) {
-  .study-nav span {font-size:12px}
-  .study-nav button {font-size:11px;padding:5px 6px}
-  .motion-start section {width:94%}
-}
+.draft-commit button {background:var(--accent);font-size:13px;color:#21110b;border-radius:9px;flex:1;padding:10px 5px}
+.draft-commit button:hover {filter:brightness(1.1)}
 .draft-studio {
   position:fixed;inset:0;margin:auto;width:min(1080px,96vw);padding:0;max-width:96vw;max-height:94dvh;
   color:#ededf2;background:#15161b;border:1px solid #393a43;border-radius:18px;
@@ -62,7 +52,7 @@
 .draft-submit {margin-top:14px;justify-content:space-between}
 .draft-studio small,.draft-running {font-size:11px;color:#a3a5b6;overflow-wrap:anywhere}
 .draft-submit button {background:#ffe1d0;color:#32180e;border-radius:7px;padding:6px 10px;flex:none}
-.draft-studio button:disabled,.draft-studio fieldset:disabled,.study-open button:disabled {opacity:.5;cursor:not-allowed}
+.draft-studio button:disabled,.draft-studio fieldset:disabled {opacity:.5;cursor:not-allowed}
 .draft-body fieldset {border-top:1px solid var(--edge);min-width:0;padding-top:10px}
 .draft-body legend {padding-right:10px;max-width:100%;overflow-wrap:anywhere}
 .draft-body fieldset label {display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#bcbcca;margin:7px 0}
@@ -155,7 +145,6 @@
 .draft-body .track-colors label {flex:1;min-width:86px;gap:6px}
 .draft-body .track-colors input {height:28px;border:0;padding:0}
 
-.study-nav {flex-wrap:wrap}
 .draft-choices [data-study=Bloom] {
   background:linear-gradient(100deg,#0b181e 30%,transparent 85%),repeating-conic-gradient(from 20deg at 74% 95%,#78ffe5 0 1deg,#14212d 2deg 10deg)
 }

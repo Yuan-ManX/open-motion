@@ -4,9 +4,7 @@ import { useId, useImperativeHandle, type Ref, useLayoutEffect, useMemo, useRef,
 import { type MotionComponent, type TypeTarget } from "@openmotion/shared";
 import { renderSpec } from "../../motion/cssRenderer.js";
 
-export interface DraftPlayback {
-  follow:(listener:(frame:number)=>void)=>()=>void;
-  position:()=>number; seek: (ms:number)=>void; playFrom: (ms:number)=>void }
+export interface DraftPlayback { position:()=>number; seek: (ms:number)=>void; playFrom: (ms:number)=>void }
 
 export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,height,duration,compact=false,background,playback,fps,onFrame,onTime,onScrub,onEditText,layout,loopStart=0,loopEnd=duration}: {
   layout?:{sources:(number|undefined)[];focus:number;start:(index:number)=>void;move:(dx:number,dy:number)=>void};
@@ -27,7 +25,6 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
   const clock = useRef<HTMLOutputElement>(null);
   const timeListener=useRef(onTime);
   useLayoutEffect(()=>{timeListener.current=onTime;},[onTime]);
-  const followers=useRef(new Set<(frame:number)=>void>());
   const frameListener=useRef(onFrame);
   useLayoutEffect(()=>{frameListener.current=onFrame;},[onFrame]);
   const time = useRef(fps ? 0 : duration*.35);
@@ -57,19 +54,11 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
       const target = video.loop ? seconds % video.duration : Math.min(seconds, video.duration);
       if (Math.abs(video.currentTime - target) > .0001) video.currentTime = target;
     }
-    if(fps) {
-      frameListener.current?.(frame);
-      for(const listener of followers.current) listener(frame);
-    }
+    if(fps) frameListener.current?.(frame);
     if (slider.current) slider.current.value = String(fps ? frame : ms);
     if (clock.current) clock.current.value = fps ? "F"+String(frame).padStart(3,"0") : (ms/1000).toFixed(2)+"s";
   };
   useImperativeHandle(playback, () => ({
-    follow(listener) {
-      followers.current.add(listener);
-      if(fps)listener(Math.min(Math.round(duration*fps/1000)-1,Math.ceil((time.current+1)*fps/1000)-1));
-      return ()=>{followers.current.delete(listener);};
-    },
     position:()=>time.current,
     seek(ms) { setPlaying(false); seek(ms); },
     playFrom(ms) { setPlaying(true); seek(ms); },
