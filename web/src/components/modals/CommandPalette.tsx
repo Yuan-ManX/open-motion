@@ -19,7 +19,7 @@ interface Command {
 }
 
 /** Quick-access command palette opened with Cmd/Ctrl+K. */
-export function CommandPalette({showAgent}:{showAgent:()=>void}) {
+export function CommandPalette({showAgent, onNew}:{showAgent:()=>void; onNew:()=>void}) {
   const studio=useStudioActions();
   const tr = useT();
   const toolsOnly=useUiStore(s=>s.toolsOnly);
@@ -47,8 +47,6 @@ export function CommandPalette({showAgent}:{showAgent:()=>void}) {
   const setTimelineCommand = useUiStore((s) => s.setTimelineCommand);
 
   const projectId = useProjectStore((s) => s.projectId);
-  const loadProject = useProjectStore((s) => s.loadProject);
-  const reset = useProjectStore((s) => s.reset);
   const undo = useProjectStore((s) => s.undo);
   const redo = useProjectStore((s) => s.redo);
   const canUndo = useProjectStore((s) => s.past.length > 0);
@@ -59,11 +57,6 @@ export function CommandPalette({showAgent}:{showAgent:()=>void}) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
-
-  const handleNewProject = useCallback(async () => {
-    const p = await api.createProject({ name: "Untitled motion" });
-    await loadProject(p.id);
-  }, [loadProject]);
 
   const handleDuplicate = useCallback(async () => {
     if (!selectedId || !projectId) return;
@@ -95,14 +88,14 @@ export function CommandPalette({showAgent}:{showAgent:()=>void}) {
     const hasSelection = !!selectedId;
     return [
       // --- Project ---
-      { id: "new-project", label: "New Project", hint: "Create a blank motion project", group: "Project", action: () => void handleNewProject(), disabled: false },
-      { id: "composition", label: studio.label, hint: "", group: "Project", action: studio.open, disabled: studio.disabled },
-      { id: "composition-code", label: "Composition code", hint: "JSON", group: "Project", action: studio.code, disabled: studio.disabled },
+      { id: "new-project", label: "New Project", hint: "Create a blank motion project", group: "Project", action: onNew, disabled: studio.disabled },
+      { id: "edit-video", label: studio.videoLabel, hint: "Composition", group: "Project", action: studio.video, disabled: studio.disabled },
+      { id: "edit-motion", label: studio.motionLabel, hint: "", group: "Project", action: studio.motion, disabled: studio.disabled },
       { id: "browse-templates", label: "Browse Templates", hint: "Open the template gallery", group: "Project", action: () => { setRightPanelCategory("assets"); setRightPanelTab("templates"); setTemplatesBrowseMode("templates"); if (rightPanelCollapsed) setRightPanelCollapsed(false); } },
       { id: "search-catalog", label: "Search Catalog", hint: "Search recipes, styles, shaders, themes, arcs across every resource", group: "Project", action: () => { setRightPanelCategory("assets"); setRightPanelTab("templates"); setTemplatesBrowseMode("catalog"); if (rightPanelCollapsed) setRightPanelCollapsed(false); } },
       { id: "skills", label: "Open Skills", hint: "Browse AI-callable skills", group: "Project", action: () => { setRightPanelCategory("assets"); setRightPanelTab("skills"); } },
       { id: "export", label: "Export Project", hint: "Export as HTML, CSS, JSON, or React", group: "Project", shortcut: "⌘E", action: () => setExportOpen(true), disabled: !hasProject },
-      { id: "close-project", label: "Close Project", hint: "Return to the home panel", group: "Project", action: () => reset(), disabled: !hasProject },
+      { id: "close-project", label: "Close Project", hint: "Return to a blank canvas", group: "Project", action: onNew, disabled: !hasProject || studio.disabled },
 
       ...panelTools.map(tool=>({
         id:"goto-"+tool.id,label:tool.label,hint:"",group:tool.group,icon:tool.icon,
@@ -154,7 +147,7 @@ export function CommandPalette({showAgent}:{showAgent:()=>void}) {
       // --- Help ---
       { id: "shortcuts", label: "Keyboard Shortcuts", hint: "Show the shortcut reference", group: "Help", shortcut: "⌘/", action: () => setShortcutsOpen(true) },
     ];
-  }, [studio, projectId, selectedId, components.length, canUndo, canRedo, handleNewProject, handleAgentPrompt, setRightPanelTab, setRightPanelCategory, setExportOpen, triggerReplay, undo, redo, handleDuplicate, handleDelete, selectComponent, reset, setShortcutsOpen, sidebarCollapsed, setSidebarCollapsed, rightPanelCollapsed, setRightPanelCollapsed, setTemplatesBrowseMode, snapToGrid, setSnapToGrid, autoKeyframe, setAutoKeyframe, showMotionPaths, setShowMotionPaths, resetCanvasView, setTimelineCommand]);
+  }, [studio, projectId, selectedId, components.length, canUndo, canRedo, onNew, handleAgentPrompt, setRightPanelTab, setRightPanelCategory, setExportOpen, triggerReplay, undo, redo, handleDuplicate, handleDelete, selectComponent, setShortcutsOpen, sidebarCollapsed, setSidebarCollapsed, rightPanelCollapsed, setRightPanelCollapsed, setTemplatesBrowseMode, snapToGrid, setSnapToGrid, autoKeyframe, setAutoKeyframe, showMotionPaths, setShowMotionPaths, resetCanvasView, setTimelineCommand]);
 
   const filtered = useMemo(() => {
     const pool=toolsOnly?commands.filter(c=>c.id.startsWith("goto-")):commands;

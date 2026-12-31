@@ -1,5 +1,6 @@
 import { useT } from "../../i18n/locale.js";
-import { openSceneEffects, openCompositionScene } from "../chat/videoSession.js";
+import { StarterClips } from "../canvas/CanvasEmptyState.js";
+import { openSceneEffects, openVideoScene } from "../chat/videoSession.js";
 import { useChatStore } from "../../store/chatStore.js";
 import { LayerIcon, useLayerSelection } from "../common/LayerControls.js";
 import { useMemo, useState, useEffect, useRef, useCallback } from "react";
@@ -933,6 +934,17 @@ export function TimelineBar({ onReplay }: Props) {
   };
 
   if (rows.length === 0) {
+    if (!projectId) return <div className="empty-timeline">
+      <header>
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <path d="M2 4h16M2 9h9m2 0h5M2 14h6m2 0h8M6 2v16"/>
+        </svg>
+        <strong>{tr("Timeline")}</strong>
+        <small>{tr("0 layers")}</small>
+        <span>{tr("Motion studies")}</span>
+      </header>
+      <StarterClips/>
+    </div>;
     return (
       <div className="bg-panel border-t border-edge flex flex-col" style={{ height: "100%" }}>
         {/* Toolbar — transport controls grouped with separators */}
@@ -1351,7 +1363,7 @@ export function TimelineBar({ onReplay }: Props) {
                       {index>=0 ? <button type="button" disabled={videoLocked||streaming}
                         aria-label={`Edit scene ${index+1}`} title={`Edit scene ${index+1} · ${clip.name}`}
                         className="h-full flex items-center justify-center w-5 text-white/60 hover:text-accent hover:bg-black/40"
-                        onClick={e=>{e.stopPropagation();setIsPlaying(false);openCompositionScene(index);}}>
+                        onClick={e=>{e.stopPropagation();setIsPlaying(false);openVideoScene(index);}}>
                         <svg aria-hidden="true" width="11" height="11" viewBox="0 0 20 20" fill="none"
                           stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
                           <path d="M3 17l1-4L14 3l3 3L7 16zM12 5l3 3"/>
