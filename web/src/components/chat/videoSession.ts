@@ -17,26 +17,24 @@ export interface Entry {
   onSaved?:()=>void;
 }
 
-export const useComposition=create<{entry:null|Entry}>(()=>({entry:null}));
+export const modal=create<{entry:null|Entry}>(()=>({entry:null}));
 
 function enter(entry:Entry){
   const ui=useUiStore.getState();
-  if(useComposition.getState().entry)return;
   ui.setIsPlaying(false);
-  ui.setSidebarCollapsed(true);
-  useComposition.setState({entry});
+  modal.setState({entry});
 }
 
-export function openComposition(brief="",draft?:MotionDraft,onSaved?:()=>void){
-  enter({brief,draft,onSaved,mode:draft?"design":undefined});
+export function openVideo(brief="",draft?:MotionDraft,onSaved?:()=>void){
+  enter({brief,draft,onSaved});
 }
-export function directLayers(brief:string,sceneIndex?:number,ordinal?:number,onSaved?:()=>void){
-  enter({brief,sceneIndex,ordinal,onSaved,mode:"design",position:useUiStore.getState().playheadMs});
+export function openVideoAt(position:number){
+  enter({brief:"",position});
 }
 export function resumeScratch(spatial=false){
   enter({brief:"",scratch:true,spatial});
 }
-export function openCompositionScene(sceneIndex:number,brief="",onSaved?:()=>void){
+export function openVideoScene(sceneIndex:number,brief="",onSaved?:()=>void){
   enter({brief,sceneIndex,onSaved,position:useUiStore.getState().playheadMs});
 }
 export function openSpatial(brief="",onSaved?:()=>void){
