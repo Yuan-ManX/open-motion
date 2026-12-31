@@ -143,25 +143,8 @@ export function TypeStudio({script,index,original,initial,close,apply,toolbar}:{
   }
   const textProps={value:shot[target],maxLength:target==="title"?48:72,disabled:busy,
     onChange:(e:React.ChangeEvent<HTMLInputElement>)=>write(e.target.value)};
-  const agentForm=(
-        <form onSubmit={e=>{e.preventDefault();void direct();}}>
-          <label htmlFor="type-prompt">✦ {tr("Agent")} · {tr(names[target])}</label>
-          <input id="type-prompt" maxLength={400} placeholder={tr("Focus, 600ms, #ffad78")} value={brief}
-            disabled={busy} onChange={e=>setBrief(e.target.value)}/>
-          <div className="type-bar">
-            {beforeAgent && <button type="button" disabled={busy} onClick={()=>{
-              setShot(beforeAgent);setBeforeAgent(undefined);setMode("edit");
-            }}>{tr("Undo Agent edit")}</button>}
-            <button className="type-send" type={busy?"button":"submit"} key={busy?"stop":"send"}
-              disabled={!busy && (!brief.trim() || !valid)} onClick={()=>{if(busy)request.current?.abort();}}>
-              {busy?tr("Cancel"):tr("Update text")+" ↗"}
-            </button>
-          </div>
-          {error && <small role="alert">{tr(error)}</small>}
-        </form>
-  );
   return <>
-    {toolbar({agent:agentForm,player:playback,index,locked:busy || !valid,pending:changed?{...script,scenes}:undefined})}
+    {toolbar({index,locked:busy || !valid,pending:changed?{...script,scenes}:undefined})}
     <div className="timing-layout">
       <section>
         <div className="type-bar">
@@ -289,7 +272,21 @@ export function TypeStudio({script,index,original,initial,close,apply,toolbar}:{
             <button onClick={reset}>{tr("Reset")}</button>
           </div>
         </fieldset>
-
+        <form onSubmit={e=>{e.preventDefault();void direct();}}>
+          <label htmlFor="type-prompt">✦ {tr("Agent")} · {tr(names[target])}</label>
+          <input id="type-prompt" maxLength={400} placeholder={tr("Focus, 600ms, #ffad78")} value={brief}
+            disabled={busy} onChange={e=>setBrief(e.target.value)}/>
+          <div className="type-bar">
+            {beforeAgent && <button type="button" disabled={busy} onClick={()=>{
+              setShot(beforeAgent);setBeforeAgent(undefined);setMode("edit");
+            }}>{tr("Undo Agent edit")}</button>}
+            <button className="type-send" type={busy?"button":"submit"} key={busy?"stop":"send"}
+              disabled={!busy && (!brief.trim() || !valid)} onClick={()=>{if(busy)request.current?.abort();}}>
+              {busy?tr("Cancel"):tr("Update text")+" ↗"}
+            </button>
+          </div>
+          {error && <small role="alert">{tr(error)}</small>}
+        </form>
         {eligible>1 && !!shot[target] && <label className="type-match">
           <input type="checkbox" checked={sync} disabled={busy || !Object.keys(style).length} onChange={e=>setSkip(e.target.checked?[]:undefined)}/>
           {tr("Match this style across scenes")} · {sync?eligible-skip.length:eligible}

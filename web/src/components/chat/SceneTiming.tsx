@@ -1,8 +1,6 @@
 import type { StudioToolbar } from "./StudioBar.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { apiPost } from "../../api/client.js";
-import { getSelectedModel } from "./ModelSelector.js";
-import { sequenceSteps, type SequenceResult, compileVideo, frameMs, sceneTrackCount, timeScene, type VideoScript } from "@openmotion/shared";
+import { compileVideo, frameMs, sceneTrackCount, timeScene, type VideoScript } from "@openmotion/shared";
 import { useT } from "../../i18n/locale.js";
 import { TimingPresets } from "../timeline/TimingPresets.js";
 import { type TimingPattern } from "../timeline/timingLibrary.js";
@@ -36,44 +34,8 @@ export function SceneTiming({script,active,initial,only,fromPrompt,close,apply,t
     else player.current?.playFrom(start);
   },[start,end,preview]);
 
-  const request=useRef<AbortController>();
-  const [busy,setBusy]=useState(false);
-  const [prompt,setPrompt]=useState("");
-  const [error,setError]=useState("");
-  useLayoutEffect(()=>()=>request.current?.abort(),[]);
-  const count=sceneTrackCount(script.scenes[focus]);
-  const eligible=valid && count>=2 && !!rows[focus];
-  async function direct(){
-    if(!eligible || busy || !prompt.trim())return;
-    const abort=new AbortController();
-    request.current=abort;
-    setBusy(true);setError("");
-    const durationMs=end-start;
-    try {
-      const {plan}=await apiPost<SequenceResult>("/chat/drafts/sequence",{
-        prompt:prompt.trim(),count,durationMs,startsOnly:true,minSpanMs:1,model:getSelectedModel()??undefined,
-        plan:{origin:pattern.origin,curve:pattern.curve,startMs:0,finishMs:durationMs,spreadMs:rows[focus]?.spreadMs??0}
-      },abort.signal);
-      if(abort.signal.aborted)return;
-      const gap=plan.spreadMs/sequenceSteps(plan.origin,count);
-      select({origin:plan.origin,curve:plan.curve,gap});
-      setGap(String(gap));setTouched(true);
-      setSelected(selected.map((v,i)=>i===focus || v));
-    }catch(e){
-      if(!abort.signal.aborted)setError(e instanceof Error?e.message:tr("Check the preset name and spacing."));
-    }finally{setBusy(false);}
-  }
-  const agent=<form onSubmit={e=>{e.preventDefault();void direct();}}>
-    <label htmlFor="timing-prompt">{tr("Timing")} · {count} {tr("layers")}</label>
-    <textarea id="timing-prompt" maxLength={1200} disabled={busy || !eligible} value={prompt}
-      placeholder={tr("Stagger by 80ms from the center")} onChange={e=>setPrompt(e.target.value)}/>
-    {!eligible && <small>{tr("Short shots use a smaller gap. Single tracks and 3D cameras are skipped.")}</small>}
-    {error && <small role="alert">{tr(error)}</small>}
-    {busy?<button key="stop" type="button" onClick={()=>request.current?.abort()}>{tr("Cancel")}</button>:
-      <button key="send" type="submit" disabled={!eligible || !prompt.trim()}>{tr("Apply timing")} ↗</button>}
-  </form>;
   return <>
-    {toolbar({agent,player,index:focus,select:only && checked<=1?undefined:setFocus,locked:busy || !valid,pending:touched && changed?proposal:undefined})}
+    {toolbar({index:focus,select:only && checked<=1?undefined:setFocus,locked:!valid,pending:touched && changed?proposal:undefined})}
     <div className="timing-layout">
       <section>
         <DraftPlayer playback={player} layers={preview.components} width={preview.width} height={preview.height}
@@ -87,7 +49,6 @@ export function SceneTiming({script,active,initial,only,fromPrompt,close,apply,t
         <small>{tr("Cuts and transitions stay in place.")}</small>
       </section>
       <aside>
-        <fieldset className="timing-edit" disabled={busy}>
         <TimingPresets count={Math.max(...script.scenes.map(sceneTrackCount))} pattern={valid?pattern:null}
           select={p=>{setTouched(true);select({origin:p.origin,curve:p.curve,gap:p.gap});setGap(String(p.gap));}}/>
         <label className="scene-gap">{tr("Mean gap")} (ms)
@@ -112,12 +73,11 @@ export function SceneTiming({script,active,initial,only,fromPrompt,close,apply,t
           </div>)}
         </div>
         <small>{tr("Short shots use a smaller gap. Single tracks and 3D cameras are skipped.")}</small>
-        </fieldset>
       </aside>
     </div>
     <footer><small role="status">{!valid?tr("Check the preset name and spacing."):!changed?tr("No changes to review."):tr("One undo restores all scenes.")}</small>
       <button onClick={close}>{tr("Cancel")}</button>
-      <button className="motion-primary" disabled={busy || !valid || !changed} onClick={()=>apply(proposal,focus)}>
+      <button className="motion-primary" disabled={!valid || !changed} onClick={()=>apply(proposal,focus)}>
         {tr("Apply")} · {changed}
       </button>
     </footer>
