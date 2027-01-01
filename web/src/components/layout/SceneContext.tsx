@@ -1,3 +1,5 @@
+import { beginEdit, canRevise, sceneTime, selectPose, setLayerScope, useSceneEdit, type Source } from "../../store/sceneEdit.js";
+import { clips } from "../canvas/CanvasEmptyState.js";
 import { useMemo } from "react";
 import { VideoScriptSchema, type VideoScript, videoFrames, matchesDraftSource, readDraftSource, sourceTrack, videoTrackOffset } from "@openmotion/shared";
 import { useT } from "../../i18n/locale.js";
@@ -40,6 +42,51 @@ export function useSceneTarget(){
   if(!script || !scenes || !script.scenes[index] || script.scenes.length!==scenes.length)return;
   const canInsert=scenes.length<8 && videoFrames(script)+12<=script.fps*60;
   return {script,scenes,index,layer,canInsert};
+}
+
+export function focusSource(target:Source,track?:number) {
+  const {script,index}=target;
+  const ui=useUiStore.getState();
+  const start=script.scenes.slice(0,index).reduce((n,s)=>n+s.frames,0);
+  const frame=Math.round(ui.playheadMs*script.fps/1000)-start;
+  if(!beginEdit({script,index}))return false;
+  if(track!==undefined) {
+    sceneTime.setState({frame:Math.max(0,Math.min(script.scenes[index].frames-1,frame))});
+    selectPose(track);
+    setLayerScope(true);
+  }
+  return true;
+}
+
+export function useLinkedTrack(){
+  const target=useSceneTarget();
+  const components=useProjectStore(s=>s.components);
+  const uiLocks=useUiStore(s=>s.lockedIds);
+  const single=useUiStore(s=>s.selectedIds.size===1);
+  if(!single || !target?.layer)return;
+  const {layer,script,index}=target;
+  const scene=script.scenes[index];
+  if(scene.kind!=="motion" || !canRevise(script))return;
+  const layers=components.filter(c=>c.sceneId===layer.sceneId);
+  if(layers.some(c=>uiLocks.has(c.id)))return;
+  const track=sourceTrack(scene.tracks,layers.indexOf(layer)-videoTrackOffset);
+  if(track!==undefined)return ()=>focusSource(target,track);
+}
+
+export function useInlineSource(){
+  const edit=useSceneEdit(s=>s.edit);
+  const preview=useUiStore(s=>s.studyPreview);
+  const target=useSceneTarget();
+  const locked=useUiStore(s=>s.lockedIds);
+  const components=useProjectStore(s=>s.components);
+  const project=useProjectStore(s=>s.project);
+  if(edit)return edit;
+  if(!project){
+    const script=clips.find(clip=>clip.title===preview);
+    return script ? {script,index:0} : undefined;
+  }
+  if(!target || target.layer || components.some(layer=>layer.sceneId===target.scenes[target.index].id && locked.has(layer.id)))return;
+  if(canRevise(target.script))return target;
 }
 
 export function useStudioActions(){
@@ -113,6 +160,7 @@ export function SceneContext(){
         layer?.name.startsWith("FX · ")?useProjectStore.getState().components
         .filter(c=>c.sceneId===layer.sceneId && c.name.startsWith("FX · "))
         .sort((a,b)=>a.orderIndex-b.orderIndex).findIndex(c=>c.id===layer.id):-1;
+      if(mode==="design" && scene.kind==="motion" && focusSource(target,ordinal>=0?ordinal:undefined))return;
       openSceneTool(mode,index,ordinal,layer?.name==="Caption"?"caption":"title");
     }}/>
   </div>;
