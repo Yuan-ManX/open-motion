@@ -9,7 +9,7 @@ import { splitComponentAtTime, rectOf, distributeEvenly } from "../motion/timeli
  * Global keyboard shortcuts for the editor surface. The full key map is also
  * shown in the in-app Keyboard shortcuts help panel.
  */
-export function useKeyboard() {
+export function useKeyboard(studioOpen: boolean) {
   const triggerReplay = useUiStore((s) => s.triggerReplay);
   const setExportOpen = useUiStore((s) => s.setExportOpen);
   const setShortcutsOpen = useUiStore((s) => s.setShortcutsOpen);
@@ -25,6 +25,7 @@ export function useKeyboard() {
   const redo = useProjectStore((s) => s.redo);
 
   useEffect(() => {
+    if (studioOpen) { setSpaceHeld(false); return; }
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       const typing =
@@ -33,7 +34,20 @@ export function useKeyboard() {
           t.tagName === "TEXTAREA" ||
           t.tagName === "SELECT" ||
           t.isContentEditable);
-      if (typing || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (typing || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open], [role="dialog"]')) return;
+
+      // Keep playback and split shortcuts available while revealing transform tracks.
+      if (selectedId && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        const channel = e.altKey ? ({KeyP:"position",KeyS:"scale",KeyR:"rotate",KeyT:"opacity"} as Record<string,string>)[e.code]
+          : e.code==="KeyU" ? "all" : undefined;
+        if (channel) {
+          e.preventDefault();
+          const ui=useUiStore.getState();
+          if (window.innerWidth>=1024) ui.setRightPanelTab("layers");
+          ui.setTimelineCommand("reveal:"+channel);
+          return;
+        }
+      }
 
       // Space key — toggle canvas pan mode (only when not typing)
       if (e.key === " " || e.code === "Space") {
@@ -394,5 +408,5 @@ export function useKeyboard() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [triggerReplay, setExportOpen, setShortcutsOpen, setCommandPaletteOpen, selectComponent, selectedId, selectedIds, setSelectedIds, projectId, components, undo, redo, setSpaceHeld]);
+  }, [studioOpen, triggerReplay, setExportOpen, setShortcutsOpen, setCommandPaletteOpen, selectComponent, selectedId, selectedIds, setSelectedIds, projectId, components, undo, redo, setSpaceHeld]);
 }

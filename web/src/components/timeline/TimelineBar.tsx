@@ -1,11 +1,13 @@
+import { CurveButton } from "./CurveDock.js";
+import { easingCurve } from "../../motion/curves.js";
 import { useT } from "../../i18n/locale.js";
 import { StarterClips } from "../canvas/CanvasEmptyState.js";
 import { openSceneEffects, openVideoScene } from "../chat/videoSession.js";
 import { useChatStore } from "../../store/chatStore.js";
 import { LayerIcon, useLayerSelection } from "../common/LayerControls.js";
-import { useMemo, useState, useEffect, useRef, useCallback } from "react";
+import { useMemo, useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { TrackTiming } from "./TrackTiming.js";
-import { commitTrackTiming, useProjectStore } from "../../store/projectStore.js";
+import { commitTrackTiming, saveLayerKeys, useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
 import { pasteLayers, useClipboardStore } from "../../store/clipboardStore.js";
 import { buildMotionDna } from "../../motion/dna.js";
@@ -45,6 +47,50 @@ function formatTime(ms: number, fmt: TimeFormat, fps: number): string {
     return `${Math.round((ms / 1000) * fps)}f`;
   }
   return `${Math.round(ms)}ms`;
+}
+
+function ToolIcon({ path }: { path: string }) {
+  return <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+    strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={path} />
+  </svg>;
+}
+
+function TimelineTools({ children }: { children: ReactNode }) {
+  const tr = useT();
+  const strip = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = strip.current!;
+    const measure = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setEdges(prev => prev.left === left && prev.right === right ? prev : { left, right });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    observer.observe(el.firstElementChild!);
+    el.addEventListener("scroll", measure);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", measure);
+    };
+  }, []);
+  function scroll(direction: number) {
+    const el = strip.current!;
+    el.scrollBy({ left: direction * el.clientWidth * .75, behavior: "auto" });
+  }
+  return <div className="track-tools" role="group" aria-label={tr("Timeline")}>
+    {edges.left && <button className="track-back" onClick={() => scroll(-1)} aria-label={tr("Scroll left")}>
+      <ToolIcon path="m12 4-6 6 6 6"/>
+    </button>}
+    <div ref={strip} className="track-scroll">
+      <div className="track-strip">{children}</div>
+    </div>
+    {edges.right && <button className="track-next" onClick={() => scroll(1)} aria-label={tr("Scroll right")}>
+      <ToolIcon path="m8 4 6 6-6 6"/>
+    </button>}
+  </div>;
 }
 
 interface Props {
@@ -93,6 +139,7 @@ export function TimelineBar({ onReplay }: Props) {
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [draggingRange, setDraggingRange] = useState<"in" | "out" | null>(null);
   const [expandedTracks, setExpandedTracks] = useState<Set<string>>(new Set());
+  const [reveal, setReveal] = useState<{id:string; properties:string[]}|null>(null);
   const [graphMode, setGraphMode] = useState(false);
   // Non-linear edit drag state — move, trim-left, trim-right on component bars
   const [draggingBar, setDraggingBar] = useState<{
@@ -121,6 +168,7 @@ export function TimelineBar({ onReplay }: Props) {
   const trackInnerRef = useRef<HTMLDivElement | null>(null);
 
   const toggleExpand = useCallback((compId: string) => {
+    setReveal(null);
     setExpandedTracks((prev) => {
       const next = new Set(prev);
       if (next.has(compId)) next.delete(compId);
@@ -523,13 +571,32 @@ export function TimelineBar({ onReplay }: Props) {
     if (isPlaying && currentTime >= maxSpan) stop();
   }, [maxSpan]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(()=>{
+    if (selectedId!==reveal?.id) setReveal(null);
+  },[selectedId]);
+
   // Handle keyboard commands from useKeyboard
   useEffect(() => {
     if (!timelineCommand) return;
     const { action, nonce } = timelineCommand;
     if (nonce === 0) return;
+    // Do not replay the last shortcut when returning from a scene preview.
+    useUiStore.setState({timelineCommand:null});
     const rangeStart = playbackRange?.startMs ?? 0;
     const rangeEnd = playbackRange?.endMs ?? maxSpan;
+    if (action.startsWith("reveal:") && selectedId) {
+      const prop=action.slice(7);
+      const properties=prop==="position"?["translateX","translateY"]:prop==="all"?[]:[prop];
+      setGraphMode(false);
+      setExpandedTracks(prev=>new Set([...prev, selectedId]));
+      setReveal({id:selectedId,properties});
+      requestAnimationFrame(()=>{
+        const track=trackRef.current;
+        const row=track?.querySelector<HTMLElement>('[data-layer-row="'+CSS.escape(selectedId)+'"]');
+        if(track && row)track.scrollTop=Math.max(0,row.offsetTop-32);
+      });
+      return;
+    }
     if (action === "play") play();
     else if (action === "pause") pause();
     else if (action === "togglePlay") {
@@ -643,7 +710,7 @@ export function TimelineBar({ onReplay }: Props) {
       e.preventDefault();
       const original = components.find(layer => layer.id === compId);
       const ruler = trackInnerRef.current;
-      if (!original || !ruler || lockedIds.has(compId) || useProjectStore.getState().historyBusy) return;
+      if (!original || !ruler || lockedIds.has(compId) || useChatStore.getState().isStreaming || useProjectStore.getState().historyBusy) return;
       stop();
       selectComponent(compId);
       setPlayheadMs(original.delayMs + original.keyframes[kfIndex].offset * original.durationMs);
@@ -684,23 +751,9 @@ export function TimelineBar({ onReplay }: Props) {
       const layer = store.components.find(c => c.id === compId);
       if (!layer || !projectId || store.projectId !== projectId || !store.project) return;
       if (layer.keyframes[kfIndex]?.offset === original.keyframes[kfIndex].offset) return;
-      const before = store.components.map(c => c.id === compId ? { ...c, keyframes: original.keyframes } : c);
-      useProjectStore.setState({ components: before, historyBusy: true, historyError: "" });
-      try {
-        const saved = await api.restoreHistory(projectId,
-          { project: store.project, components: before },
-          { project: store.project, components: store.components });
-        const latest = useProjectStore.getState();
-        if (latest.projectId === projectId && latest.components === before) {
-          latest.applySpecUpdate(saved.components, saved.project);
-        }
-      } catch (error) {
-        if (useProjectStore.getState().projectId === projectId) {
-          useProjectStore.setState({ historyError: error instanceof Error ? error.message : "Keyframe edit failed" });
-        }
-      } finally {
-        if (useProjectStore.getState().projectId === projectId) useProjectStore.setState({ historyBusy: false });
-      }
+      const before = store.components.map(c => c.id === compId ? original : c);
+      useProjectStore.setState({components:before});
+      await saveLayerKeys(original,layer.keyframes);
     };
 
     window.addEventListener("mousemove", onMouseMove);
@@ -889,7 +942,7 @@ export function TimelineBar({ onReplay }: Props) {
         .filter((kf) => prop in (kf.properties as Record<string, unknown>))
         .map((kf) => ({ offset: kf.offset, value: Number((kf.properties as Record<string, unknown>)[prop]) }))
         .filter((k) => !isNaN(k.value));
-      if (kfs.length > 0) propData.push({ prop, kfs, opacity: 1 - pi * 0.2 });
+      if (kfs.length > 0) propData.push({ prop, kfs, opacity: Math.max(.38,1 - pi * 0.1) });
     });
     if (propData.length === 0) return <div className="px-3 py-4 text-center text-[10px] text-gray-600">No numeric properties.</div>;
     const allValues = propData.flatMap((p) => p.kfs.map((k) => k.value));
@@ -910,14 +963,20 @@ export function TimelineBar({ onReplay }: Props) {
           <text x={PAD_L - 4} y={PAD_T + 3} textAnchor="end" fill="rgba(255,255,255,0.3)" style={{ fontSize: 7, fontFamily: "monospace" }}>{maxVal.toFixed(0)}</text>
           <text x={PAD_L - 4} y={GRAPH_H - PAD_B} textAnchor="end" fill="rgba(255,255,255,0.3)" style={{ fontSize: 7, fontFamily: "monospace" }}>{minVal.toFixed(0)}</text>
           <text x={PAD_L} y={GRAPH_H - 3} textAnchor="middle" fill="rgba(255,255,255,0.3)" style={{ fontSize: 7, fontFamily: "monospace" }}>0</text>
-          <text x={GRAPH_W - PAD_R} y={GRAPH_H - 3} textAnchor="middle" fill="rgba(255,255,255,0.3)" style={{ fontSize: 7, fontFamily: "monospace" }}>{maxSpan}ms</text>
+          <text x={GRAPH_W - PAD_R} y={GRAPH_H - 3} textAnchor="middle" fill="rgba(255,255,255,0.3)" style={{ fontSize: 7, fontFamily: "monospace" }}>{comp.durationMs}ms</text>
           {propData.map(({ prop, kfs, opacity }) => {
-            const pathD = kfs.map((kf, i) => `${i === 0 ? "M" : "L"} ${xFor(kf.offset)} ${yFor(kf.value)}`).join(" ");
+            const pathD = kfs.map((kf,i)=>{
+              if(!i)return "M"+xFor(kf.offset)+" "+yFor(kf.value);
+              const prev=kfs[i-1];
+              const [x1,y1,x2,y2]=easingCurve(comp.keyframes.find(k=>k.offset===prev.offset)?.easing??comp.easing);
+              const point=(x:number,y:number)=>xFor(prev.offset+x*(kf.offset-prev.offset))+" "+yFor(prev.value+y*(kf.value-prev.value));
+              return "C"+point(x1,y1)+" "+point(x2,y2)+" "+point(1,1);
+            }).join(" ");
             return (
               <g key={prop}>
                 <path d={pathD} fill="none" stroke={`rgba(255,255,255,${opacity * 0.6})`} strokeWidth="1.5" />
                 {kfs.map((kf, i) => (
-                  <circle key={i} cx={xFor(kf.offset)} cy={yFor(kf.value)} r="3" fill={`rgba(255,255,255,${opacity})`} stroke="rgba(0,0,0,0.5)" strokeWidth="0.5" className="cursor-grab">
+                  <circle key={i} cx={xFor(kf.offset)} cy={yFor(kf.value)} r="3" fill={`rgba(255,255,255,${opacity})`} stroke="rgba(0,0,0,0.5)" strokeWidth="0.5" className="cursor-pointer" onClick={()=>{stop();setPlayheadMs(comp.delayMs+kf.offset*comp.durationMs);}}>
                     <title>{prop} @ {Math.round(kf.offset * 100)}% = {kf.value}</title>
                   </circle>
                 ))}
@@ -926,21 +985,31 @@ export function TimelineBar({ onReplay }: Props) {
             );
           })}
           {maxSpan > 0 && (
-            <line x1={xFor(currentTime / maxSpan)} y1={PAD_T} x2={xFor(currentTime / maxSpan)} y2={GRAPH_H - PAD_B} stroke="rgba(255,255,255,0.8)" strokeWidth="1" strokeDasharray="2 2" />
+            <line x1={xFor((currentTime-comp.delayMs)/comp.durationMs)} y1={PAD_T} x2={xFor((currentTime-comp.delayMs)/comp.durationMs)} y2={GRAPH_H - PAD_B} stroke="rgba(255,255,255,0.8)" strokeWidth="1" strokeDasharray="2 2" />
           )}
         </svg>
       </div>
     );
   };
 
-  if (rows.length === 0) {
+  const hasTracks = rows.length > 0;
+  const [rulerWidth, setRulerWidth] = useState(0);
+  useEffect(() => {
+    const ruler = trackInnerRef.current;
+    if (!ruler || !hasTracks) return;
+    const observer = new ResizeObserver(([entry]) => setRulerWidth(entry.contentRect.width));
+    observer.observe(ruler);
+    return () => observer.disconnect();
+  }, [hasTracks]);
+
+  if (!hasTracks) {
     if (!projectId) return <div className="empty-timeline">
       <header>
         <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
           <path d="M2 4h16M2 9h9m2 0h5M2 14h6m2 0h8M6 2v16"/>
         </svg>
         <strong>{tr("Timeline")}</strong>
-        <small>{tr("0 layers")}</small>
+
         <span>{tr("Motion studies")}</span>
       </header>
       <StarterClips/>
@@ -948,10 +1017,10 @@ export function TimelineBar({ onReplay }: Props) {
     return (
       <div className="bg-panel border-t border-edge flex flex-col" style={{ height: "100%" }}>
         {/* Toolbar — transport controls grouped with separators */}
-        <div className="px-3 py-1.5 border-b border-edge flex items-center gap-2 overflow-x-auto [&>*]:shrink-0">
+        <TimelineTools>
           <div className="flex items-center gap-1">
             <button className="w-7 h-7 flex items-center justify-center rounded-md bg-panel2 text-gray-700 text-xs" disabled title={tr("Play")}>▶</button>
-            <button className="w-7 h-7 flex items-center justify-center rounded-md bg-panel2 text-gray-700 text-xs" disabled title={tr("Loop")}>⟲</button>
+            <button className="w-7 h-7 flex items-center justify-center rounded-md bg-panel2 text-gray-700 text-xs" disabled title={tr("Loop")}><ToolIcon path="M4 6h10l-3-3m3 3-3 3M16 6v6a3 3 0 0 1-3 3H6m0 0 3-3m-3 3 3 3M4 14V8"/></button>
           </div>
           <div className="w-0.5 h-5 bg-white/20" />
           <div className="hidden sm:flex bg-panel2 rounded-md border border-edge overflow-hidden">
@@ -961,7 +1030,7 @@ export function TimelineBar({ onReplay }: Props) {
           </div>
           <div className="w-0.5 h-5 bg-white/20" />
           <span className="text-[9px] text-gray-700 font-mono w-7 text-center">1×</span>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1">
             <span className="text-[10px] uppercase tracking-wide text-gray-600">{tr("Timeline")}</span>
             <span className="text-[10px] text-gray-700 bg-panel2 px-1.5 py-0.5 rounded font-mono">{tr("0 layers")}</span>
             <button
@@ -973,7 +1042,7 @@ export function TimelineBar({ onReplay }: Props) {
               ↻
             </button>
           </div>
-        </div>
+        </TimelineTools>
       </div>
     );
   }
@@ -985,13 +1054,15 @@ export function TimelineBar({ onReplay }: Props) {
   const previousKey = Math.max(...keyTimes.filter(ms => ms < currentTime - .001));
   const nextKey = Math.min(...keyTimes.filter(ms => ms > currentTime + .001));
   const playheadPct = maxSpan > 0 ? (currentTime / maxSpan) * 100 : 0;
-  const rulerTickCount = Math.min(40, 8 * zoom);
+  const tickSpacing = Math.max(56, formatTime(maxSpan, timeFormat, fps).length * 7 + 16);
+  const rulerTickCount = [40, 32, 16, 8, 4, 2].find(n =>
+    n <= 8 * zoom && (n + 1) * tickSpacing <= rulerWidth) ?? 1;
   const rulerTicks = Array.from({ length: rulerTickCount + 1 }, (_, i) => i);
   const zoomIndex = ZOOM_LEVELS.indexOf(zoom as typeof ZOOM_LEVELS[number]);
 
   return (
     <div className="bg-panel border-t border-edge flex flex-col" style={{ height: "100%" }}>
-      <div className="px-3 py-1.5 border-b border-edge flex items-center gap-2 overflow-x-auto [&>*]:shrink-0">
+      <TimelineTools>
         {/* Transport group: play / loop / auto-keyframe */}
         <div className="flex items-center gap-1">
           <button
@@ -1020,14 +1091,14 @@ export function TimelineBar({ onReplay }: Props) {
             aria-label={tr("Toggle loop")}
             aria-pressed={loop}
           >
-            ⟲
+            <ToolIcon path="M4 6h10l-3-3m3 3-3 3M16 6v6a3 3 0 0 1-3 3H6m0 0 3-3m-3 3 3 3M4 14V8"/>
           </button>
           <button
             onClick={() => setAutoKeyframe(!autoKeyframe)}
             className={`w-7 h-7 flex items-center justify-center rounded-md text-xs ${
               autoKeyframe ? "bg-accent2/30 text-accent2" : "bg-panel2 text-gray-500 hover:text-gray-300"
             }`}
-            title={autoKeyframe ? "Auto-keyframe ON — style changes at playhead create keyframes" : "Auto-keyframe OFF"}
+            title={tr("Toggle auto-keyframe mode")}
             aria-label={tr("Toggle auto-keyframe mode")}
             aria-pressed={autoKeyframe}
           >
@@ -1038,7 +1109,11 @@ export function TimelineBar({ onReplay }: Props) {
         {selectedIds.size > 1 && <TrackTiming layers={components} selected={selectedIds} locked={lockedIds}
           disabled={videoLocked || streaming || !!draggingBar} stop={stop} />}
         {/* Speed group */}
-        <div className="flex bg-panel2 rounded-md border border-edge overflow-hidden">
+        <select className="speed-select" aria-label={tr("Playback speed")} value={speed}
+          onChange={event => setSpeed(Number(event.target.value))}>
+          {SPEEDS.map(rate => <option key={rate} value={rate}>{rate}×</option>)}
+        </select>
+        <div className="speed-buttons flex bg-panel2 rounded-md border border-edge overflow-hidden">
           {SPEEDS.map((s) => (
             <button
               key={s}
@@ -1048,8 +1123,8 @@ export function TimelineBar({ onReplay }: Props) {
               className={`px-2 py-0.5 text-[10px] ${
                 speed === s ? "bg-accent text-black font-medium" : "text-gray-500 hover:text-gray-300"
               }`}
-              title={`Playback speed ${s}x`}
-              aria-label={`Set playback speed to ${s}x`}
+              title={tr("Playback speed")+" · "+s+"×"}
+              aria-label={tr("Playback speed")+" · "+s+"×"}
               aria-pressed={speed === s}
             >
               {s}×
@@ -1085,28 +1160,29 @@ export function TimelineBar({ onReplay }: Props) {
             title={tr("Fit to view (F)")}
             aria-label={tr("Fit timeline to view")}
           >
-            ⤢
+            <ToolIcon path="M3 8V3h5m4 0h5v5m0 4v5h-5M8 17H3v-5"/>
           </button>
         </div>
         <div className="w-0.5 h-5 bg-white/20" />
         {/* Edit group: graph / range / markers */}
+        {selectedId && components.some(c=>c.id===selectedId && c.keyframes.length>1) && <CurveButton/>}
         <button
-          onClick={() => setGraphMode((v) => !v)}
+          onClick={() => {setGraphMode(!graphMode);if(!graphMode)useUiStore.setState({curvesOpen:true});}}
           className={`px-1.5 py-0.5 text-[10px] rounded ${graphMode ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300 bg-panel2 border border-edge"}`}
-          title="Toggle graph editor (value vs time curve view)"
-          aria-label={tr("Toggle graph editor")}
+          title={tr("Value graph")}
+          aria-label={tr("Value graph")}
           aria-pressed={graphMode}
         >
-          ◜
+          <ToolIcon path="M3 3v14h14M5 13c8 0 3-9 12-9"/>
         </button>
         <button
           onClick={() => setSnapToGrid(!snapToGrid)}
           className={`px-1.5 py-0.5 text-[10px] rounded ${snapToGrid ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300 bg-panel2 border border-edge"}`}
-          title="Toggle snap-to-grid — aligns drags to playhead, marker, and component edges"
+          title={tr("Toggle snap to grid")}
           aria-label={tr("Toggle snap to grid")}
           aria-pressed={snapToGrid}
         >
-          ⊞
+          <ToolIcon path="M3 3h14v14H3zM10 3v14M3 10h14"/>
         </button>
         {/* Non-linear edit tools: split / ripple delete / duplicate */}
         <div className="flex items-center gap-0.5">
@@ -1117,7 +1193,7 @@ export function TimelineBar({ onReplay }: Props) {
             title={tr("Split at playhead (S)")}
             aria-label={tr("Split at playhead")}
           >
-            ⫼
+            <ToolIcon path="M7 4H2v12h5m6-12h5v12h-5M10 2v16"/>
           </button>
           <button
             onClick={handleRippleDelete}
@@ -1126,7 +1202,7 @@ export function TimelineBar({ onReplay }: Props) {
             title={tr("Ripple delete (Shift+Del)")}
             aria-label={tr("Ripple delete selected component")}
           >
-            ✕
+            <ToolIcon path="M4 6h12M7 3h6M6 6l1 11h6l1-11M10 9v5"/>
           </button>
           <button
             onClick={handleDuplicate}
@@ -1135,7 +1211,7 @@ export function TimelineBar({ onReplay }: Props) {
             title={tr("Duplicate (Cmd+D)")}
             aria-label={tr("Duplicate selected component")}
           >
-            ⧉
+            <ToolIcon path="M7 7h10v10H7zM4 13H3V3h10v1"/>
           </button>
         </div>
         <div className="flex items-center gap-0.5">
@@ -1148,7 +1224,7 @@ export function TimelineBar({ onReplay }: Props) {
             title={tr("Set in point at playhead")}
             aria-label={tr("Set in point at playhead")}
           >
-            {`[`}
+            <ToolIcon path="M12 3H6v14h6M6 10h10"/>
           </button>
           <button
             onClick={() => {
@@ -1159,7 +1235,7 @@ export function TimelineBar({ onReplay }: Props) {
             title={tr("Set out point at playhead")}
             aria-label={tr("Set out point at playhead")}
           >
-            {`]`}
+            <ToolIcon path="M8 3h6v14H8m6-7H4"/>
           </button>
           {playbackRange && (
             <button
@@ -1178,10 +1254,10 @@ export function TimelineBar({ onReplay }: Props) {
           title={tr("Add marker at playhead")}
           aria-label={tr("Add marker at playhead")}
         >
-          ⚑
+          <ToolIcon path="M5 18V3c4-3 7 3 12 0v9c-5 3-8-3-12 0"/>
         </button>
         {/* Info group: label + time */}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="track-info ml-auto flex items-center gap-1">
           {snapToGrid && (
             <span
               className="text-[9px] text-accent bg-accent/10 border border-accent/30 px-1 py-0.5 rounded font-mono uppercase tracking-wide"
@@ -1197,8 +1273,9 @@ export function TimelineBar({ onReplay }: Props) {
           {(["stepBackward", "stepForward"] as const).map((action, index) => (
             <button key={action} className="px-1.5 py-1 rounded hover:bg-panel2 text-xs"
               aria-label={index ? tr("Next frame") : tr("Previous frame")}
+              title={index ? tr("Next frame") : tr("Previous frame")}
               onClick={e => useUiStore.getState().setTimelineCommand(e.shiftKey ? action.replace("step", "skip") : action)}>
-              {index ? "▸|" : "|◂"}
+              <ToolIcon path={index ? "M5 4l8 6-8 6zM16 4v12" : "M15 4l-8 6 8 6zM4 4v12"}/>
             </button>
           ))}
           <select aria-label={tr("Timeline frame rate")} className="bg-panel2 text-gray-300 text-xs rounded p-1"
@@ -1208,14 +1285,14 @@ export function TimelineBar({ onReplay }: Props) {
           <button
             onClick={() => setTimeFormat((f) => f === "ms" ? "s" : f === "s" ? "frames" : "ms")}
             className="text-[10px] text-gray-600 font-mono hover:text-gray-300 transition-colors bg-panel2 px-1.5 py-0.5 rounded"
-            title={`Time format: ${timeFormat} — click to toggle (ms → s → frames)`}
+            title={tr("Toggle time format")}
             aria-label={tr("Toggle time format")}
           >
             <span className="text-gray-300">{formatTime(currentTime, timeFormat, fps)}</span>
             <span className="text-gray-700"> / {formatTime(maxSpan, timeFormat, fps)}</span>
           </button>
         </div>
-      </div>
+      </TimelineTools>
 
       <div ref={trackRef} className="flex-1 overflow-auto relative" onMouseDown={startScrub} style={{ cursor: isScrubbing ? "grabbing" : "text" }}>
         <div
@@ -1255,9 +1332,9 @@ export function TimelineBar({ onReplay }: Props) {
                 const ms = Math.round((i / rulerTickCount) * maxSpan);
                 const label = formatTime(ms, timeFormat, fps);
                 return (
-                  <div key={i} className="absolute top-0 h-full flex flex-col items-center" style={{ left: `${pct}%`, transform: "translateX(-50%)" }}>
-                    <span className="text-[8px] text-gray-600 font-mono">{label}</span>
-                    <div className="w-px h-1.5 bg-gray-700 mt-0.5" />
+                  <div key={i} className="ruler-tick" style={{ left: `${pct}%` }}>
+                    {(i !== 0 || rulerWidth >= tickSpacing * 2) && <span className="font-mono"
+                      style={{ transform: `translateX(-${i === 0 ? 0 : i === rulerTickCount ? 100 : 50}%)` }}>{label}</span>}
                   </div>
                 );
               })}
@@ -1385,14 +1462,16 @@ export function TimelineBar({ onReplay }: Props) {
           {!graphMode && rows.map(({ component, leftPct, widthPct, keyframes, dna, isLoop, propTracks }) => {
             const isSelected = selectedIds.has(component.id) || component.id === selectedId;
             const isExpanded = expandedTracks.has(component.id);
-            const hasKeyframes = propTracks.length > 0;
+            const requested=reveal?.id===component.id ? reveal.properties : [];
+            const tracks=requested.length ? requested.map(name=>propTracks.find(track=>track.name===name)??{name,keyframes:[]}) : propTracks;
+            const hasKeyframes = tracks.length > 0;
             const barColor = isSelected ? "bg-accent/50 border-accent/60" : dnaEasingColor(dna);
             const isHidden = hiddenIds.has(component.id);
             const isLocked = lockedIds.has(component.id);
             const isSoloed = soloedId === component.id;
             const isDimmed = soloedId !== null && !isSoloed;
             return (
-              <div key={component.id} className={isDimmed ? "opacity-30" : ""}>
+              <div data-layer-row={component.id} data-chosen={isSelected} key={component.id} className={isDimmed ? "opacity-30" : ""}>
                 <div
                   className={`flex items-center gap-1 px-3 py-1 cursor-pointer transition-colors ${isSelected ? "bg-panel2" : "hover:bg-panel2/50"} ${dragOverId === component.id && draggingId !== component.id ? "border-t-2 border-accent" : ""} ${draggingId === component.id ? "opacity-50" : ""}`}
                   draggable
@@ -1522,14 +1601,14 @@ export function TimelineBar({ onReplay }: Props) {
                     ))}
                   </div>
                 </div>
-                {isExpanded && hasKeyframes && propTracks.map((pt) => (
+                {isExpanded && hasKeyframes && tracks.map((pt) => (
                   <div
-                    key={pt.name}
+                    key={pt.name} data-property={pt.name}
                     className="flex items-center gap-2 px-3 py-0.5 bg-ink/30"
                   >
                     <div className="w-4 flex-shrink-0" />
                     <div className="w-28 text-[9px] text-gray-600 truncate font-mono flex-shrink-0 pl-2">
-                      {pt.name}
+                      {tr(({translateX:"X",translateY:"Y",scale:"Scale",rotate:"Rotation",opacity:"Opacity"} as Record<string,string>)[pt.name]??pt.name)}
                     </div>
                     <div className="flex-1 h-4 relative">
                       {pt.keyframes.map((kf, i) => (
