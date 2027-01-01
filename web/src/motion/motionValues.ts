@@ -54,6 +54,7 @@ export function cubicBezier(x1: number, y1: number, x2: number, y2: number): Eas
       const d = (3 * ax * t + 2 * bx) * t + cx;
       if (Math.abs(d) < 1e-6) break;
       t -= xt / d;
+      if (t < 0 || t > 1) break;
     }
     // Fallback: bisection.
     let lo = 0, hi = 1;

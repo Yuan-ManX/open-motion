@@ -248,7 +248,7 @@ export function renderSpec(components: MotionComponent[], speed = 1): RenderedSp
         decls.push(`${camelToKebab(prop)}: ${formatValue(prop as TransformProperty, value)};`);
       }
       if (filter) decls.push(`filter: ${filter};`);
-      if (frame.easing && frame.easing.type !== "preset") {
+      if (frame.easing) {
         decls.push(`animation-timing-function: ${easingToCss(frame.easing as Easing)};`);
       }
       kfLines.push(`  ${percent(frame.offset)} { ${decls.join(" ")} }`);
