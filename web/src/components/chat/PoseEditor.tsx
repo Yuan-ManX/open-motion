@@ -1,6 +1,7 @@
 import { useT } from "../../i18n/locale.js";
 import { useRef } from "react";
-import { PRESET_BEZIER, type DraftTrack, type Pose } from "@openmotion/shared";
+import { trackCurve } from "../../motion/curves.js";
+import { type DraftTrack, type Pose } from "@openmotion/shared";
 import { cubicBezier } from "../../motion/motionValues.js";
 
 const properties = [
@@ -10,9 +11,6 @@ const properties = [
   {key:4,label:"Rotate",min:-2160,max:2160,step:1},
   {key:5,label:"Opacity",min:0,max:1,step:.05},
 ] as const;
-const native:Record<string,[number,number,number,number]>={
-  ease:[.25,.1,.25,1],"ease-in":[.42,0,1,1],"ease-out":[0,0,.58,1],"ease-in-out":[.42,0,.58,1],
-};
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 const round=(n:number)=>Math.round(n*1000)/1000;
 
@@ -31,7 +29,7 @@ export function insertPose(track:DraftTrack,percent:number,active:number) {
   const index=right<0?frames.length:right;
   const a=frames[Math.max(0,index-1)],b=frames[Math.min(index,frames.length-1)];
   const fraction=a===b ? 0 : (time-a[0])/(b[0]-a[0]);
-  const curve=PRESET_BEZIER[track.ease]??native[track.ease];
+  const curve=trackCurve(track,Math.max(0,index-1));
   const mix=curve?cubicBezier(...curve)(fraction):fraction;
   const pose:Pose=[time,0,0,1,0,1];
   for(const {key,min,max} of properties) pose[key]=clamp(round(a[key]+(b[key]-a[key])*mix),min,max);
@@ -93,10 +91,11 @@ export function PosePath({track,active,onSelect,onEdit,ratio}:Props & {ratio:num
 }
 
 export function PoseControls({track,active,onEdit}:Omit<Props,"onSelect">) {
+  const tr=useT();
   const pose=track.frames[active];
   return <div className="pose-controls">
-    {properties.map(({key,label,min,max,step})=><label key={key}>{label}
-      <input type="number" aria-label={"Keyframe "+label} key={active+"-"+pose[key]} step={step}
+    {properties.map(({key,label,min,max,step})=><label key={key}>{tr(label)}
+      <input type="number" aria-label={tr("Keyframe")+" "+tr(label)} key={active+"-"+pose[key]} step={step}
         min={min} max={max} defaultValue={round(pose[key])}
         onKeyDown={e=>{
           if(e.key==="Escape"){e.preventDefault();e.currentTarget.value=String(round(pose[key]));}

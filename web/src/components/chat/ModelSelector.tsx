@@ -1,3 +1,4 @@
+import { useUiStore } from "../../store/uiStore.js";
 import { useT } from "../../i18n/locale.js";
 import { useState, useEffect, useRef, useMemo } from "react";
 import * as api from "../../api/endpoints.js";
@@ -48,6 +49,7 @@ function capabilityTags(m: RegistryModel): string[] {
  */
 export function ModelSelector() {
   const tr = useT();
+  const settingsOpen = useUiStore(s=>s.settingsOpen);
   const [open, setOpen] = useState(false);
   const [models, setModels] = useState<RegistryModel[]>([]);
   const [status, setStatus] = useState<ProvidersStatus | null>(null);
@@ -55,8 +57,9 @@ export function ModelSelector() {
   const [loading, setLoading] = useState(true);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Load the provider status and full model registry on mount.
+  // Refresh the list after a provider is configured without remounting the editor.
   useEffect(() => {
+    if (settingsOpen) { setOpen(false); return; }
     let cancelled = false;
     Promise.all([api.listProviders(), api.listProviderModels()])
       .then(([s, m]) => {
@@ -65,9 +68,7 @@ export function ModelSelector() {
         setModels(m.models);
         // Default to the active provider's configured model when nothing is
         // stored yet, so the picker reflects the real backend state.
-        if (!selected && s.configs.length > 0) {
-          setSelected(s.configs[0].model);
-        }
+        setSelected(getSelectedModel() ?? s.configs[0]?.model ?? null);
       })
       .catch(() => {
         /* backend may be unreachable; selector stays empty */
@@ -78,8 +79,7 @@ export function ModelSelector() {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [settingsOpen]);
 
   // Close the dropdown on outside click.
   useEffect(() => {
@@ -91,6 +91,18 @@ export function ModelSelector() {
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setOpen(false);
+      containerRef.current?.querySelector("button")?.focus();
+    };
+    document.addEventListener("keydown", close, true);
+    return () => document.removeEventListener("keydown", close, true);
   }, [open]);
 
   // Group models by provider, configured providers first.

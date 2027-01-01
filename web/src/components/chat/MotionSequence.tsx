@@ -1,3 +1,4 @@
+import { StudioAgent } from "./StudioAgent.js";
 import { useT } from "../../i18n/locale.js";
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import {
@@ -5,7 +6,7 @@ import {
   type MotionDraft, type MotionComponent, type SequencePlan, type SequenceResult,
 } from "@openmotion/shared";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
-import { apiPost } from "../../api/client.js";
+import { apiPost, requestError } from "../../api/client.js";
 import { getSelectedModel } from "./ModelSelector.js";
 import { useUiStore } from "../../store/uiStore.js";
 import { TimingPresets } from "../timeline/TimingPresets.js";
@@ -158,7 +159,7 @@ export function MotionSequence({draft,layers,render,width,height,fps,background,
       setNotice(result.repaired?"Timing corrected and checked":"Timing updated");
       replay(result.plan.startMs);
     } catch(e) {
-      if(!abort.signal.aborted) setError(e instanceof Error?e.message:"Could not plan timing.");
+      if(!abort.signal.aborted) setError(requestError(e, tr, e instanceof Error?e.message:"Could not plan timing."));
     } finally {
       if(!abort.signal.aborted) setPending(false);
     }
@@ -228,13 +229,12 @@ export function MotionSequence({draft,layers,render,width,height,fps,background,
         </div>
       </section>
       <aside>
+        <StudioAgent title={tr("Timing")} target={draft.title} busy={pending} edit={setPrompt}>
         <form onSubmit={e=>{e.preventDefault();void direct();}}>
           <label htmlFor="sequence-prompt">{tr("Direct timing")}</label>
-          <textarea id="sequence-prompt" autoFocus value={prompt} disabled={pending} maxLength={1200}
+          <textarea id="sequence-prompt" value={prompt} disabled={pending} maxLength={1200}
             onChange={e=>{setPrompt(e.target.value);setNotice("");setError("");}}
-            onKeyDown={e=>{
-              if(e.key==="Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {e.preventDefault();void direct();}
-            }} placeholder={tr("From the center, 60 ms apart, speed up…")}/>
+            placeholder={tr("From the center, 60 ms apart, speed up…")}/>
           <div className="draft-presets">{prompts.map((value,i)=>
             <button key={value} type="button" disabled={pending || (i===0&&count<3)} onClick={()=>setPrompt(value)}>
               {tr(["Center out","Reverse","Sync"][i])}</button>)}</div>
@@ -244,6 +244,7 @@ export function MotionSequence({draft,layers,render,width,height,fps,background,
               <button type="submit" disabled={count<2 || !prompt.trim()}>{tr("Preview ↵")}</button>}
           </div>
         </form>
+        </StudioAgent>
         <fieldset disabled={pending}>
           <legend>{tr("Start order")}</legend>
           <details className="sequence-presets">

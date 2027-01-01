@@ -1,8 +1,9 @@
+import { StudioAgent } from "./StudioAgent.js";
 import { useEffectMask } from "./EffectMaskEditor.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EffectStackSchema, compileScene, effectAmount, effectCurves, effectKinds, effectNames, frameMs, isOptical, lightCenterX, newEffect,
   type SceneEffect, type VideoScript } from "@openmotion/shared";
-import { apiPost } from "../../api/client.js";
+import { apiPost, requestError } from "../../api/client.js";
 import { getSelectedModel } from "./ModelSelector.js";
 import { useT } from "../../i18n/locale.js";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
@@ -107,7 +108,7 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
       load(next,Math.max(0,next.length-1));setBrief("");setPosition(false);
       setCompare(true);
     } catch(e){
-      if(!controller.signal.aborted)setError(e instanceof Error?e.message:"Could not write script.");
+      if(!controller.signal.aborted)setError(requestError(e, tr, e instanceof Error?e.message:"Could not write script."));
     } finally {setBusy(false);}
   }
   function restore(redo:boolean){
@@ -201,19 +202,11 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
     const next=keys.filter(k=>k!==current);
     setKeys(next);
   }
-  const agentForm=(
-        <form className="fx-direct" onSubmit={e=>{e.preventDefault();void direct();}}>
-          <input maxLength={400} disabled={locked} aria-label={tr("Agent")}
-            placeholder={tr("FX: Sweep 80% + Grid 25%")} value={brief} onChange={e=>setBrief(e.target.value)}/>
-          {busy?<button key="stop" type="button" onClick={()=>request.current?.abort()}>{tr("Cancel")}</button>:
-            <button key="send" type="submit" disabled={locked || !brief.trim()}>{tr("Agent")} ↗</button>}
-        </form>
-  );
   return <>
-    {toolbar({agent:agentForm,player,index,frame,locked,pending:proposal.changed?proposal.doc:undefined,
+    {toolbar({index,frame,locked,pending:proposal.changed?proposal.doc:undefined,
       undo:past.length?()=>restore(false):undefined,
       redo:future.length?()=>restore(true):undefined})}
-    <div className="timing-layout">
+    <div className="timing-layout" data-drawing={!!maskEditor.drawing}>
       <section>
         <div className="fx-header">
           <strong>{scene.title}</strong>
@@ -324,8 +317,16 @@ export function SceneEffects({start,script,index,toolbar,close,apply}:Props){
             {full && <small>{tr("Remove a keyframe to add another.")}</small>}
           </div>}
         </fieldset>
-
+        <StudioAgent title={tr("Effects")} target={scene.title} busy={locked} edit={setBrief} preview={{script:proposal.doc,index}}
+          suggestions={["FX: Sweep 80% + Grid 25%", "FX: Glow 55%"]}>
+        <form className="fx-direct" onSubmit={e=>{e.preventDefault();void direct();}}>
+          <textarea maxLength={400} disabled={locked} aria-label={tr("Agent")}
+            placeholder={tr("FX: Sweep 80% + Grid 25%")} value={brief} onChange={e=>setBrief(e.target.value)}/>
+          {busy?<button key="stop" type="button" onClick={()=>request.current?.abort()}>{tr("Cancel")}</button>:
+            <button key="send" type="submit" disabled={locked || !brief.trim()}>{tr("Agent")} ↗</button>}
+        </form>
         {error && <small role="alert">{tr(error)}</small>}
+        </StudioAgent>
         {script.scenes.length>1 && <fieldset className="fx-destinations" disabled={locked}>
           <label className="fx-sync">
             <input type="checkbox" checked={targets.length===script.scenes.length-1}
