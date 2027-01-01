@@ -1,3 +1,7 @@
+import { clips, StarterClips } from "../components/canvas/CanvasEmptyState.js";
+import { CurveDock } from "../components/timeline/CurveDock.js";
+import { useSceneEdit } from "../store/sceneEdit.js";
+import { SceneBar, SceneStage, SceneTracks } from "../components/layout/SceneWorkspace.js";
 import { useStudioActions } from "../components/layout/SceneContext.js";
 import { useT } from "../i18n/locale.js";
 import { VideoStudio } from "../components/chat/VideoStudio.js";
@@ -16,13 +20,17 @@ import { ExportDialog } from "../components/export/ExportDialog.js";
 import { PreviewOverlay } from "../components/canvas/PreviewOverlay.js";
 import { ContextMenu } from "../components/canvas/ContextMenu.js";
 import { ApiSettingsDialog } from "../components/settings/ApiSettingsDialog.js";
+import { usePanelSizes } from "../hooks/usePanelSizes.js";
 import { useKeyboard } from "../hooks/useKeyboard.js";
 
+import { AgentSlot, StudioSession } from "../components/chat/StudioAgent.js";
+import { ModelSelector } from "../components/chat/ModelSelector.js";
 import { useState, type ReactNode } from "react";
 
 export function ProjectTools({children,onNew}:{children:ReactNode;onNew:()=>void}){
   const tr=useT();
   const studio=useStudioActions();
+  const inline=useSceneEdit(s=>!!s.edit);
   const projectId = useProjectStore((s) => s.projectId);
   const project = useProjectStore((s) => s.project);
   const undo = useProjectStore((s) => s.undo);
@@ -37,9 +45,9 @@ export function ProjectTools({children,onNew}:{children:ReactNode;onNew:()=>void
   const setSettingsOpen = useUiStore((s) => s.setSettingsOpen);
   return <div className="work-tools">
     <button className="new-canvas" aria-label={tr("New project")} title={tr("New project")}
-      disabled={studio.disabled} onClick={onNew}>＋ {tr("New")}</button>
+      disabled={studio.disabled || inline} onClick={onNew}>＋ {tr("New")}</button>
     {project && <span className="project-title" title={project.name}>{project.name}</span>}
-    <button data-search
+    <button data-search disabled={inline}
       onClick={() => setCommandPaletteOpen(true)}
       className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs text-gray-500 bg-panel2 border border-edge hover:border-accent hover:text-gray-300 transition-colors"
       title={tr("Command palette (Cmd+K)")}
@@ -52,23 +60,9 @@ export function ProjectTools({children,onNew}:{children:ReactNode;onNew:()=>void
       <span className="text-[9px] font-mono text-gray-600 border border-edge rounded px-1 py-0.5">⌘K</span>
     </button>
 
-    <div className="workspace-tools" role="group" aria-label={tr("Composition")}>
-      {([
-        ["scenes",studio.videoLabel,studio.video,"M2 4h16v12H2zM7 4v12m6-12v12"],
-        ["animate",studio.motionLabel,studio.motion,"M1 10h3l3-7 5 14 3-7h4"],
-        ["spatial","3D",studio.spatial,"m10 2 8 4.5v7L10 18l-8-4.5v-7zM2 6.5l8 4 8-4m-8 4V18"],
-        ["code","Code",studio.code,"m6 6-4 4 4 4m8-8 4 4-4 4m-3-11-2 14"],
-      ] as const).map(([id,label,action,path])=>
-        <button key={id} data-open={id} disabled={studio.disabled} onClick={action}
-          title={tr(id==="spatial"?"3D stage":label)}>
-          <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.5"
-            fill="none" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={path}/></svg>
-          {tr(label)}
-        </button>)}
-    </div>
     {historyError && <span role="alert" className="text-xs text-red-400">{historyError}</span>}
     {historyBusy && <span role="status" className="text-xs text-gray-400">{tr("Saving…")}</span>}
-    {projectId && (
+    {projectId && !inline && (
       <div className="project-history flex items-center border border-edge rounded-md overflow-hidden">
         <button
           onClick={undo}
@@ -93,7 +87,7 @@ export function ProjectTools({children,onNew}:{children:ReactNode;onNew:()=>void
     {children}
     <button
       onClick={() => setExportOpen(true)}
-      disabled={!projectId}
+      disabled={!projectId || inline}
       className="project-export px-3 py-1 rounded-md bg-accent hover:bg-accent2 disabled:opacity-30 disabled:cursor-not-allowed text-black text-xs font-medium transition-colors"
     >
       {tr("Export")}
@@ -121,7 +115,45 @@ export function ProjectTools({children,onNew}:{children:ReactNode;onNew:()=>void
   </div>;
 }
 
+function EditorTools() {
+  const tr = useT();
+  const studio = useStudioActions();
+  const select = useUiStore(s=>s.setRightPanelTab);
+  const canvas = useUiStore(s=>s.rightPanelTab!=="code" || s.rightPanelCollapsed);
+  const openTools = useUiStore(s=>s.setCommandPaletteOpen);
+  return (
+    <div className="editor-top">
+    <div className="workspace-tools" role="group" aria-label={tr("Composition")}>
+      <button data-open="canvas" aria-pressed={canvas} onClick={()=>{ useUiStore.setState({studyPreview:null}); if (!canvas) select("layers"); else useUiStore.getState().triggerFitToScreen(); }}>
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden><rect x="2" y="4" width="16" height="12" rx="2"/><path d="m6 8 5 2-2 1-1 2z"/></svg>
+        {tr("Canvas")}
+      </button>
+      {([
+        ["scenes",studio.videoLabel,studio.video,"M2 4h16v12H2zM7 4v12m6-12v12"],
+        ["animate",studio.motionLabel,studio.motion,"M1 10h3l3-7 5 14 3-7h4"],
+        ["spatial","3D",studio.spatial,"m10 2 8 4.5v7L10 18l-8-4.5v-7zM2 6.5l8 4 8-4m-8 4V18"],
+        ["code","Code",studio.code,"m6 6-4 4 4 4m8-8 4 4-4 4m-3-11-2 14"],
+      ] as const).map(([id,label,action,path])=>
+        <button key={id} data-open={id} aria-pressed={id==="code" && !canvas} disabled={studio.disabled} onClick={action}
+          title={tr(id==="spatial"?"3D stage":label)}>
+          <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.5"
+            fill="none" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={path}/></svg>
+          {tr(label)}
+        </button>)}
+    </div>
+
+    <button className="tool-launcher" onClick={()=>openTools(true,true)} title={tr("All tools")} aria-label={tr("All tools")}>
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <rect x="2" y="2" width="6" height="6" rx="1"/><rect x="12" y="2" width="6" height="6" rx="1"/>
+        <rect x="2" y="12" width="6" height="6" rx="1"/><path d="M12 15h6m-3-3v6"/>
+      </svg><span>{tr("All tools")}</span>
+    </button>
+    </div>
+  );
+}
+
 interface EditorProps {
+  studioOpen: boolean;
   agent: boolean;
   timeline: boolean;
   showAgent: () => void;
@@ -129,32 +161,35 @@ interface EditorProps {
   toggleSize?: () => void;
 }
 
-export function Editor({agent, timeline, showAgent, docked, toggleSize}: EditorProps) {
+export function Editor({studioOpen, agent, timeline, showAgent, docked, toggleSize}: EditorProps) {
   const tr = useT();
-  const [height, setHeight] = useState(204);
+  const panels = usePanelSizes();
+  const inspectorHidden = useUiStore(s => s.rightPanelCollapsed);
+  const curves=useUiStore(s=>s.curvesOpen);
   const hasLayers = useProjectStore(s => s.components.length > 0);
   const projectId = useProjectStore((s) => s.projectId);
   const triggerReplay = useUiStore(s=>s.triggerReplay);
+  const preview = useUiStore(s=>s.studyPreview);
   const session = useProjectStore(s => s.session);
-  const chatWidth = useUiStore((s) => s.chatWidth);
-  const setChatWidth = useUiStore((s) => s.setChatWidth);
   const chatMessages = useChatStore((s) => s.messages);
   const chatStreaming = useChatStore((s) => s.isStreaming);
   const clearChat = useChatStore((s) => s.clear);
 
-  useKeyboard();
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const inline=useSceneEdit(s=>!!s.edit);
+  const sample=!projectId && !inline && clips.find(c=>c.title===preview);
+  useKeyboard(studioOpen || inline);
 
   return (
-    <div className="editor-layout flex h-full" data-docked={agent && docked} data-empty={!hasLayers}>
-      <DraftStudio />
-      <VideoStudio />
+    <div className="editor-layout flex h-full" data-docked={agent && docked} data-empty={!hasLayers} data-editing={inline}>
+
       {/* Project library */}
-      <ConversationSidebar showAgent={showAgent} />
+      {!studioOpen && <ConversationSidebar showAgent={showAgent} />}
 
       {/* Agent Chat (resizable) */}
       <aside
         className={agent ? "agent-panel bg-panel flex flex-col flex-shrink-0" : "hidden"}
-        style={{ width: chatWidth }}
+        style={{ width: panels.agent.size }}
       >
         <div className="chat-heading px-4 py-2.5 border-b border-edge flex items-center gap-2 flex-shrink-0">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="var(--accent)" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
@@ -163,7 +198,8 @@ export function Editor({agent, timeline, showAgent, docked, toggleSize}: EditorP
           <span className="text-sm font-semibold text-gray-200 tracking-tight">{tr("AI Agent")}</span>
           {toggleSize && <button type="button" className="agent-expand" aria-expanded={!docked}
             onClick={toggleSize}>{tr(docked ? "Expand" : "Collapse")}</button>}
-          {chatMessages.length > 0 && !chatStreaming && (
+          <ModelSelector />
+          {!studioOpen && !inline && chatMessages.length > 0 && !chatStreaming && (
             <button
               onClick={() => {
                 if (projectId) void clearChat(projectId);
@@ -181,40 +217,53 @@ export function Editor({agent, timeline, showAgent, docked, toggleSize}: EditorP
             </button>
           )}
         </div>
-        <div className="flex-1 min-h-0">
-          <ChatPanel key={session} visible={agent} />
+        <div hidden={studioOpen} className="flex-1 min-h-0">
+          <ChatPanel key={session} visible={agent && !studioOpen} />
         </div>
+        <div className="studio-agent-slot flex-1 min-h-0" hidden={!studioOpen} ref={setSlot} />
       </aside>
 
-      {/* Resizable divider */}
-      {agent && <ResizableDivider
-        size={chatWidth}
-        onResize={setChatWidth}
-        min={280}
-        max={560}
-        side="left"
-      />}
+      {agent && <ResizableDivider panel="agent" {...panels.agent} />}
 
       {/* Motion Editor */}
-      <main className="flex-1 flex flex-col min-w-0 min-h-0">
+      <main className="editor-surface flex-1 flex flex-col min-w-0 min-h-0" aria-label={tr("Editor")}>
+        {studioOpen ? <AgentSlot.Provider value={slot}>
+          <StudioSession>
+            <DraftStudio />
+            <VideoStudio />
+          </StudioSession>
+        </AgentSlot.Provider> : <>
+        {inline ? <SceneBar/> : <EditorTools />}
         {/* Editor body: Canvas | Right Panel */}
         <div className="stage-layout flex-1 min-h-0 flex">
-          <div className="stage-wrap flex-1 min-w-0 p-2">
-            <MotionCanvas showAgent={showAgent} />
+          <div className="stage-wrap flex-1 min-w-0">
+            {inline ? <SceneStage/> : <MotionCanvas showAgent={showAgent} />}
           </div>
-          <RightPanel />
+          {!panels.compact && !inspectorHidden && <>
+            <ResizableDivider panel="inspector" {...panels.inspector} />
+            <RightPanel width={panels.inspector.size} />
+          </>}
         </div>
 
 
-        {timeline && hasLayers && <ResizableDivider orientation="vertical" side="right" size={height} min={112} max={420} onResize={setHeight}/>}
-        <div className="timeline-dock" hidden={!timeline} style={{ height: hasLayers ? height : projectId ? 44 : undefined }}>
-          <TimelineBar onReplay={triggerReplay} />
+        {timeline && (hasLayers || inline || sample) && <ResizableDivider panel="timeline" {...panels.timeline} />}
+        <div className="timeline-dock" hidden={!timeline} style={{ height: hasLayers || inline || sample ? panels.timeline.size : projectId ? 44 : undefined }}>
+          <div className="timeline-content">
+            {inline || sample ? <SceneTracks preview={sample?{script:sample,index:0}:undefined}/> : <TimelineBar onReplay={triggerReplay} />}
+          </div>
+          {sample && <section className="timeline-studies">
+            <header>{tr("Motion studies")}<small>{sample.title}</small></header>
+            <StarterClips/>
+          </section>}
+          {timeline && curves && <CurveDock/>}
         </div>
 
         {/* Status bar — project info, zoom, fps, playback, provider */}
-        <StatusBar />
+        {!preview && !inline && <StatusBar />}
+        </>}
       </main>
 
+      {panels.compact && !studioOpen && !inspectorHidden && <RightPanel width={panels.inspector.size} drawer />}
       <ExportDialog />
       <PreviewOverlay />
       <ContextMenu />

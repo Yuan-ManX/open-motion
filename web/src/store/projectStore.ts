@@ -1,3 +1,4 @@
+import { linkedPose } from "../motion/pose.js";
 import { create } from "zustand";
 import type { MotionComponent, MotionProject, MotionSpec, VideoScript } from "@openmotion/shared";
 import { apiPost } from "../api/client.js";
@@ -15,6 +16,8 @@ interface Snapshot {
 }
 
 interface ProjectState {
+  // Remount the composer on an explicit switch, never during the first edit.
+  session: number;
   projectId: string | null;
   project: MotionProject | null;
   components: MotionComponent[];
@@ -45,6 +48,7 @@ function snapshot(state: ProjectState): Snapshot {
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
+  session: 0,
   projectId: null,
   project: null,
   components: [],
@@ -67,6 +71,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       const h = Number(tokens.artboardHeight) || 360;
       useUiStore.getState().setCanvasSize({ width: w, height: h });
       set({
+        session: get().session + Number(id !== get().projectId),
         projectId: id,
         project,
         components: spec.components ?? [],
@@ -177,6 +182,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   reset: () => {
     ++loadRequestId;
     set({
+      session: get().session + 1,
       projectId: null,
       project: null,
       components: [],
@@ -241,7 +247,7 @@ useProjectStore.subscribe((current, previous) => {
     ui.clearSelection();
     ui.setSoloedId(null);
     useUiStore.setState({
-      trackTimingPrompt:undefined, previewOpen:false, previewPosterMs:undefined, playheadMs:0, timelineActive:!!current.project?.tokens.videoSource,
+      studyPreview:null, trackTimingPrompt:undefined, previewOpen:false, previewPosterMs:undefined, playheadMs:0, timelineActive:!!current.project?.tokens.videoSource,
       loopPlayback:false, isPlaying:false, playbackRange:null, playbackSpeed:1,
     });
     return;
@@ -376,3 +382,28 @@ async function commitTimelineSnapshot(expected: MotionSpec, target: MotionSpec) 
     if (request === loadRequestId) useProjectStore.setState({historyBusy:false});
   }
 }
+
+// Save the entire pose atomically, including sibling transform channels.
+export function saveLayerKeys(layer:MotionComponent, keyframes:MotionComponent["keyframes"]) {
+  const {project,components}=useProjectStore.getState();
+  if (!project || !components.includes(layer) || useUiStore.getState().lockedIds.has(layer.id)) return;
+  const before={project,components};
+  const target=linkedPose(before,layer,keyframes) ?? {
+    project,components:components.map(c=>c===layer?{...layer,keyframes}:c),
+  };
+  return commitTimelineSnapshot(before,target);
+}
+
+type FrameCue = {layer:MotionComponent; proposal:MotionComponent; time:number};
+export const useFrameCue = create<{cue:FrameCue|null}>(()=>({cue:null}));
+
+// A preview is ephemeral and never enters undo history, export or autosave.
+useUiStore.subscribe(ui=>{
+  const {cue}=useFrameCue.getState();
+  if(cue && (ui.selectedComponentId!==cue.layer.id || ui.selectedIds.size!==1 || ui.lockedIds.has(cue.layer.id) ||
+    ui.playheadMs!==cue.time || ui.isPlaying || ui.exportOpen)) useFrameCue.setState({cue:null});
+});
+useProjectStore.subscribe(state=>{
+  const {cue}=useFrameCue.getState();
+  if(cue && (!state.components.includes(cue.layer) || state.loading))useFrameCue.setState({cue:null});
+});
