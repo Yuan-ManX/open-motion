@@ -55,7 +55,7 @@ function keyframeToCss(kf: Keyframe): string {
     }
   }
   if (transformParts.length > 0) decls.push(`transform: ${transformParts.join(" ")};`);
-  if (kf.easing && kf.easing.type !== "preset") {
+  if (kf.easing) {
     decls.push(`animation-timing-function: ${easingToCss(kf.easing)};`);
   }
   return decls.join(" ");

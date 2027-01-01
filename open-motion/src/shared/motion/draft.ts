@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { createId } from "../ids.js";
-import { EasingPresetSchema } from "./easing.js";
+import { EasingPresetSchema, SegmentCurveSchema } from "./easing.js";
 import { MotionComponentSchema, type MotionComponent, type MotionSpec } from "./spec.js";
 import { BlendModeSchema } from "./compositing.js";
-import { FinishSchema, RepeaterSchema, instanceCount, instanceKeys, layerFinish, layerInstances, maxInstances } from "./layerDesign.js";
+import { FinishSchema, RepeaterSchema, instanceCount, instanceKeys, segmentTiming, layerFinish, layerInstances, maxInstances } from "./layerDesign.js";
 
 const coordinate = z.number().min(-1600).max(1600);
 const size = z.number().positive().max(1920);
@@ -28,8 +28,12 @@ const track = z.strictObject({
   font: z.number().min(5).max(260).optional(),
   weight: z.number().int().min(100).max(900).optional(),
   ease: EasingPresetSchema.default("ease-in-out"),
+  curves: z.array(SegmentCurveSchema.nullable()).max(15).optional(),
   frames: z.array(pose).min(2).max(16),
 }).superRefine((layer, ctx) => {
+  if (layer.curves && layer.curves.length !== layer.frames.length-1) {
+    ctx.addIssue({code:"custom", message:"Expected one easing slot per interval."});
+  }
   if (layer.kind === "target" && (layer.blend || layer.repeat || layer.finish)) {
     ctx.addIssue({code:"custom", message:"Only independent layers support appearance changes."});
   }
@@ -127,7 +131,8 @@ export function compileDraft(draft: MotionDraft, projectId: string, layers: Moti
     const timing = {
       durationMs: duration, delayMs: t.repeat ? 0 : start, easing: { type:"preset", name:t.ease },
       direction:"normal", iterationCount:1, fillMode:"both", playState:"running", trigger:"onLoad",
-      keyframes: t.repeat ? instanceKeys(t,sx,sy) : frames.map(([at,x,y,scale,rotate,opacity]) => ({
+      keyframes: t.repeat ? instanceKeys(t,sx,sy) : frames.map(([at,x,y,scale,rotate,opacity],i) => ({
+        ...segmentTiming(t,i),
         offset: (time(at)-start)/duration,
         properties: { translateX:x*sx, translateY:y*sy, scale, rotate, opacity },
       })),

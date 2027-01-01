@@ -61,7 +61,7 @@ export function generateComponentCss(component: MotionComponent): GeneratedCss {
       decls.push(`${camelToKebab(prop)}: ${formatValue(prop as never, value)};`);
     }
     if (filter) decls.push(`filter: ${filter};`);
-    if (frame.easing && frame.easing.type !== "preset") {
+    if (frame.easing) {
       // per-keyframe easing (animation-timing-function inside keyframes)
       decls.push(`animation-timing-function: ${easingToCss(frame.easing)};`);
     }

@@ -1,6 +1,6 @@
 import type { LlmMessage, LlmProvider } from "./provider/types.js";
 import { readBlend } from "./blend.js";
-import { BlendModeSchema, newEffect, newEffectMask, EffectStackSchema, sceneLook, VideoScriptSchema, type SceneEffect, type VideoScript } from "@openmotion/shared";
+import { maskAt, curveProgress, BlendModeSchema, newEffect, newEffectMask, EffectStackSchema, sceneLook, VideoScriptSchema, type SceneEffect, type VideoScript } from "@openmotion/shared";
 
 export const effectGuide=`Optional scene effects: ordered array of up to six {kind,amount,enabled?,color?,keys?,mask?,curve?}. Kinds: mono, contrast, saturate, blur, tint, vignette, scanlines, warm, invert. Amount is strength 0-100 at frame zero. Only tint needs a hex color. Keys are up to 12 {at,amount} in strictly increasing normalized time 0 < at <= 1 (last visible frame), interpolated linearly unless curve is "smooth", "in" or "out". The same curve applies between mask keys. Optional mask: {shape:"ellipse", "rectangle" or "polygon", x,y,width,height,feather,inverted?,keys?,points?}. x,y are center percentages 0-100, width,height are percentages 4-200, feather 0-100 fades inward, inverted applies outside. Mask keys use {at,x,y,width,height} with the same normalized timing rules, independent of strength. Only polygon masks require points: 3-16 {x,y} local percentages from 0 to 100, feather must be 0. Animate the path by including points in mask keys with the same vertex count and order. Omitted key points inherit the initial shape. Preserve existing effects and masks unless asked. Return the full stack when editing it.`;
 
@@ -90,12 +90,51 @@ function parseEffect(value:string,index:number):SceneEffect | SceneEffect[]{
     ...(end!==undefined?{keys:[{at:1,amount:Number(end)}]}:{})};
 }
 
+// Numeric edits address one effect and one visible frame, even without a model.
+export function effectAtFrame(effect:SceneEffect,frame:number,last:number,text:string):SceneEffect|undefined {
+  const input=text.trim().normalize("NFKC");
+  const at=frame/last;
+  const current=(k:{at:number})=>Math.max(1,Math.round(k.at*last))===frame;
+  const strength=/^(?:strength|强度|強度|強さ|강도|intensidad)\s*[:=]?\s*(\d+(?:\.\d+)?)%?$/i.exec(input);
+  if(strength) {
+    const amount=Number(strength[1]);
+    if(!frame || !effect.keys?.length)return {...effect,amount};
+    const keys=[...effect.keys.filter(k=>!current(k)),{at,amount}].sort((a,b)=>a.at-b.at);
+    return {...effect,keys};
+  }
+  const original=effect.mask??newEffectMask("ellipse");
+  if(/^(?:invert mask|反转蒙版|反选蒙版|反选|反転|마스크 반전|반전|マスクを反転|invertir máscara)$/i.test(input))
+    return {...effect,mask:{...original,inverted:!original.inverted}};
+  const fields=[
+    ["x",/^x$/i],["y",/^y$/i],["width",/^(width|宽度|幅|너비|ancho)$/i],
+    ["height",/^(height|高度|高さ|높이|alto)$/i],["feather",/^(feather|羽化|ぼかし|페더|desvanecer)$/i],
+  ] as const;
+  const patch:Partial<Record<typeof fields[number][0],number>>={};
+  for(const part of input.split(/[,;\n]/)){
+    const match=/^([^\d:=]+?)\s*[:=]?\s*(\d+(?:\.\d+)?)%?$/.exec(part.trim());
+    if(!match)return;
+    const name=fields.find(([,pattern])=>pattern.test(match[1]))?.[0];
+    if(!name || name in patch)return;
+    patch[name]=Number(match[2]);
+  }
+  const {feather=original.feather,...bounds}=patch;
+  if(!frame || !original.keys?.length || !Object.keys(bounds).length)
+    return {...effect,mask:{...original,feather,...bounds}};
+  const pose=maskAt(original,at,t=>curveProgress(effect.curve,t));
+  const keys=[...original.keys.filter(k=>!current(k)),{...pose,...bounds,at}].sort((a,b)=>a.at-b.at);
+  return {...effect,mask:{...original,feather,keys}};
+}
+
 // The model receives only shot metadata and the current stack, never the source artwork.
-export async function directEffectStack(provider:LlmProvider,prompt:string,video:VideoScript,index:number,signal:AbortSignal){
+export async function directEffectStack(provider:LlmProvider,prompt:string,video:VideoScript,index:number,signal:AbortSignal,
+  target?:{effectIndex:number;frame:number}){
   const {kind,frames,accent,effects}=video.scenes[index];
+  const selected=target && effects?.[target.effectIndex];
+  const task=selected ? " Edit this one effect at frame "+target!.frame+" (zero-based). Preserve its kind. Return an array of exactly one effect." :
+    " Return just the JSON array, not a scene. Use [] to remove all effects.";
   const messages:LlmMessage[]=[
-    {role:"system",content:effectGuide+" "+compositingGuide+" Return just the JSON array, not a scene. Use [] to remove all effects."},
-    {role:"user",content:JSON.stringify({prompt,kind,frames,fps:video.fps,accent,effects:effects??[]})},
+    {role:"system",content:effectGuide+" "+compositingGuide+task},
+    {role:"user",content:JSON.stringify({prompt,kind,frames,fps:video.fps,accent,effects:selected?[selected]:effects??[]})},
   ];
   for(let attempt=0;attempt<2;attempt++){
     signal.throwIfAborted();
@@ -104,7 +143,9 @@ export async function directEffectStack(provider:LlmProvider,prompt:string,video
     try {
       if(reply.text.length>8192)throw new Error();
       const stack=EffectStackSchema.parse(JSON.parse(reply.text.trim().replace(/^```(?:json)?\s*|\s*```$/gi,"")));
-      const scenes=video.scenes.map((s,i)=>i===index?{...s,effects:stack}:s);
+      if(selected && (stack.length!==1 || stack[0].kind!==selected.kind))throw new Error("Wrong target");
+      const next=selected ? effects!.map(item=>item===selected?stack[0]:item) : stack;
+      const scenes=video.scenes.map((s,i)=>i===index?{...s,effects:next}:s);
       return {script:VideoScriptSchema.parse({...video,scenes}),source:"model",repaired:attempt>0};
     } catch {
       messages.push({role:"user",content:"Return only a valid effects array. Check amounts, kind and key order."});

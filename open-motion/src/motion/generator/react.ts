@@ -76,7 +76,8 @@ function generateKeyframes(component: MotionComponent): string {
   if (component.keyframes.length === 0) return "";
   const blocks = component.keyframes.map((kf) => {
     const body = keyframeToCss(kf.properties as Record<string, string | number>);
-    return `  ${percent(kf.offset)} { ${body} }`;
+    const timing = kf.easing ? " animation-timing-function: " + easingToCss(kf.easing) + ";" : "";
+    return `  ${percent(kf.offset)} { ${body}${timing} }`;
   });
   return `@keyframes ${name} {\n${blocks.join("\n")}\n}`;
 }

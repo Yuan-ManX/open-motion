@@ -130,11 +130,19 @@ export function layerInstances(tracks:DraftTrack[]){
   });
 }
 
+export function segmentTiming(t:DraftTrack,index:number) {
+  const curve=t.curves?.[index];
+  if (!curve) return {};
+  const [a,b,c,d]=curve;
+  return {easing:{type:"bezier" as const,p1:[a,b] as [number,number],p2:[c,d] as [number,number]}};
+}
+
 export function instanceKeys(t:DraftTrack,sx:number,sy:number){
-  const keys=t.frames.map(([at,x,y,scale,rotate,opacity])=>({
+  const keys=t.frames.map(([at,x,y,scale,rotate,opacity],index)=>({
+    ...segmentTiming(t,index),
     offset:at/100,properties:{opacity,translateX:x*sx,translateY:y*sy,scale,rotate},
   }));
-  if(keys[0].offset>0)keys.unshift({...keys[0],offset:0});
+  if(keys[0].offset>0)keys.unshift({properties:keys[0].properties,offset:0});
   if(keys.at(-1)!.offset<1)keys.push({...keys.at(-1)!,offset:1});
   return keys;
 }

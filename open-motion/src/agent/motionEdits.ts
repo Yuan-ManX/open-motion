@@ -48,6 +48,7 @@ export function mergeMotionEdit(previous:MotionDraft,index:number,pose:number|un
       throw new Error("Only text tracks accept typography.");
     }
     updated={...track,...patch};
+    if (patch.frames || patch.ease) delete updated.curves;
     if(repeat===null)delete updated.repeat;
     else if(repeat)updated.repeat=repeat;
     if(finish===null)delete updated.finish;

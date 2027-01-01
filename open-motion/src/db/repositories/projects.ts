@@ -21,6 +21,7 @@ export function getProject(id: string): MotionProject | null {
 export interface CreateProjectOpts {
   name?: string;
   templateId?: string;
+  artboard?: { width: number; height: number };
 }
 
 export function createProject(opts: CreateProjectOpts = {}): MotionProject {
@@ -30,10 +31,13 @@ export function createProject(opts: CreateProjectOpts = {}): MotionProject {
   const tpl = opts.templateId ? instantiateTemplate(opts.templateId, id) : [];
   const name = opts.name ?? "Untitled motion";
   const sourceTemplateId = opts.templateId ?? null;
+  const tokens = opts.artboard
+    ? { artboardWidth: opts.artboard.width, artboardHeight: opts.artboard.height }
+    : {};
   db.prepare(
     `INSERT INTO projects (id, name, description, scenes_json, tokens_json, global_timing_json, status, source_template_id, created_at, updated_at)
-     VALUES (?, ?, '', '[]', '{}', '{}', 'draft', ?, ?, ?)`,
-  ).run(id, name, sourceTemplateId, ts, ts);
+     VALUES (?, ?, '', '[]', ?, '{}', 'draft', ?, ?, ?)`,
+  ).run(id, name, JSON.stringify(tokens), sourceTemplateId, ts, ts);
   for (const c of tpl) createComponent(c);
   seedDefaultTokens(id);
   return getProject(id)!;

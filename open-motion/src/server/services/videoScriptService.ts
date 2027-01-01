@@ -1,7 +1,7 @@
-import { directEffects, directEffectStack, EffectLimitError } from "../../agent/effectDirection.js";
+import { effectAtFrame, directEffects, directEffectStack, EffectLimitError } from "../../agent/effectDirection.js";
 import { directType } from "../../agent/typeDirector.js";
 import { z } from "zod";
-import { VideoScriptSchema, MotionSpecSchema, canInitializeComposition, matchesVideoSource, compileVideo, type VideoScript, type MotionSpec } from "@openmotion/shared";
+import { VideoScriptSchema, MotionSpecSchema, matchesVideoSource, compileVideo, type VideoScript, type MotionSpec } from "@openmotion/shared";
 import { directVideo } from "../../agent/videoDirector.js";
 import { providerMode } from "../../config.js";
 import { getDb } from "../../db/index.js";
@@ -13,6 +13,7 @@ import { clearMemory } from "../../agent/memory/store.js";
 import { resolveProvider, isChatActive } from "./chatService.js";
 
 export const VideoBrief = z.strictObject({
+  effectTarget:z.strictObject({effectIndex:z.number().int().min(0).max(5),frame:z.number().int().nonnegative()}).optional(),
   effectsOnly:z.boolean().optional(),
   textTarget:z.enum(["title","caption"]).optional(),
   sceneIndex:z.number().int().min(0).max(7).optional(),
@@ -25,6 +26,26 @@ export async function generateVideo(input:z.infer<typeof VideoBrief>,signal:Abor
     throw new HttpError(400,"Select a text layer.");
   if(input.effectsOnly && (input.textTarget || input.sceneIndex===undefined))throw new HttpError(400,"Unknown scene.");
   const local=providerMode()==="mock";
+  if(input.effectTarget){
+    const {effectIndex,frame}=input.effectTarget;
+    const index=input.sceneIndex;
+    if(!input.effectsOnly || index===undefined) throw new HttpError(400,"Select an effect.");
+    const scene=input.previous.scenes[index];
+    const effect=scene.effects?.[effectIndex];
+    if(!effect || frame>=scene.frames)throw new HttpError(400,"Unknown effect or frame.");
+    try {
+      const patch=effectAtFrame(effect,frame,scene.frames-1,input.prompt);
+      if(patch){
+        const effects=scene.effects!.map((fx,i)=>i===effectIndex?patch:fx);
+        const scenes=input.previous.scenes.map((s,i)=>i===index?{...s,effects}:s);
+        return {script:VideoScriptSchema.parse({...input.previous,scenes}),source:"effects"};
+      }
+      if(!local)return await directEffectStack(await resolveProvider(input.model),input.prompt,input.previous,index,signal,input.effectTarget);
+    } catch {
+      if(signal.aborted)throw new HttpError(408,"Video generation timed out.");
+    }
+    throw new HttpError(422,"Try Strength 65% or X 60%, Y 40%.");
+  }
   if(!input.textTarget){
     try {
       const script=directEffects(input.prompt,input.previous,input.sceneIndex) ??
@@ -73,12 +94,10 @@ export function createVideoProject(script:VideoScript,expected?:MotionSpec) {
     if(expected) {
       if(!current) throw new HttpError(404,"Project no longer exists.");
       if(isChatActive(current.project.id)) throw new HttpError(409,"Wait for the active Agent turn.");
-      if(!canInitializeComposition(current)){
-        try { previous=VideoScriptSchema.parse(JSON.parse(String(current.project.tokens.videoSource))); }
-        catch { throw new HttpError(409,"The composition has no editable source. Save a copy to preserve the canvas."); }
-        if(!matchesVideoSource(current,previous)) throw new HttpError(409,"Canvas edits detected. Save a copy to preserve them.");
-      }
-      saveVersion(current.project.id,"Before composition edit");
+      try { previous=VideoScriptSchema.parse(JSON.parse(String(current.project.tokens.videoSource))); }
+      catch { throw new HttpError(409,"This project has no valid video source."); }
+      if(!matchesVideoSource(current,previous)) throw new HttpError(409,"Canvas edits detected. Save a copy to preserve them.");
+      saveVersion(current.project.id,"Before video revision");
     }
     const base=current?.project ?? createProject({name:script.title});
     const {components,scenes,width,height,durationMs}=compileVideo(script,base.id);
@@ -112,9 +131,8 @@ export function createVideoProject(script:VideoScript,expected?:MotionSpec) {
       start+=scene.durationMs!;
       return {id:scene.id,name:scene.name,startMs,endMs:start,color:script.scenes[i].accent};
     });
-    const {draftSource:_,...tokens}=base.tokens;
-    const project={...base,name:current && (!previous || previous.title===script.title)?base.name:script.title,scenes,globalTiming:{...base.globalTiming,totalDurationMs:durationMs},
-      tokens:{...tokens,artboardWidth:width,artboardHeight:height,videoFps:script.fps,clips:JSON.stringify(clips),videoSource:JSON.stringify(script)}};
+    const project={...base,name:previous?.title===script.title?base.name:script.title,scenes,globalTiming:{...base.globalTiming,totalDurationMs:durationMs},
+      tokens:{...base.tokens,artboardWidth:width,artboardHeight:height,videoFps:script.fps,clips:JSON.stringify(clips),videoSource:JSON.stringify(script)}};
     const saved=restoreSnapshot(base.id,{project,components},expected??{project:base,components:[]});
     if (!saved) throw new HttpError(409,"The project changed. Reopen the script or save a copy.");
     addMessage(base.id,{role:"assistant",content:`${current?"Updated":"Created"} “${script.title}” · ${scenes.length} scenes · ${script.fps} fps · ${durationMs}ms`});

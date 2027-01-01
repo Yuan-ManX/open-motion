@@ -36,6 +36,12 @@ export const PRESET_BEZIER: Record<string, [number, number, number, number]> = {
   soft: [0.4, 0, 0.6, 1],
 };
 
+// Each segment owns its outgoing curve. Horizontal handles stay monotonic in time.
+const timeHandle = z.number().min(0).max(1);
+const valueHandle = z.number().min(-1).max(2);
+export const SegmentCurveSchema = z.tuple([timeHandle, valueHandle, timeHandle, valueHandle]);
+export type SegmentCurve = z.infer<typeof SegmentCurveSchema>;
+
 export const EasingPresetSchema = z.enum(EASING_PRESETS);
 
 export const BezierEasingSchema = z.object({
