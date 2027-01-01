@@ -29,7 +29,7 @@ interface UiState {
   hiddenIds: Set<string>;
   canvasSize: { width: number; height: number };
   playbackSpeed: number;
-  chatWidth: number;
+  studyPreview: string | null;
   rightPanelTab: "layers" | "inspector" | "effects" | "templates" | "skills" | "states" | "memory" | "versions" | "graph" | "code" | "shader" | "recipe" | "brand" | "capture" | "export" | "lineage" | "specdoc" | "a11y" | "perf" | "storyboard" | "health" | "variants" | "sequencer" | "sandbox" | "intelligence" | "engines" | "storytelling" | "adaptive" | "scenes" | "palette" | "platform" | "cursor" | "causal" | "budget" | "stategraph" | "narrative" | "cognition" | "smarttimeline";
   rightPanelCategory: "design" | "motion" | "intel" | "assets" | "output";
   onionSkin: { enabled: boolean; frames: number; opacity: number };
@@ -51,6 +51,7 @@ interface UiState {
   contextMenu: { x: number; y: number; componentId: string | null } | null;
   autoKeyframe: boolean;
   playheadMs: number;
+  curvesOpen: boolean;
   timelineActive: boolean;
   loopPlayback: boolean;
   showMotionPaths: boolean;
@@ -83,7 +84,6 @@ interface UiState {
   toggleHidden: (id: string) => void;
   setCanvasSize: (size: { width: number; height: number }) => void;
   setPlaybackSpeed: (speed: number) => void;
-  setChatWidth: (w: number) => void;
   setRightPanelTab: (tab: "layers" | "inspector" | "effects" | "templates" | "skills" | "states" | "memory" | "versions" | "graph" | "code" | "shader" | "recipe" | "brand" | "capture" | "export" | "lineage" | "specdoc" | "a11y" | "perf" | "storyboard" | "health" | "variants" | "sequencer" | "sandbox" | "intelligence" | "engines" | "storytelling" | "adaptive" | "scenes" | "palette" | "platform" | "cursor" | "causal" | "budget" | "stategraph" | "narrative" | "cognition" | "smarttimeline") => void;
   setRightPanelCategory: (category: "design" | "motion" | "intel" | "assets" | "output") => void;
   setOnionSkin: (patch: Partial<UiState["onionSkin"]>) => void;
@@ -138,7 +138,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   hiddenIds: new Set<string>(),
   canvasSize: { width: 960, height: 540 },
   playbackSpeed: 1,
-  chatWidth: 328,
+  studyPreview: "Bloom",
   rightPanelTab: "layers",
   rightPanelCategory: "design",
   onionSkin: { enabled: false, frames: 3, opacity: 0.25 },
@@ -159,6 +159,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   contextMenu: null,
   autoKeyframe: false,
   playheadMs: 0,
+  curvesOpen: false,
   timelineActive: false,
   loopPlayback: false,
   showMotionPaths: false,
@@ -193,7 +194,6 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
   setCanvasSize: (size) => set({ canvasSize: size }),
   setPlaybackSpeed: (speed) => set({ playbackSpeed: speed }),
-  setChatWidth: (w) => set({ chatWidth: Math.max(280, Math.min(560, w)) }),
   setRightPanelTab: (tab) => set({ rightPanelTab: tab, rightPanelCollapsed: false }),
   setRightPanelCategory: (category) => set({ rightPanelCategory: category }),
   setOnionSkin: (patch) => set((s) => ({ onionSkin: { ...s.onionSkin, ...patch } })),
