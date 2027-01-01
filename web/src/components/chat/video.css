@@ -49,6 +49,7 @@
 
 .video-meta input {min-width:0;flex:1;background:none;border-radius:6px;padding:5px 7px;font-weight:550;font-size:14px}
 .video-meta input:hover,.video-meta input:focus {background:#ffffff10}
+.draft-commit button.send-video {background:#302d40;color:#e9deff}
 
 .video-strip button[data-playing] {background-image:linear-gradient(90deg,#ffffff0d var(--elapsed),transparent var(--elapsed))}
 .video-strip button[data-playing] small {color:#ffbe9b}
@@ -130,7 +131,7 @@
 .video-review .review-scene small {flex:none}
 .video-review .review-scene b {font-family:var(--mono)}
 
-.type-studio .shot-viewport {max-height:57dvh;background:radial-gradient(#ffffff13 .8px,transparent 1px) 0 0/14px 14px}
+.type-studio .shot-viewport {max-height:57dvh;background:var(--ink)}
 .type-studio .timing-layout section {justify-content:center}
 .type-studio .timing-layout section>small {text-align:center;line-height:1.5}
 .type-studio .shot-stage .type-box {padding:0;border-radius:0;position:absolute;pointer-events:auto;touch-action:none;cursor:move;
@@ -197,10 +198,6 @@
 }
 
 /* Shared frame for scene, typography, layer, timing and script tools. */
-.editor-layout > .video-workspace {
-  flex:1;position:relative;min-width:0;min-height:0;height:100%;max-height:none;
-  padding:0;overflow:auto;background:#15161b;color:#ededf2;color-scheme:dark;overscroll-behavior:contain;scrollbar-width:thin
-}
 .video-workspace header.studio-bar {
   display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;
   padding:11px 18px;background:#17181e;position:sticky;top:0;z-index:10;border-bottom:1px solid var(--edge)
@@ -261,12 +258,6 @@
   .video-workspace .loop-scene {margin-left:auto}
   .video-workspace .scene-library button {flex-basis:98px}
 }
-.creation-tools {display:flex;align-items:stretch;border:1px solid #ffad772c;background:#ff95640d;border-radius:8px}
-.creation-tools .composition-trigger {
-  display:flex;align-items:center;justify-content:center;gap:6px;color:#ffd1ba;font-size:12px;
-  font-weight:550;padding:6px 10px;border-radius:7px;white-space:nowrap
-}
-.creation-tools .composition-trigger:hover {background:#ff976622}
 
 .effect-studio .fx-header,.fx-sync,.fx-stack>div {display:flex;align-items:center;gap:8px;min-width:0}
 .fx-header strong,.fx-header output:first-child {margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -297,7 +288,7 @@
 .fx-sync {color:#d9d7df}
 .effect-studio .fx-clear {align-self:flex-start}
 .effect-studio footer {position:sticky;bottom:0;z-index:8;background:#17181e}
-@media(max-width:1024px) {
+@media(max-width:1050px) {
  .video-workspace header.studio-bar nav button {padding-inline:8px}
 }
 @media(max-width:625px) {
@@ -416,10 +407,6 @@
 }
 
 /* Keep the same stage and storyboard frame across scene tools. */
-.editor-layout > .video-workspace:has(.story-rail) {
-  width:100%;height:100%;max-width:none;max-height:none;border:0;border-radius:0;margin:0;
-  background:#101116
-}
 .video-workspace .studio-shot img {margin-right:8px}
 .video-workspace .studio-actions {white-space:nowrap}
 .video-workspace .studio-actions button:is(.studio-save,.studio-export) {
@@ -449,37 +436,10 @@
 .video-workspace .story-rail .video-strip button small {font:10px var(--mono);overflow:hidden;text-overflow:ellipsis;color:#aeafbd}
 .video-workspace .story-rail .video-strip button b {font-size:12px}
 .story-rail .scene-poster {width:100%;height:auto;aspect-ratio:16/9}
-.studio-saving,.video-workspace .studio-error {position:fixed;inset:0;z-index:40;display:grid;place-content:center;background:#13141ad9}
+.studio-saving,.video-workspace .studio-error {position:absolute;inset:0;z-index:40;display:grid;place-content:center;background:#13141ad9}
 .video-workspace .studio-error {top:66px;bottom:auto;width:fit-content;margin:auto;background:#462926;padding:10px;color:#fff}
 .video-workspace[data-saving=true] :is(.draft-body,.timing-layout,.studio-bar,.story-rail) {pointer-events:none}
-@media(min-width:1024px) {
-  .editor-layout > .video-workspace:has(.story-rail) {
-    display:grid;grid-template-columns:clamp(244px,20vw,326px) minmax(0,1fr);
-    grid-template-rows:auto minmax(0,1fr) auto auto;overflow:hidden
-  }
-  .video-workspace .clip-workspace:has(.story-rail) {display:contents}
-  .video-workspace header.studio-bar {grid-column:1/-1;grid-row:1}
-  .story-rail {grid-column:1;grid-row:2/5;min-height:0}
-  .story-rail .video-strip {flex:1;min-height:80px;flex-direction:column;align-items:stretch;overflow-y:auto}
-  .video-workspace:has(.story-rail) :is(.draft-body,.timing-layout) {
-    grid-column:2;grid-row:2;grid-template-columns:minmax(0,1fr) clamp(320px,26vw,396px);min-height:0;height:100%;overflow:hidden
-  }
-  .video-workspace:has(.story-rail) :is(.draft-body,.timing-layout)>aside {
-    max-height:none;height:100%;overflow-y:auto;padding:18px 16px;border-left:1px solid var(--edge)
-  }
-  .video-workspace:has(.story-rail) :is(.draft-body,.timing-layout)>section {
-    min-height:0;overflow-y:auto;justify-content:safe center;padding:18px 24px;
-    background:radial-gradient(#ffffff0a .8px,transparent .9px) center/18px 18px,#0e0f14
-  }
-  .video-workspace :is(.draft-body,.timing-layout)>section>* {flex-shrink:0}
-  .video-workspace .video-meta {margin-bottom:12px}
-  .video-workspace.video-studio .shot-viewport {max-height:calc(100dvh - 259px)}
-  .video-workspace .draft-body aside .studio-info {margin-inline:-16px;padding:12px 16px}
-  .video-workspace footer {grid-column:2;grid-row:3}
-  .video-workspace header.studio-bar nav button {padding-inline:10px}
-  .video-workspace .studio-bar {grid-template-columns:minmax(0,1fr) auto minmax(270px,1fr)}
-}
-@media(max-width:1023px) {
+@container editor (max-width:950px) {
   .story-heading {display:none}
   .story-rail .video-strip {padding:8px 12px;gap:7px;border-bottom:1px solid var(--edge)}
   .video-workspace .story-rail .video-strip button {flex:1 0 105px;max-width:155px;padding:4px 4px 6px}
@@ -558,92 +518,4 @@
 @media(max-width:600px) {
   .effect-studio .fx-looks {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   .effect-studio .look-bar button {padding:6px 5px}
-}
-
-/* The current tool supplies the Agent scope and transport for the same composition. */
-.video-workspace[data-agent=false] .composition-agent {display:none}
-.composition-agent {
-  padding:14px 12px;min-width:0;border-top:1px solid var(--edge);background:#16171d;
-  max-height:60%;overflow:auto;overscroll-behavior:contain
-}
-.composition-agent .agent-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-.agent-heading strong {font-size:13px;font-weight:600;white-space:nowrap;color:#ffb693}
-.agent-heading span {font-size:11px;color:#a3a4b2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.video-workspace .composition-agent form {
-  display:block;border-radius:10px;padding:10px;background:#1e1f27;border:1px solid #ffffff10;font-size:12px
-}
-.video-workspace .composition-agent form:focus-within {border-color:#ff9a7069}
-.composition-agent .video-scope label {display:none!important}
-.composition-agent .draft-modes,.composition-agent .motion-scope {display:flex;gap:3px;flex-wrap:wrap}
-.composition-agent form label {display:block;overflow-wrap:anywhere;color:#e4dcd5;margin-bottom:7px;font-size:12px}
-.video-workspace .composition-agent form :is(input,textarea) {
-  display:block;width:100%;margin:6px 0 8px;border:0;background:transparent;
-  padding:5px 0;font:13px/1.5 var(--sans);color:#f1edf0;outline:none;resize:vertical
-}
-.video-workspace .composition-agent form textarea {min-height:62px;max-height:170px}
-.composition-agent .draft-submit {gap:4px;flex-wrap:wrap}
-.composition-agent .draft-submit small {min-width:0;overflow-wrap:anywhere}
-.video-workspace .composition-agent form button[type=submit] {margin-left:auto;display:block;color:#23130c;background:#ffb493;padding:6px 9px;border-radius:6px;font-size:12px}
-.video-workspace .composition-agent button:disabled {opacity:.45}
-.composition-agent .draft-presets {gap:4px}
-.composition-agent .draft-presets button {font-size:10px;padding:4px 6px}
-.video-workspace .composition-timeline {
-  --time:0%;grid-column:2;grid-row:4;background:#16171d;border-top:1px solid var(--edge);min-width:0;padding:9px 14px;
-  color:#b6b7c6;font:11px var(--sans);overflow:hidden;user-select:none
-}
-.composition-lane {display:grid;grid-template-columns:clamp(104px,12vw,170px) minmax(0,1fr);gap:10px;align-items:center;min-height:24px}
-.composition-lane label {display:flex;align-items:center;justify-content:space-between;gap:6px}
-.composition-lane output,.composition-lane small {font:10px var(--mono);font-variant-numeric:tabular-nums;color:#a8a9b6}
-.composition-lane output {color:#ffb698;font-size:12px}
-.composition-clips {display:flex;gap:2px;overflow:hidden}
-.video-workspace .composition-clips button,.video-workspace .composition-lane>button {
-  min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;height:23px;text-align:left;
-  font:500 11px var(--sans);color:#c6c8d5;border-radius:4px;padding:0 6px
-}
-.video-workspace .composition-clips button {text-indent:8px;background:#292b36;border-top:2px solid;padding:0}
-.video-workspace .composition-clips button[aria-pressed=true] {background:#48342f;color:#ffc7ae}
-.video-workspace .composition-lane>button:hover,.video-workspace .composition-clips button:hover {background:#383a47;color:#fff}
-.composition-ruler {display:flex;align-items:center;height:14px;background:repeating-linear-gradient(to right,#535461 0 1px,transparent 1px 5%) center/100% 7px no-repeat}
-.video-workspace .composition-ruler input {appearance:none;width:100%;height:14px;background:transparent;cursor:ew-resize;margin:0}
-.composition-ruler input::-webkit-slider-thumb {appearance:none;width:9px;height:13px;background:#ffa175;clip-path:polygon(0 0,100% 0,100% 64%,50% 100%,0 64%)}
-.composition-tracks {position:relative;overflow:auto;scrollbar-width:none;max-height:clamp(65px,12dvh,148px)}
-.composition-lane[data-track] {border-top:1px solid #ffffff05}
-.composition-lane[data-track][aria-pressed=true] {background:#ffffff05}
-.video-workspace .composition-lane[data-track][aria-pressed=true]>button {color:#ffd3be}
-.composition-keys {position:relative;height:14px;background:#2d3b49;border-radius:3px;margin:0 5px}
-.composition-keys::after {position:absolute;content:"";height:26px;width:1px;left:var(--time);top:-6px;background:#ff986b;pointer-events:none}
-.video-workspace .composition-keys button {width:12px;height:16px;position:absolute;top:-1px;transform:translateX(-50%);background:transparent;padding:0}
-.composition-keys button::before {content:"";display:block;margin:auto;width:6px;height:6px;background:#a5bed4;transform:rotate(45deg)}
-.composition-lane[aria-pressed=true] .composition-keys {background:#553b34}
-.composition-lane[aria-pressed=true] .composition-keys button::before,.composition-keys button:hover::before {background:#ffc3a7}
-@media(min-width:1024px){
-  .video-workspace .story-rail .video-strip button:not([data-insert]) {padding:7px;display:grid;grid-template-columns:38% 1fr;align-items:center;gap:4px 10px;text-align:left}
-  .video-workspace .story-rail .video-strip button:not([data-insert]) .scene-poster {grid-row:1/3;margin:0}
-  .story-rail .video-strip button b {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .video-workspace:has(.story-rail) :is(.draft-body,.timing-layout)>section {padding:12px 18px}
-  .video-workspace[data-timeline=true].video-studio:has(.story-rail) .shot-viewport {max-height:max(165px,calc(100dvh - 350px))}
-  .video-workspace[data-timeline=true].motion-workspace:has(.story-rail) .shot-viewport {max-height:max(145px,calc(88dvh - 454px))}
-  .video-workspace[data-timeline=false].motion-workspace:has(.story-rail) .shot-viewport {max-height:max(180px,calc(100dvh - 390px))}
-}
-@media(max-width:1023px){
-  .video-workspace .composition-agent {max-height:none;flex:none;padding:9px 14px}
-  .composition-agent .agent-heading {margin:0 0 6px}
-  .composition-agent form textarea {height:62px}
-  .video-workspace .composition-timeline {padding:6px 12px;order:5}
-  .video-workspace:has(.story-rail),.video-workspace .clip-workspace:has(.story-rail) {display:flex;flex-direction:column}
-  .video-workspace:has(.story-rail)>*,.video-workspace .clip-workspace:has(.story-rail)>* {flex-shrink:0}
-  .video-workspace:has(.story-rail) :is(.draft-body,.timing-layout) {min-height:0}
-}
-.shot-rhythm .timing-edit {display:contents}
-.video-workspace.motion-workspace .draft-body aside .pose-panel {margin:8px 0 12px;padding:10px;flex:none;min-width:0}
-.video-workspace.motion-workspace .pose-panel .pose-actions {flex-wrap:wrap;gap:5px}
-.video-workspace.motion-workspace .pose-panel .pose-actions button {padding:7px}
-.video-workspace.motion-workspace .pose-controls {grid-template-columns:repeat(3,minmax(0,1fr))}
-.video-workspace.motion-workspace .pose-panel .pose-controls input {font:11px var(--mono);width:100%}
-@media(min-width:1024px){
-  .editor-layout .video-workspace.motion-workspace:has(.story-rail) .shot-viewport {max-height:max(160px,calc(88dvh - 310px))}
-  .editor-layout .video-workspace.motion-workspace[data-timeline=false] .shot-viewport {max-height:max(180px,calc(100dvh - 274px))}
-}
-@media(max-width:1180px) and (min-width:1024px), (max-width:565px) {
-  .video-workspace .studio-bar nav button span {display:none}
 }

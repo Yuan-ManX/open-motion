@@ -82,7 +82,7 @@ export function LayersPanel() {
   const query = search.trim().toLowerCase();
   const filtering = !!query || (filter !== "all" && filter !== "current");
   const scoped = useMemo(() => filter === "current" && currentId
-    ? sorted.filter(c => c.sceneId === currentId) : sorted, [filter, currentId, sorted]);
+    ? sorted.filter(c => !c.sceneId || c.sceneId === currentId) : sorted, [filter, currentId, sorted]);
   const resetFilters = () => { setSearch(""); setFilter("all"); };
   useEffect(()=>{
     setSearch("");setFilter(currentId?"current":"all");
@@ -174,6 +174,28 @@ export function LayersPanel() {
   // and play the inverse transform after the browser paints.
   const flipRegistry = useFlipRegistry();
   const flipTrigger = flatList.map((item) => item.type === "component" ? item.component.id : `grp-${item.groupId}`).join("|");
+  const layerList = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const list = layerList.current;
+    if (!list || !selectedId || adding) return;
+    // Scroll only the layer list, leaving the canvas and other panels in place.
+    const reveal = () => {
+      const row = list.querySelector<HTMLElement>(`[data-layer-row="${CSS.escape(selectedId)}"]`)
+        ?? list.querySelector<HTMLElement>('.repeat-row[data-selected="true"]');
+      if (!row || !list.clientHeight) return;
+      const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      if (top < 0) list.scrollTop += top;
+      else if (top + row.offsetHeight > list.clientHeight) {
+        const above = row.previousElementSibling?.getBoundingClientRect();
+        const context = above && above.height + row.offsetHeight <= list.clientHeight ? above.height : 0;
+        list.scrollTop += top - context;
+      }
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [selectedId, flipTrigger, adding]);
+
   const flipOptsRef = useRef({ duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)", enterNew: true });
   useLayoutEffect(() => {
     flipRegistry.snapshot();
@@ -247,7 +269,8 @@ export function LayersPanel() {
     ids.splice(from, 1);
     ids.splice(to, 0, id);
     let cursor = 0;
-    const orderedIds = sorted.map(c => scoped === sorted || c.sceneId === currentId ? ids[cursor++] : c.id);
+    const scopeIds = new Set(ids);
+    const orderedIds = sorted.map(c => scopeIds.has(c.id) ? ids[cursor++] : c.id);
     try {
       const updated = await api.reorderComponents(projectId, orderedIds);
       if (useProjectStore.getState().projectId === projectId) applySpecUpdate(updated);
@@ -329,7 +352,7 @@ export function LayersPanel() {
   };
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="layer-browser h-full flex flex-col" data-adding={adding}>
       <div className="layer-toolbar">
         <label>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10 10 4 4"/></svg>
@@ -417,7 +440,7 @@ export function LayersPanel() {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto">
+      <div ref={layerList} className="layer-list flex-1 overflow-y-auto">
         {(filtering || filter === "current") && flatList.length === 0 && sorted.length > 0 && (
           <div className="p-4 text-center text-xs text-gray-400">{tr("No matching layers")}
             <button className="block mx-auto mt-2 text-accent" onClick={resetFilters}>{tr("Clear filters")}</button>
@@ -567,7 +590,7 @@ export function LayersPanel() {
                       <div className={`text-xs truncate ${isSelected ? "text-accent" : "text-gray-300"}`}>
                         {c.name}
                       </div>
-                      <div className="text-[9px] text-gray-600 font-mono">
+                      <div className="layer-timing text-[9px] text-gray-600 font-mono">
                         {c.durationMs}ms · {c.easing?.type === "preset" ? c.easing.name : c.easing?.type}
                       </div>
                     </>
@@ -672,7 +695,7 @@ export function LayersPanel() {
         </AnimatePresence>
       </div>
       {sorted.length > 0 && (
-        <div className="px-3 py-2 border-t border-edge text-[11px] text-gray-400">
+        <div className="layer-summary px-3 py-2 border-t border-edge text-[11px] text-gray-400">
           {filtering || filter === "current" ? <button className="text-accent" onClick={resetFilters}>{filtering ? flatList.length : scoped.length} / {sorted.length} · {tr("Show all layers")}</button>
             : selectedIds.size ? `${selectedIds.size} selected · Shift to select a range` : tr("Drag to reorder · Double-click to rename")}
         </div>

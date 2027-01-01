@@ -1,3 +1,4 @@
+import { StudioAgent } from "./StudioAgent.js";
 import { useT } from "../../i18n/locale.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { blendLabels, effectCurves, effectNames, compileVideo, inspectSpatial, frameMs, videoFrames, type VideoScene, type VideoScript } from "@openmotion/shared";
@@ -112,6 +113,13 @@ export function VideoReview({original,proposal,sceneIndex,repaired,imported,onAp
   },[before,first,last,video.fps]);
 
   return <>
+    <StudioAgent title={tr("Review changes")} target={scoped ? video.scenes[index].title : video.title}
+      preview={{script:video,index:scoped ? index : Math.min(playingScene,video.scenes.length-1)}}>
+      <div className="scope-decision">
+        <button onClick={onReject}>{tr("Keep original")}</button>
+        <button disabled={same(original,candidate)} onClick={()=>onApply(candidate)}>{tr("Apply changes")}</button>
+      </div>
+    </StudioAgent>
     <header>
       <strong><span>✦</span> {tr("Review changes")}</strong>
       <small>{scoped?tr("Scene")+" "+(index+1):tr("Full video")}</small>
@@ -167,10 +175,7 @@ export function VideoReview({original,proposal,sceneIndex,repaired,imported,onAp
           {imported && proposal.scenes.some(s=>s.kind==="code") &&
             <small>{tr("Imported locally. Code appears in the video. Check for private details before sharing.")}</small>}
           {repaired && <small>{tr("AI corrected the script during validation.")}</small>}
-          <div>
-            <button onClick={onReject}>{tr("Keep original")}</button>
-            <button disabled={same(original,candidate)} onClick={()=>onApply(candidate)}>{tr("Apply changes")}</button>
-          </div>
+
         </div>
       </aside>
     </div>

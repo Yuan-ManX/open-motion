@@ -61,7 +61,6 @@ export function StudioBar({mode,script,index,pending,locked,select,navigate,clos
   }
   return <header className="studio-bar">
     <label className="studio-shot">
-      <img src="/openmotion-mark.svg" width="28" alt="OpenMotion"/>
       <b>{String(index+1).padStart(2,"0")}</b>
       <select aria-label={tr("Scene")} value={index} disabled={locked}
         onChange={e=>go(mode,Number(e.target.value))}>

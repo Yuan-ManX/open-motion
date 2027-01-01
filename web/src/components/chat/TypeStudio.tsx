@@ -1,8 +1,9 @@
+import { StudioAgent } from "./StudioAgent.js";
 import type { StudioToolbar } from "./StudioBar.js";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { compileScene, entranceFrames, typeEntrances, frameMs, textUnits, VideoScriptSchema, type MotionComponent,
   type TypeStyle, type TypeTarget, type VideoScene, type VideoScript } from "@openmotion/shared";
-import { apiPost } from "../../api/client.js";
+import { apiPost, requestError } from "../../api/client.js";
 import { useT } from "../../i18n/locale.js";
 import { ScenePoster } from "./ScenePoster.js";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
@@ -91,6 +92,7 @@ export function TypeStudio({script,index,original,initial,close,apply,toolbar}:{
     }
     return typography===s.typography?s:{...s,typography};
   }),[script,shot,index,excluded]);
+  const proposal=useMemo(()=>({...script,scenes}),[script,scenes]);
   const changed=scenes.filter((s,i)=>s!==script.scenes[i] && JSON.stringify(s)!==JSON.stringify(script.scenes[i])).length;
   const valid=!!shot.title.trim();
   useLayoutEffect(()=>()=>request.current?.abort(),[]);
@@ -138,13 +140,13 @@ export function TypeStudio({script,index,original,initial,close,apply,toolbar}:{
       if(after?.entrance!==style.entrance || after?.enterMs!==style.enterMs)previewEntrance();
       else setMode("edit");
     } catch(e){
-      if(!controller.signal.aborted)setError(e instanceof Error?e.message:"Could not write script.");
+      if(!controller.signal.aborted)setError(requestError(e, tr, e instanceof Error?e.message:"Could not write script."));
     } finally {setBusy(false);}
   }
   const textProps={value:shot[target],maxLength:target==="title"?48:72,disabled:busy,
     onChange:(e:React.ChangeEvent<HTMLInputElement>)=>write(e.target.value)};
   return <>
-    {toolbar({index,locked:busy || !valid,pending:changed?{...script,scenes}:undefined})}
+    {toolbar({index,locked:busy || !valid,pending:changed?proposal:undefined})}
     <div className="timing-layout">
       <section>
         <div className="type-bar">
@@ -272,9 +274,11 @@ export function TypeStudio({script,index,original,initial,close,apply,toolbar}:{
             <button onClick={reset}>{tr("Reset")}</button>
           </div>
         </fieldset>
+        <StudioAgent title={tr("Text")} target={shot.title+" · "+tr(names[target])} preview={{script:proposal,index}}
+          busy={busy} edit={setBrief} suggestions={["Focus, 600ms, #ffad78", "Fade, 400ms"]}>
         <form onSubmit={e=>{e.preventDefault();void direct();}}>
           <label htmlFor="type-prompt">✦ {tr("Agent")} · {tr(names[target])}</label>
-          <input id="type-prompt" maxLength={400} placeholder={tr("Focus, 600ms, #ffad78")} value={brief}
+          <textarea id="type-prompt" maxLength={400} placeholder={tr("Focus, 600ms, #ffad78")} value={brief}
             disabled={busy} onChange={e=>setBrief(e.target.value)}/>
           <div className="type-bar">
             {beforeAgent && <button type="button" disabled={busy} onClick={()=>{
@@ -287,6 +291,7 @@ export function TypeStudio({script,index,original,initial,close,apply,toolbar}:{
           </div>
           {error && <small role="alert">{tr(error)}</small>}
         </form>
+        </StudioAgent>
         {eligible>1 && !!shot[target] && <label className="type-match">
           <input type="checkbox" checked={sync} disabled={busy || !Object.keys(style).length} onChange={e=>setSkip(e.target.checked?[]:undefined)}/>
           {tr("Match this style across scenes")} · {sync?eligible-skip.length:eligible}
@@ -297,7 +302,7 @@ export function TypeStudio({script,index,original,initial,close,apply,toolbar}:{
       <small role="status">{!valid?tr("Enter a title."):tr("Timing locked")}</small>
       <button onClick={close}>{tr("Cancel")}</button>
       <button className="motion-primary" disabled={!valid || !changed || busy}
-        onClick={()=>apply(VideoScriptSchema.parse({...script,scenes}))}>{tr("Apply")} · {changed}</button>
+        onClick={()=>apply(VideoScriptSchema.parse(proposal))}>{tr("Apply")} · {changed}</button>
     </footer>
   </>;
 }

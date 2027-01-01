@@ -1,3 +1,4 @@
+import { ActiveShot, StudioAgent } from "./StudioAgent.js";
 import { SceneEffects } from "./SceneEffects.js";
 import { StudioBar, type StudioMode, type StudioToolbar } from "./StudioBar.js";
 import { TypeStudio } from "./TypeStudio.js";
@@ -20,7 +21,7 @@ import {
   compileVideo, studies, study, studyColors, spatialStudy, sceneTransitions, styleScene, matchesVideoSource, retimeVideo, frameMs, sampleVideo, videoFrames, VideoScriptSchema,
   type DraftResult, type TypeTarget, type Spatial, type MotionDraft, type MotionSpec, type VideoScene, type VideoScript,
 } from "@openmotion/shared";
-import { apiPost } from "../../api/client.js";
+import { apiPost, requestError } from "../../api/client.js";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
 import { getSelectedModel } from "./ModelSelector.js";
@@ -101,7 +102,7 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
   const tr = useT();
   const file=useRef<HTMLInputElement>(null);
   const strip=useRef<HTMLDivElement>(null);
-  const dialog=useRef<HTMLDialogElement>(null);
+  const workspace=useRef<HTMLElement>(null);
   const discard=useRef<HTMLDialogElement>(null);
   const player=useRef<DraftPlayback>(null);
   const request=useRef<AbortController|null>(null);
@@ -199,14 +200,9 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
     } else modal.setState({entry:null});
   };
   useLayoutEffect(()=>{
-    const el=dialog.current!;
-    el.showModal();
     if(resumeAt!==undefined && sceneAt(script,resumeAt)===active)player.current?.seek(Math.min(resumeAt,movie.durationMs-1));
     else if(restored || focused)select(active);
-    if(focused) {
-      el.querySelector<HTMLTextAreaElement>("#video-brief")?.focus({preventScroll:true});
-    }
-    return ()=>{el.close();request.current?.abort();};
+    return ()=>{request.current?.abort();};
   },[]);
   useLayoutEffect(()=>{
     if(seekAfterEdit.current!==null) {
@@ -405,7 +401,7 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
         setLoop(false);replace(proposal);setBrief("");setCode(false);
       }
     } catch(e) {
-      if(!controller.signal.aborted) setError(e instanceof Error?e.message:"Could not write script.");
+      if(!controller.signal.aborted) setError(requestError(e, tr, e instanceof Error?e.message:"Could not write script."));
     } finally { setBusy(null); request.current=null; }
   }
   async function save(render:boolean,doc=script,index=active,frame?:number) {
@@ -453,7 +449,7 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
         ui.setIsPlaying(false);
         ui.setPlayheadMs(cursor);
       } else requestAnimationFrame(()=>ui.triggerReplay());
-    } catch(e) { setError(e instanceof Error?e.message:"Could not create project.");setBusy(null); }
+    } catch(e) { setError(requestError(e, tr, e instanceof Error?e.message:"Could not create project."));setBusy(null); }
   }
   function download() {
     const link=document.createElement("a");
@@ -563,19 +559,19 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
   };
   useLayoutEffect(()=>{
     if(view.mode==="scenes" || view.mode==="script")returnMode.current=view.mode;
-    if(dialog.current)dialog.current.scrollTop=0;
+    if(workspace.current)workspace.current.scrollTop=0;
   },[view.mode,review]);
   // Tool changes can unmount the focused control before the next keystroke.
   useLayoutEffect(()=>{
-    const root=dialog.current!;
+    const root=workspace.current!;
     if(document.activeElement===document.body && !discard.current?.open){
       root.querySelector<HTMLButtonElement>('.studio-bar [aria-pressed="true"]')?.focus({preventScroll:true});
     }
   },[view.mode,active,revision,review]);
   useLayoutEffect(()=>{
-    const root=dialog.current!;
+    const root=workspace.current!;
     function shortcut(e:KeyboardEvent){
-      if(!root.open || e.defaultPrevented || e.isComposing || !(e.ctrlKey||e.metaKey) || e.altKey)return;
+      if(!root.isConnected || useUiStore.getState().settingsOpen || e.defaultPrevented || e.isComposing || !(e.ctrlKey||e.metaKey) || e.altKey)return;
       const key=e.key.toLowerCase();
       const target=e.target;
       if(key==="z"){
@@ -592,7 +588,7 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
       if(target instanceof HTMLInputElement)target.blur();
       const button=key==="s"?".studio-save":".studio-export";
       requestAnimationFrame(()=>{
-        if(root.open && !discard.current?.open && bar.isConnected)bar.querySelector<HTMLButtonElement>(button)?.click();
+        if(root.isConnected && !discard.current?.open && bar.isConnected)bar.querySelector<HTMLButtonElement>(button)?.click();
       });
     }
     window.addEventListener("keydown",shortcut,true);
@@ -600,13 +596,9 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
   },[]);
   const layout=view.mode==="effects"?"track-timing effect-studio":view.mode==="timing"?"track-timing shot-rhythm":view.mode==="design"?
     scene.kind==="motion"?"draft-studio motion-workspace":"track-timing type-studio":"draft-studio video-studio";
-  return <dialog ref={dialog} data-mode={view.mode} data-saving={busy==="save"} className={"video-workspace "+layout} role="dialog" aria-label={tr("Composition")}
-    onKeyDown={e=>e.stopPropagation()} onCancel={e=>{
-      e.preventDefault();
-      const back=dialog.current?.querySelector<HTMLButtonElement>(".studio-bar .draft-close");
-      if(back)back.click();
-      else close();
-    }}>
+  return <ActiveShot.Provider value={{script:review?.script ?? script,index:review ? review.sceneIndex??0 : active}}>
+  <section ref={workspace} data-mode={view.mode} data-saving={busy==="save"}
+    className={"video-workspace "+layout} aria-label={tr("Composition")}>
     <dialog ref={discard} className="discard-script" aria-label={tr("Discard unsaved changes?")}
       onCancel={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
       <strong>{tr("Close the studio?")}</strong>
@@ -643,6 +635,34 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
         setReview(null);setCode(review.imported==="json");
         if(doc.scenes[review.sceneIndex??0].kind==="spatial") setScoped(true);
       }}/> : <>
+    <StudioAgent title={tr(append?"Add motion":code?"Code":scoped?"Scene":"Composition")}
+      target={scoped || append ? (active+1)+" · "+scene.title : script.title}
+      busy={!!busy || !!issue} edit={setBrief}
+      suggestions={append?["Orbit","Pulse","Bloom"]:scoped
+        ? scene.kind==="spatial"?["Gold coil","Orbit 180°"]:['"Nova" #74abff', "FX: Sweep 80%"]
+        : ['Launch\nCode: Plot | x = sin(t)\nChart: Reach | 24, 56, 92']}
+      status={busy==="write"?<small role="status">{tr("Writing and checking scenes…")}</small>:null}>
+        <form className="scene-agent" onSubmit={e=>{e.preventDefault();void write();}}>
+          <div className="video-scope">
+            <label htmlFor="video-brief">{tr("Agent")}</label>
+            <div className="draft-modes">
+              <button type="button" disabled={!!busy} aria-pressed={!append && !scoped} onClick={()=>{setAppend(false);setScoped(false);}}>{tr("Full video")}</button>
+              <button type="button" disabled={!!busy} aria-pressed={!append && scoped} onClick={()=>{setAppend(false);setScoped(true);}}>{tr("Scene {n} only",{n:active+1})}</button>
+              <button type="button" className="append-motion" disabled={!!busy || !canInsert} aria-pressed={append}
+                onClick={()=>setAppend(true)}>+ {tr("Motion")}</button>
+            </div>
+          </div>
+          {append && <small>{tr("Insert after scene {n}",{n:active+1})}</small>}
+          <textarea id="video-brief" value={brief} maxLength={2400} onChange={e=>setBrief(e.target.value)} disabled={!!busy || !!issue}
+            placeholder={append?tr("A 4s orange orbital title, “NOVA”"):scoped && scene.kind==="spatial"?tr("Gold coil, orbit 180°, light sweep"):scoped?(local?'"Nova"  #74abff  wipe\nCaption: A new beginning'+
+              (scene.kind==="chart"?"\nValues: 24, 56, 92":scene.kind==="code"?"\nLines: t = frame / fps | draw(t)":"") :tr("Describe the change. Timing stays fixed.")):local?"Launch\nCode: Plot | x = sin(t)\nChart: Reach | 24, 56, 92":tr("Describe a video or ask for a change…")}/>
+          <div className="draft-submit">
+            <small>{!append && requestedPreset(brief)?tr("Saved presets"):local?tr("Local mode"):getSelectedModel() || tr("Auto model")}</small>
+            {busy==="write"?<button key="cancel" type="button" onClick={e=>{e.preventDefault();request.current?.abort();}}>{tr("Cancel")}</button>:
+              <button key="write" type="submit" disabled={!!busy || !!issue || !brief.trim()}>{append?tr("Add motion"):requestedPreset(brief)?tr("Scene timing"):scoped?tr("Update scene"):local?tr("Build scenes"):tr("Write script")} ↗</button>}
+          </div>
+        </form>
+    </StudioAgent>
     {toolbar({index:active,locked:!!busy || !!issue,select})}
     <div className="draft-body">
       <section>
@@ -797,31 +817,6 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
               change({...scene,values:input.split(/[,，]/).map(v=>v.trim()?Number(v):NaN)});}}
             onKeyDown={e=>{if(e.key==="Enter") e.currentTarget.blur();}}/></label>}
         </fieldset>
-        <form className="scene-agent" onSubmit={e=>{e.preventDefault();void write();}}>
-          <div className="video-scope">
-            <label htmlFor="video-brief">{tr("Agent")}</label>
-            <div className="draft-modes">
-              <button type="button" disabled={!!busy} aria-pressed={!append && !scoped} onClick={()=>{setAppend(false);setScoped(false);}}>{tr("Full video")}</button>
-              <button type="button" disabled={!!busy} aria-pressed={!append && scoped} onClick={()=>{setAppend(false);setScoped(true);}}>{tr("Scene {n} only",{n:active+1})}</button>
-              <button type="button" className="append-motion" disabled={!!busy || !canInsert} aria-pressed={append}
-                onClick={()=>setAppend(true)}>+ {tr("Motion")}</button>
-            </div>
-          </div>
-          {append && <small>{tr("Insert after scene {n}",{n:active+1})}</small>}
-          <textarea id="video-brief" value={brief} maxLength={2400} onChange={e=>setBrief(e.target.value)} disabled={!!busy}
-            onKeyDown={e=>{
-              if((e.metaKey || e.ctrlKey) && e.key==="Enter" && !e.nativeEvent.isComposing) {
-                e.preventDefault();void write();
-              }
-            }}
-            placeholder={append?tr("A 4s orange orbital title, “NOVA”"):scoped && scene.kind==="spatial"?tr("Gold coil, orbit 180°, light sweep"):scoped?(local?'"Nova"  #74abff  wipe\nCaption: A new beginning'+
-              (scene.kind==="chart"?"\nValues: 24, 56, 92":scene.kind==="code"?"\nLines: t = frame / fps | draw(t)":"") :tr("Describe the change. Timing stays fixed.")):local?"Launch\nCode: Plot | x = sin(t)\nChart: Reach | 24, 56, 92":tr("Describe a video or ask for a change…")}/>
-          <div className="draft-submit">
-            <small>{!append && requestedPreset(brief)?tr("Saved presets"):local?tr("Local · ⌘ / Ctrl ↵"):getSelectedModel() || tr("Auto model")}</small>
-            {busy==="write"?<button key="cancel" type="button" onClick={e=>{e.preventDefault();request.current?.abort();}}>{tr("Cancel")}</button>:
-              <button key="write" type="submit" disabled={!!busy || !!issue || !brief.trim()}>{append?tr("Add motion"):requestedPreset(brief)?tr("Scene timing"):scoped?tr("Update scene"):local?tr("Build scenes"):tr("Write script")} ↗</button>}
-          </div>
-        </form>
         {!append && scene.kind==="spatial"&&<CloudModel project={base.projectId??"scratch"} prompt={brief} load={loadMesh} disabled={!!busy||!!issue}/>}
         </>}
         <div className="draft-commit studio-info">
@@ -834,5 +829,6 @@ function Composer({brief:initial,position,mode,ordinal,field,insertMotion,draft,
       </aside>
     </div>
     </>}
-  </dialog>;
+  </section>
+  </ActiveShot.Provider>;
 }
