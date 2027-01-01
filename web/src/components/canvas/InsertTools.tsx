@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../../i18n/locale.js";
 
 const shapes = {
   rectangle: "M4 5H20V19H4Z",
@@ -12,7 +13,8 @@ const shapes = {
 };
 export type Shape = keyof typeof shapes;
 
-export function InsertTools({ insert }: { insert: (shape: Shape) => Promise<void> }) {
+export function InsertTools({ insert, disabled }: { insert: (shape: Shape) => Promise<void>; disabled: boolean }) {
+  const tr=useT();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -29,7 +31,7 @@ export function InsertTools({ insert }: { insert: (shape: Shape) => Promise<void
   }, [open]);
 
   async function add(shape: Shape) {
-    if (busy) return;
+    if (busy || disabled) return;
     setBusy(true);
     setError(false);
     try {
@@ -52,19 +54,19 @@ export function InsertTools({ insert }: { insert: (shape: Shape) => Promise<void
         trigger.current?.focus();
       }
     }}>
-    <button ref={trigger} aria-label="Insert layer" aria-expanded={open} title="Insert layer"
-      onClick={() => setOpen(!open)}>＋ <span>Insert</span> ▾</button>
-    {open && <div role="group" aria-label="Shapes" aria-busy={busy}>
+    <button ref={trigger} aria-label={tr("Add layer")} aria-expanded={open} title={tr("Add layer")} disabled={disabled}
+      onClick={() => setOpen(!open)}>＋ <span>{tr("Insert")}</span> ▾</button>
+    {open && <div role="group" aria-label={tr("Shapes")} aria-busy={busy}>
       {(Object.keys(shapes) as Shape[]).map(shape => {
-        const name = shape === "polygon" ? "pentagon" : shape;
-        return <button key={shape} aria-label={`Add ${name}`} aria-disabled={busy} onClick={() => void add(shape)}>
+        const name = shape === "polygon" ? "Pentagon" : shape[0].toUpperCase()+shape.slice(1);
+        return <button key={shape} disabled={disabled || busy} onClick={() => void add(shape)}>
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
             <path d={shapes[shape]} />
           </svg>
-          {name}
+          {tr(name)}
         </button>;
       })}
-      {error && <span role="alert">Could not insert layer.</span>}
+      {error && <span role="alert">{tr("Could not insert layer.")}</span>}
     </div>}
   </div>;
 }

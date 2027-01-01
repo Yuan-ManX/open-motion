@@ -13,7 +13,7 @@ import type { MagicSuggestion } from "../../api/endpoints.js";
  * Provides one-click access to AI magic improvements, duplicate, delete,
  * lock, z-order, and solo.
  */
-export function QuickActionBar({ box }: { box: ComponentBox }) {
+export function QuickActionBar({ box, showAgent }: { box: ComponentBox; showAgent: () => void }) {
   const tr = useT();
   const selectedId = useUiStore((s) => s.selectedComponentId);
   const components = useProjectStore((s) => s.components);
@@ -58,7 +58,7 @@ export function QuickActionBar({ box }: { box: ComponentBox }) {
   if (!component) return null;
 
   const { left, top, width, height } = box;
-  const margin = Math.min(canvasSize.width / 2, 136 / canvasZoom);
+  const margin = Math.min(canvasSize.width / 2, 169 / canvasZoom);
   const barLeft = Math.max(margin, Math.min(left + width / 2, canvasSize.width - margin));
   const above = top * canvasZoom >= 44;
   const effectiveTop = above ? top - 10 / canvasZoom : top + height + 8 / canvasZoom;
@@ -164,6 +164,10 @@ export function QuickActionBar({ box }: { box: ComponentBox }) {
       }}
       ref={magicRef}
     >
+      <button type="button" className="layer-agent" onClick={() => { setMagicOpen(false); showAgent(); }}
+        title={tr("AI Agent")} aria-controls="motion-prompt">
+        {tr("Agent")}
+      </button>
       <button
         className={`${buttonClass} ${magicOpen ? "text-black bg-accent hover:bg-accent2" : ""}`}
         onClick={() => void openMagic()}

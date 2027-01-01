@@ -33,7 +33,7 @@ export const searchTemplates = (q: string, limit?: number) => {
 
 export const listProjects = () => apiGet<ProjectResponse[]>("/projects");
 export const getProject = (id: string) => apiGet<ProjectResponse>(`/projects/${id}`);
-export const createProject = (opts: { name?: string; templateId?: string }) =>
+export const createProject = (opts: { name?: string; templateId?: string; artboard?: { width: number; height: number } }) =>
   apiPost<ProjectResponse>("/projects", opts);
 export const updateProject = (id: string, patch: Partial<{ name: string; description: string; status: string; tokens: Record<string, string | number> }>) =>
   apiPut<ProjectResponse>(`/projects/${id}`, patch);

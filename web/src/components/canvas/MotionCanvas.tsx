@@ -2,7 +2,7 @@ import { useT } from "../../i18n/locale.js";
 import { SpatialCanvas } from "../canvas/SpatialCanvas.js";
 import { InsertTools, type Shape } from "./InsertTools.js";
 import { useLayoutEffect, useMemo, useState, useEffect, useCallback, useRef } from "react";
-import { commitCanvasEdit, useProjectStore } from "../../store/projectStore.js";
+import { commitCanvasEdit, ensureCanvasProject, useFrameCue, useProjectStore } from "../../store/projectStore.js";
 import { useUiStore } from "../../store/uiStore.js";
 import { useChatStore } from "../../store/chatStore.js";
 import { renderSpec } from "../../motion/cssRenderer.js";
@@ -17,12 +17,33 @@ import { CanvasMinimap } from "./CanvasMinimap.js";
 import { MultiSelectGizmo, type ComponentBox } from "./MultiSelectGizmo.js";
 import { MotionPathOverlay } from "./MotionPathOverlay.js";
 import { PerformanceMonitor } from "./PerformanceMonitor.js";
-import { CanvasEmptyState } from "./CanvasEmptyState.js";
+import { CanvasEmptyState, StudyPreview, StudyControls, clips } from "./CanvasEmptyState.js";
 import { RuntimeLayer } from "./RuntimeLayer.js";
 import { computeGuides, parsePx } from "../../motion/smartGuides.js";
 
 const MIN_DIM = 64;
 const MAX_DIM = 4096;
+
+// Anchor guides to the composition. At low zoom, show every second, fourth, etc. snap line.
+function CanvasGuides({width,height,zoom,step,grid,rulers}:{
+  width:number; height:number; zoom:number; step:number; grid:boolean; rulers:boolean;
+}) {
+  const unit=Math.max(1,step);
+  const spacing=unit * 2 ** Math.max(0, Math.ceil(Math.log2(12 / (unit * zoom))));
+  const tick=spacing * 4;
+  return <div aria-hidden="true" className="composition-guides" style={{
+    width:width*zoom,height:height*zoom,transform:"scale(" + (1/zoom) + ")",
+  }}>
+    {grid && <div className="composition-grid" style={{backgroundSize:spacing*zoom+"px "+spacing*zoom+"px"}}/>}
+    {rulers && (["x","y"] as const).map(axis=>{
+      const size=axis==="x"?width:height;
+      return <div key={axis} className={"composition-ruler ruler-"+axis}>
+        {Array.from({length:Math.ceil(size/tick)},(_,i)=>
+          <span key={i} style={axis==="x"?{left:i*tick*zoom}:{top:i*tick*zoom}}>{i*tick}</span>)}
+      </div>;
+    })}
+  </div>;
+}
 
 function keyframeTransform(kf: Keyframe): string {
   const props = kf.properties as Record<string, string | number>;
@@ -43,7 +64,7 @@ function keyframeOpacity(kf: Keyframe): number {
   return typeof props.opacity === "number" ? props.opacity : 1;
 }
 
-export function MotionCanvas() {
+export function MotionCanvas({showAgent}: {showAgent: () => void}) {
   const tr = useT();
   const components = useProjectStore((s) => s.components);
   const loading = useProjectStore((s) => s.loading);
@@ -62,7 +83,8 @@ export function MotionCanvas() {
   const soloedId = useUiStore((s) => s.soloedId);
   const lockedIds = useUiStore((s) => s.lockedIds);
   const canvasSize = useUiStore((s) => s.canvasSize);
-  const setCanvasSize = useUiStore((s) => s.setCanvasSize);
+  const previewName = useUiStore(s => s.studyPreview);
+  const preview = !projectId && !loading && !isStreaming ? clips.find(c => c.title===previewName) : undefined;
   const setArtboard = useProjectStore((s) => s.setArtboard);
   const playbackSpeed = useUiStore((s) => s.playbackSpeed);
   const onionSkin = useUiStore((s) => s.onionSkin);
@@ -103,13 +125,14 @@ export function MotionCanvas() {
   const CANVAS_W = canvasSize.width;
   const CANVAS_H = canvasSize.height;
 
+  const cue=useFrameCue(s=>s.cue);
   const visibleComponents = useMemo(
     () => components.filter(c => !hiddenIds.has(c.id) && (soloedId === null || c.id === soloedId)),
     [components, hiddenIds, soloedId],
   );
   const stage = useRef<HTMLDivElement>(null);
   const [replayKey, setReplayKey] = useState(0);
-  const [showGrid, setShowGrid] = useState(true);
+  const [showGrid, setShowGrid] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
   const panStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
   const canvasAreaRef = useRef<HTMLDivElement | null>(null);
@@ -119,9 +142,9 @@ export function MotionCanvas() {
   }, [replayTrigger]);
 
   const { css, nodes, boardFilter } = useMemo(
-    () => renderSpec(visibleComponents, playbackSpeed),
+    () => renderSpec(cue ? visibleComponents.map(c=>c===cue.layer?cue.proposal:c) : visibleComponents, playbackSpeed),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [visibleComponents, replayKey, playbackSpeed],
+    [visibleComponents, replayKey, playbackSpeed, cue],
   );
 
   // Measure in unscaled layout coordinates. A normal-flow layer may have
@@ -298,7 +321,7 @@ export function MotionCanvas() {
     const area = canvasAreaRef.current;
     if (!area) return;
     const rect = area.getBoundingClientRect();
-    const padding = 64;
+    const padding = Math.min(64, Math.min(rect.width, rect.height) * .12);
     const scaleW = (rect.width - padding) / CANVAS_W;
     const scaleH = (rect.height - padding) / CANVAS_H;
     const scale = Math.min(scaleW, scaleH, 1);
@@ -340,7 +363,7 @@ export function MotionCanvas() {
 
   // Auto-fit canvas to center generated content after AI generation.
   useEffect(() => {
-    if (projectId || fitToScreenTrigger > 0) fitToScreen();
+    fitToScreen();
   }, [projectId, fitToScreenTrigger, fitToScreen]);
 
   // Generation flash — when a spec_update lands with new components,
@@ -529,7 +552,7 @@ export function MotionCanvas() {
   }, [canvasZoom, setCanvasZoom]);
 
   const handleAddShape = useCallback(async (shape: Shape) => {
-    if (!projectId) return;
+    const target = projectId ?? await ensureCanvasProject();
     const names: Record<string, string> = {
       rectangle: "Rectangle", circle: "Circle", text: "Text",
       triangle: "Triangle", star: "Star", polygon: "Pentagon",
@@ -565,15 +588,15 @@ export function MotionCanvas() {
       baseStyle.backgroundColor = "#e5e5e5";
       baseStyle.clipPath = "polygon(0% 40%, 60% 40%, 60% 0%, 100% 50%, 60% 100%, 60% 60%, 0% 60%)";
     }
-    const comp = await api.createComponent(projectId, { name: names[shape], style: baseStyle });
-    if (useProjectStore.getState().projectId !== projectId) return;
+    const comp = await api.createComponent(target, { name: names[shape], style: baseStyle });
+    if (useProjectStore.getState().projectId !== target) return;
     useProjectStore.getState().addComponentLocal(comp);
     selectComponent(comp.id);
   }, [projectId, selectComponent]);
 
   function resizeBoard(size: {width:number; height:number}) {
     if (CANVAS_W === size.width && CANVAS_H === size.height) return;
-    if (!projectId) setCanvasSize(size);
+    if (!projectId) useUiStore.setState({canvasSize:size, studyPreview:null});
     else void setArtboard(size).catch(() => {
       if (useProjectStore.getState().projectId === projectId) {
         useProjectStore.setState({ historyError: "Canvas size could not be saved." });
@@ -590,9 +613,9 @@ export function MotionCanvas() {
     : "radial-gradient(120% 120% at 50% 0%, #161616 0%, #000000 60%)";
 
   return (
-    <div className="flex flex-col h-full bg-ink rounded-xl border border-edge overflow-hidden">
-      {projectId && <div className="canvas-header">
-      {projectId && <InsertTools key={projectId} insert={handleAddShape}/>}
+    <div className="flex flex-col h-full overflow-hidden">
+      <div className="canvas-header">
+      <InsertTools insert={handleAddShape} disabled={loading || isStreaming}/>
       <div className="canvas-tools px-3 py-1.5 border-b border-edge flex items-center gap-2 bg-panel flex-shrink-0">
         <span className="text-[10px] uppercase tracking-wide text-gray-500">{tr("Canvas")}</span>
         <div className="flex items-center gap-1">
@@ -629,6 +652,7 @@ export function MotionCanvas() {
             </select>
           </label>
         </div>
+        {preview ? <StudyControls clip={preview} insert={handleAddShape}/> :
         <div className="ml-auto flex items-center gap-1">
           <button onClick={() => setShowGrid((v) => !v)} className={`px-2 py-0.5 text-[10px] rounded ${showGrid ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title={tr("Toggle grid")} aria-label={tr("Toggle grid")} aria-pressed={showGrid}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M4 4h16v16H4ZM4 12h16M12 4v16"/></svg></button>
           <button onClick={() => setSnapToGrid(!snapToGrid)} className={`px-2 py-0.5 text-[10px] rounded ${snapToGrid ? "bg-accent/20 text-accent" : "text-gray-500 hover:text-gray-300"}`} title={tr("Snap to grid")} aria-label={tr("Toggle snap to grid")} aria-pressed={snapToGrid}><svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinejoin="round"><path d="M4 4v9a8 8 0 0 0 16 0V4h-5v9a3 3 0 0 1-6 0V4ZM4 8h5m6 0h5"/></svg></button>
@@ -645,18 +669,18 @@ export function MotionCanvas() {
           <button onClick={fitToScreen} className="px-2 py-0.5 text-[10px] text-gray-400 hover:text-accent bg-panel2 border border-edge rounded" title={tr("Fit to screen")} aria-label={tr("Fit to screen")}>{tr("Fit")}</button>
           <button onClick={frameSelected} className="px-2 py-0.5 text-[10px] text-gray-400 hover:text-accent bg-panel2 border border-edge rounded" title={tr("Frame selected")} aria-label={tr("Frame selected")}>▤</button>
           <button onClick={triggerReplay} className="ml-1 px-2.5 py-0.5 text-[10px] rounded bg-accent hover:bg-accent2 text-black font-medium" title={tr("Replay (Shift+R)")} aria-label={tr("Replay animation")}>{tr("▶ Replay")}</button>
-        </div>
+        </div>}
       </div>
 
-      </div>}
+      </div>
       {/* Canvas area */}
       <div
         ref={canvasAreaRef}
-        className={`flex-1 overflow-hidden flex items-center justify-center relative ${showGrid ? "canvas-grid" : ""} canvas-area-bg`}
+        className="flex-1 overflow-hidden flex items-center justify-center relative canvas-area-bg"
         style={{ cursor: cursorStyle }}
         onMouseDown={onCanvasMouseDown}
         onContextMenu={onContextMenu}
-        onWheel={onWheel}
+        onWheel={preview ? undefined : onWheel}
       >
         <style>{css}</style>
         {isStreaming && (
@@ -736,33 +760,26 @@ export function MotionCanvas() {
             <div className="text-gray-500 text-sm animate-pulse">{tr("Loading project…")}</div>
           </div>
         )}
-        {!loading && nodes.length === 0 && (
-          <CanvasEmptyState />
+        {preview ? <StudyPreview key={preview.title} clip={preview}/> : !loading && !isStreaming && components.length === 0 && (
+          <CanvasEmptyState insert={handleAddShape} />
         )}
         <div
           key={replayKey}
           ref={stage}
           data-om-canvas
-          className={`relative fade-in-up ${flashKey > 0 ? "gen-flash" : ""}`}
+          className={`relative composition-frame ${flashKey > 0 ? "gen-flash" : ""}`}
           style={{
             width: CANVAS_W,
             flexShrink: 0,
-            visibility: nodes.length ? "visible" : "hidden",
+            visibility: loading || preview ? "hidden" : "visible",
             height: CANVAS_H,
             transform: `translate(${canvasPan.x}px, ${canvasPan.y}px) scale(${canvasZoom})`,
             transformOrigin: "center center",
             background: canvasBg,
             filter: boardFilter,
-            borderRadius: 8,
-            outline: "1px solid #262626",
-            boxShadow: "0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.02)",
           }}
           onMouseLeave={() => setHoveredId(null)}
         >
-          {/* Dimension labels */}
-          <div className="absolute -top-5 left-0 right-0 flex justify-center text-[9px] text-gray-600 font-mono">{CANVAS_W}px</div>
-          <div className="absolute top-0 bottom-0 -left-5 flex items-center text-[9px] text-gray-600 font-mono" style={{ writingMode: "vertical-rl" }}>{CANVAS_H}px</div>
-
           {/* Rendered components */}
           <div className="absolute inset-0 overflow-hidden" style={cameraStyle}>
             {nodes.map((node) => {
@@ -882,6 +899,11 @@ export function MotionCanvas() {
             })}
           </div>
 
+          {(showGrid || showRulers) && !preview && (
+            <CanvasGuides width={CANVAS_W} height={CANVAS_H} zoom={canvasZoom}
+              step={gridStep} grid={showGrid} rulers={showRulers}/>
+          )}
+
           {/* Smart alignment guides */}
           {smartGuides.length > 0 && (
             <svg className="absolute inset-0 pointer-events-none" width={CANVAS_W} height={CANVAS_H} style={{ overflow: "visible" }}>
@@ -925,15 +947,15 @@ export function MotionCanvas() {
             );
           })()}
 
-          {/* Selection label */}
-          {selectedId && (
+          {/* Reserve the top edge for ruler labels when measurements are active. */}
+          {selectedId && !showRulers && (
             <div className="absolute -top-5 right-0 text-[9px] text-accent font-mono bg-ink/80 px-1.5 py-0.5 rounded" style={{ pointerEvents: "none" }}>
               {selectedIds.size > 1 ? `${selectedIds.size} selected` : (components.find((c) => c.id === selectedId)?.name ?? "selected")}
             </div>
           )}
 
           {/* Quick action floating toolbar */}
-          {selectedBox && selectedIds.size === 1 && <QuickActionBar key={selectedBox.id} box={selectedBox} />}
+          {selectedBox && selectedIds.size === 1 && <QuickActionBar key={selectedBox.id} box={selectedBox} showAgent={showAgent} />}
         </div>
         <CanvasMinimap area={canvasAreaRef} />
       </div>
