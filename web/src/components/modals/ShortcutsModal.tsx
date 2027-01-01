@@ -24,6 +24,8 @@ const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { keys: "Delete", action: "Remove selected layer" },
       { keys: "⇧ Delete", action: "Ripple delete (shift subsequent left)" },
       { keys: "S", action: "Split component at playhead" },
+      { keys: "U", action: "Reveal animated properties" },
+      { keys: "Alt P / S / R / T", action: "Position / scale / rotation / opacity" },
       { keys: "Esc", action: "Clear selection" },
     ],
   },
