@@ -1,0 +1,44 @@
+{
+  "title": "Phase",
+  "format": "16:9",
+  "fps": 24,
+  "scenes": [
+    {
+      "kind": "signal",
+      "title": "Signal",
+      "caption": "PHASE    /    01      A line in orbit",
+      "accent": "#ff814b",
+      "frames": 48
+    },
+    {
+      "kind": "chart",
+      "title": "Pulse",
+      "caption": "PHASE    /    02      Twelve beats",
+      "accent": "#61e6d2",
+      "frames": 48,
+      "transition": "wipe",
+      "values": [16, 33, 49, 25, 65, 83, 54, 36, 62, 97, 71, 31]
+    },
+    {
+      "kind": "spatial",
+      "title": "Form",
+      "caption": "PHASE    /    03      Sculpting light",
+      "accent": "#ff703b",
+      "frames": 72,
+      "transition": "fade",
+      "model": {
+        "shape": "knot",
+        "finish": "chrome",
+        "orbit": 180,
+        "tilt": -18,
+        "zoom": 74,
+        "light": 38,
+        "path": [
+          { "at": 40, "tilt": 20, "zoom": 84, "light": -98, "ease": "smooth" },
+          { "at": 75, "tilt": 0, "zoom": 78, "light": 25, "ease": "linear" },
+          { "at": 100, "tilt": -18, "zoom": 74, "light": 85, "ease": "out" }
+        ]
+      }
+    }
+  ]
+}
