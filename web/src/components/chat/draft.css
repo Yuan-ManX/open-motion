@@ -24,12 +24,7 @@
 .shot-transport output {font-variant-numeric:tabular-nums;color:#ffbc9c}
 .draft-commit button {background:var(--accent);font-size:13px;color:#21110b;border-radius:9px;flex:1;padding:10px 5px}
 .draft-commit button:hover {filter:brightness(1.1)}
-.draft-studio {
-  position:fixed;inset:0;margin:auto;width:min(1080px,96vw);padding:0;max-width:96vw;max-height:94dvh;
-  color:#ededf2;background:#15161b;border:1px solid #393a43;border-radius:18px;
-  box-shadow:0 32px 100px #0009;overscroll-behavior:contain;
-}
-.draft-studio::backdrop {background:#060609bd;backdrop-filter:blur(10px)}
+.draft-studio {color:#ededf2;background:#15161b;overscroll-behavior:contain}
 .draft-studio header {padding:14px 18px;gap:16px;border-bottom:1px solid var(--edge)}
 .draft-studio header strong {font-size:15px;letter-spacing:-.025em;font-weight:600}
 .draft-studio header strong span {color:var(--accent);margin-right:5px}
@@ -61,13 +56,10 @@
 .draft-body select,.draft-body .track-text {font-size:12px;width:63%;min-width:0;background:var(--panel2);color:#e7e7ec;border:1px solid var(--edge);border-radius:6px;padding:6px}
 .draft-commit {margin-top:auto;display:grid;gap:9px}
 .draft-studio [role=alert] {font-size:12px;color:#ffc6a8}
-.draft-choices {display:grid;gap:12px}
-.draft-choices button {color:white;display:flex;justify-content:space-between;align-items:center;padding:0 7%;min-height:92px;
-  background:repeating-radial-gradient(ellipse 15% 55% at 73% 40%,#ffbb96 0 1px,transparent 2px 9px) #2a1714;
-  border-radius:10px;text-align:left;overflow:hidden;font-size:19px}
-.draft-choices button span {font-size:32px;font-weight:650;letter-spacing:-.055em}
-.draft-choices [data-study=Pulse] {background:linear-gradient(110deg,#101c19 30%,transparent 70%),repeating-linear-gradient(115deg,#b5fc6e 0 4px,#132321 4px 12px)}
-.draft-choices [data-study=Eclipse] {background:radial-gradient(circle at 72% 80%,#060817 0 58px,#718cff 59px,#1f2043 81px,#111227 160px)}
+.draft-choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.draft-choices button {color:#a5a6b1;background:#1c1d24;border:1px solid #ffffff14;border-radius:11px;text-align:left;overflow:hidden;font-size:14px;padding:0 0 8px}
+.draft-choices button>span:last-child {color:white;display:inline-block;font-size:13px;font-weight:550;margin:9px 8px 0 11px}
+.draft-choices .scene-poster {position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;pointer-events:none}
 .draft-choices button:hover {box-shadow:inset 0 0 0 1px var(--accent)}
 @media (max-width:800px){
  .draft-studio {width:min(560px,96vw);max-height:96dvh}
@@ -81,7 +73,6 @@
  .draft-foot {margin:8px 0 0;font-size:10px}
  .draft-choices {gap:6px}
  .draft-choices button {min-height:54px}
- .draft-choices button span {font-size:22px}
  .draft-commit {position:sticky;bottom:0;background:var(--panel);padding:7px 0}
 }
 .draft-timing {font-size:11px;color:#b8bac5;margin-top:13px}
@@ -145,9 +136,7 @@
 .draft-body .track-colors label {flex:1;min-width:86px;gap:6px}
 .draft-body .track-colors input {height:28px;border:0;padding:0}
 
-.draft-choices [data-study=Bloom] {
-  background:linear-gradient(100deg,#0b181e 30%,transparent 85%),repeating-conic-gradient(from 20deg at 74% 95%,#78ffe5 0 1deg,#14212d 2deg 10deg)
-}
+
 .draft-body .take-strip .layer-add {width:auto;flex:none;max-width:155px;padding:5px 6px;color:#ffbb95;border-color:#ff996633;background:#ff976614;cursor:pointer}
 .shot-stage [data-source] {pointer-events:auto;cursor:move;touch-action:none;user-select:none}
 .shot-stage [data-source]:hover {box-shadow:0 0 0 1.5px #fcac78,0 0 0 3px #130c0780!important}

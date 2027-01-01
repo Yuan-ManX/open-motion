@@ -1,16 +1,25 @@
-import { useStudioActions } from "../layout/SceneContext.js";
+import { poseCommand } from "../../motion/pose.js";
+import { AgentSelection } from "./AgentSelection.js";
+import { curveCommand } from "../../motion/curves.js";
+import { FramePrompt, previewFrameCommand } from "./FramePrompt.js";
+import { beginEdit, selectMask, directScene, selectPose, stopRequest, useSceneEdit, type Source } from "../../store/sceneEdit.js";
+import { getSelectedModel } from "./ModelSelector.js";
+import { ScenePoster } from "./ScenePoster.js";
+import { clips } from "../canvas/CanvasEmptyState.js";
+import { useLinkedTrack, useSceneTarget, useInlineSource } from "../layout/SceneContext.js";
 import { useT } from "../../i18n/locale.js";
 import { useModelJobs } from "../../store/modelJobs.js";
-import { addMotionScene, openSpatial, openComposition, openCompositionScene } from "./videoSession.js";
+import { addMotionScene, openSpatial } from "./videoSession.js";
+import { openVideo, openVideoScene } from "./VideoStudio.js";
+import { openDraft } from "./DraftStudio.js";
 import { useUiStore } from "../../store/uiStore.js";
 import { useState, useRef, useEffect, useMemo, useCallback, useLayoutEffect } from "react";
 import { QUEUE_LIMIT, useChatStore, type GoalNode } from "../../store/chatStore.js";
-import { useProjectStore } from "../../store/projectStore.js";
+import { ensureCanvasProject, useFrameCue, useProjectStore } from "../../store/projectStore.js";
 import { requestedPreset } from "../timeline/timingLibrary.js";
-import { isTrackTimingPrompt, posterFromPrompt, type ChatPlanPreview, type MotionComponent } from "@openmotion/shared";
+import { effectNames, isTrackTimingPrompt, posterFromPrompt, type ChatPlanPreview, type MotionComponent } from "@openmotion/shared";
 import { buildMotionDna, diffDna } from "../../motion/dna.js";
 import * as api from "../../api/endpoints.js";
-import { ModelSelector } from "./ModelSelector.js";
 import { PromptLibrary } from "./PromptLibrary.js";
 import { CHAT_EMPTY_STARTERS } from "./starters.js";
 import { MotionPreview, type MotionPreviewData } from "../motion/MotionPreview.js";
@@ -180,18 +189,43 @@ function buildSuggestions(components: MotionComponent[], hasProject: boolean): s
   return suggestions.slice(0, 6);
 }
 
-export function ChatPanel() {
+export function ChatPanel({ visible }: { visible: boolean }) {
   const tr = useT();
   const projectId = useProjectStore((s) => s.projectId);
   const modelJob=useModelJobs(s=>projectId?s.items[projectId]?.[0]:undefined);
-  const studio=useStudioActions();
-  const sceneTarget=studio.target;
+  const sceneTarget=useSceneTarget();
+  const linked=useLinkedTrack();
+  const source=useInlineSource();
+  const inline=useSceneEdit(s=>s.edit);
+  const [direction, setDirection]=useState("");
+  const shot=inline?.script.scenes[inline.index];
+  const effectTarget=inline?.maskIndex!==undefined && shot?.effects?.[inline.maskIndex];
+  const poseTarget=inline?.selection && shot?.kind==="motion" ? shot.tracks[inline.selection.track] : undefined;
+  const directions=useRef(new Map<string,string>());
+  const activeScope=inline?.maskIndex!==undefined ? inline.index+"-fx-"+inline.maskIndex : inline?.selection ? [inline.index,inline.selection.track,poseTarget?.name,
+    inline.wholeLayer?"layer":inline.selection.pose].join("-") : "scene-"+(inline?.index??0);
+  useLayoutEffect(()=>{
+    if(!inline)directions.current.clear();
+    setDirection(directions.current.get(activeScope)??"");
+  },[activeScope,!!inline]);
+  function updateDirection(text:string,scope=activeScope) {
+    directions.current.set(scope,text);
+    setDirection(text);
+  }
+  function startDirection(target: Source, text=""){
+    if(!beginEdit(target))return;
+    updateDirection(text,"scene-"+target.index);
+    requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>(".scene-composer textarea")?.focus({preventScroll:true}));
+  }
+  const previewName=useUiStore(s => s.studyPreview);
+  const example=clips.find(clip=>clip.title===previewName);
   const sceneCount=sceneTarget?.scenes.length??0;
   const components = useProjectStore((s) => s.components);
   const selectedComponentId = useUiStore((s) => s.selectedComponentId);
   const unlockedCount = useUiStore(s=>[...s.selectedIds].filter(id=>!s.lockedIds.has(id)).length);
+  const hasCue=useFrameCue(s=>!!s.cue);
   const selectedLayer = components.find(({ id }) => id === selectedComponentId);
-  const loadProject = useProjectStore((s) => s.loadProject);
+  const loading = useProjectStore(s => s.loading || s.historyBusy);
   const messages = useChatStore((s) => s.messages);
   const isStreaming = useChatStore((s) => s.isStreaming);
   const streamingTokens = useChatStore((s) => s.streamingTokens);
@@ -272,9 +306,12 @@ export function ChatPanel() {
   /** Auto-resize the textarea up to a max height, ChatGPT-style. */
   const autoResize = useCallback(() => {
     const el = textareaRef.current;
-    if (!el) return;
+    if (!el?.clientWidth) return;
     el.style.height = "auto";
+    if (!el.value) return;
+    el.style.minHeight = "0";
     el.style.height = Math.min(el.scrollHeight, 140) + "px";
+    el.style.removeProperty("min-height");
   }, []);
 
   /** Clear input and reset textarea height after sending. */
@@ -286,7 +323,9 @@ export function ChatPanel() {
     });
   }, []);
 
-  useLayoutEffect(autoResize, [input, autoResize]);
+  useLayoutEffect(() => {
+    if (visible) autoResize();
+  }, [input, visible, autoResize]);
   const suggestions = useMemo(() => {
     if (!selectedLayer) return buildSuggestions(components, !!projectId).map(prompt => ({ label: prompt, prompt }));
     const ms = selectedLayer.durationMs;
@@ -300,7 +339,8 @@ export function ChatPanel() {
     ];
   }, [components, projectId, selectedLayer]);
 
-  const busy = isStreaming || creating || reviewing;
+  const busy = isStreaming || creating || reviewing || loading;
+  const starting = !messages.length && !isStreaming && !creating;
 
   /** Compute Motion DNA diff when streaming completes. */
   useEffect(() => {
@@ -367,11 +407,12 @@ export function ChatPanel() {
     if (!pid) {
       setCreating(true);
       try {
-        const p = await api.createProject({ name: "Untitled motion" });
-        pid = p.id;
         skipLoadRef.current = true;
-        await loadProject(p.id);
+        pid = await ensureCanvasProject();
       } catch {
+        skipLoadRef.current = false;
+        setInput(text);
+        useProjectStore.setState({historyError:tr("Could not create project.")});
         setCreating(false);
         return;
       }
@@ -383,7 +424,7 @@ export function ChatPanel() {
     setDnaDiff(null);
     setReviewedTurnProject(null);
     send(pid, text.trim());
-  }, [projectId, isStreaming, creating, components, loadProject, send]);
+  }, [projectId, isStreaming, creating, components, tr, send]);
 
   const reviewDraft = async () => {
     const message = input.trim();
@@ -441,11 +482,12 @@ export function ChatPanel() {
   const targetScene=sceneNumber<=sceneCount ? sceneNumber : null;
   const spatialRequest=/\b3d\b|三维|立体分镜|3d动画|3d模型/i.test(input);
   const appendMotion=sceneTarget && sceneCount<8 && /^(?:\+\s*motion|add motion|新增动效|添加动效|モーションを追加|모션 추가|añadir movimiento)\s*[:：]\s*(.+)$/iu.exec(input.trim());
-  const compositionRequest=targetScene || spatialRequest || /v[ií]deo|動画|映像|영상|동영상|影片|视频|分镜|短片|mp4|(?:^|\n)(?:code|chart|代码|图表)[:：]/i.test(input);
+  const videoRequest=targetScene || spatialRequest || /v[ií]deo|動画|映像|영상|동영상|影片|视频|分镜|短片|mp4|(?:^|\n)(?:code|chart|代码|图表)[:：]/i.test(input);
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!input.trim() || busy || review?.projectId === projectId) return;
+    if (hasCue || !input.trim() || busy || review?.projectId === projectId) return;
+    if (selectedLayer && !isStreaming && previewFrameCommand(selectedLayer,input))return;
     if (namedPreset) return previewTimingRequest();
     if(appendMotion && sceneTarget)return addMotionScene(sceneTarget.index,appendMotion[1],clearInput);
     const text = input;
@@ -465,6 +507,7 @@ export function ChatPanel() {
 
   /** Update input value and trigger auto-resize. */
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+
     setInput(e.target.value);
     setReview(null);
     setReviewError("");
@@ -514,16 +557,38 @@ export function ChatPanel() {
     : "Describe a motion to create…";
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="agent-chat flex flex-col h-full" data-starting={starting}>
       {/* Messages */}
       <div ref={scrollRef} onScroll={handleScroll} className="agent-thread flex-1 overflow-y-auto px-4 py-3 space-y-3">
-        {messages.length === 0 && !isStreaming && !creating && (
+        {source && !isStreaming && !review && <div className="agent-focus">
+          <div className="agent-scene-card">
+            <ScenePoster script={source.script} scene={source.script.scenes[source.index]} index={source.index}/>
+            <div><small>{tr("Active scene")}　{String(source.index+1).padStart(2,"0")} / {source.script.scenes.length}</small>
+              <strong>{source.script.scenes[source.index].title}</strong>
+              <small>{source.script.scenes[source.index].frames}f　{source.script.fps} fps</small></div>
+          </div>
+          {!inline && <div className="scene-shortcuts">
+            <button type="button" disabled={busy} className="direct-scene" onClick={()=>startDirection(source,input)}>
+              {tr("Direct this scene")}
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="M3 8h10m-5-5 5 5-5 5"/></svg>
+            </button>
+            {example && !projectId && !busy && (
+              <button className="agent-remix" title={tr("Remix {name}",{name:tr(example.title)})} type="button" onClick={()=>{
+                const scene = example.scenes[0];
+                if (scene.kind==="spatial") openSpatial(input,clearInput);
+                if (scene.kind==="motion") openDraft({prompt:input, sample:{title:scene.title,
+                  durationMs:Math.round(scene.frames*1000/example.fps),tracks:scene.tracks}, onApplied:clearInput});
+              }}>
+                <svg width="15" height="15" viewBox="0 0 18 18" stroke="currentColor" fill="none" strokeWidth="1.5" aria-hidden><path d="M2 5h2c4 0 5 8 9 8h3m-3-3 3 3-3 3M2 13h2c1.5 0 2.5-1 3.5-2.5m3-3C11.5 6 12 5 14 5h2m-3-3 3 3-3 3"/></svg>
+                {tr("Remix")}
+              </button>
+            )}
+          </div>}
+        </div>}
+        {inline && <AgentSelection/>}
+        {starting && !components.length && !inline && (
           <div className="agent-start">
-            <div className="agent-signal" aria-hidden="true">
-              {Array.from({ length: 17 }, (_, i) => <i key={i} style={{ height: 6 + 26 * Math.sin(i * Math.PI / 16), animationDelay: `-${i * 94}ms` }} />)}
-            </div>
-            <h3>{selectedLayer ? selectedLayer.name : projectId ? tr("Direct the scene") : tr("Start with motion")}</h3>
-            <p>{selectedLayer ? `${selectedLayer.durationMs} ms · ${tr("Selected layer")}` : tr("Try a motion study or write a prompt")}</p>
+            <h3>{tr("Starter prompts")}</h3>
             {CHAT_EMPTY_STARTERS.map((s, i) => (
               <div key={s.label} className="agent-study">
                 <button type="button" onClick={() => handleSuggestion(s.prompt)} disabled={busy} title={tr(s.hint)}>
@@ -531,7 +596,7 @@ export function ChatPanel() {
                   <span><strong>{tr(s.label)}</strong><small>{tr(s.hint).replace("Plan: ", "")}</small></span>
                 </button>
                 <button type="button" title={tr("Edit prompt")} aria-label={tr("Edit prompt")+" · "+tr(s.label)}
-                  onClick={() => { setInput(s.prompt); setReview(null); setReviewError(""); textareaRef.current?.focus(); }}>
+                  onClick={() => { useUiStore.setState({studyPreview:null}); setInput(s.prompt); setReview(null); setReviewError(""); textareaRef.current?.focus(); }}>
                   <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M4 12 12 4M4 4h8v8" /></svg>
                 </button>
               </div>
@@ -539,6 +604,16 @@ export function ChatPanel() {
           </div>
         )}
 
+        {starting && selectedLayer && !inline && (
+          <div className="agent-selection">
+            <div><span>{tr("Layers")}</span><strong>{selectedLayer.name}</strong><small>{selectedLayer.durationMs}ms</small></div>
+            <div>
+              <button disabled={busy || !unlockedCount} onClick={()=>openDraft()}>{tr("Animate")}</button>
+              <button onClick={()=>useUiStore.getState().setRightPanelTab("inspector")}>{tr("Inspect")}</button>
+              <button onClick={()=>useUiStore.getState().setRightPanelTab("effects")}>{tr("Effects")}</button>
+            </div>
+          </div>
+        )}
         {creating && (
           <div className="text-sm rounded-lg px-3 py-2 max-w-[90%] bg-panel2 text-gray-400 flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-white/60 animate-pulse" />
@@ -1055,20 +1130,53 @@ export function ChatPanel() {
         </div>
       )}
 
-      {/* Keep the run controls pinned while the transcript scrolls. */}
+      {inline ? <form className="scene-composer" onSubmit={e=>{
+        e.preventDefault();
+        void directScene(direction,getSelectedModel(),tr).then(ok=>{if(ok){if(direction===input)clearInput();updateDirection("");}});
+      }}>
+        <div className="scene-feed">
+          {inline.prompts.map((text,i)=><button key={i} type="button" disabled={!!inline.pending}
+            title={tr("Edit prompt")} onClick={()=>updateDirection(text)}>{text}</button>)}
+        </div>
+        <div className="scope-suggestions">
+          {(effectTarget?[tr("Strength")+" 65%","X 60%, Y 40%",tr("Width")+" 72%"]:poseTarget?inline.wholeLayer?["#80edda","Bounce","Reverse"]:["X 24, Y -18","Scale 1.1, opacity 90%",tr("Overshoot")]:inline.script.scenes[inline.index].kind==="spatial"?["Gold coil, orbit 180°","FX: Aurora"]:
+            ['"Nova" #74abff',"FX: Sweep 80%","FX: Aurora"]).map(prompt=>
+            <button key={prompt} type="button" disabled={!!inline.pending} onClick={()=>updateDirection(prompt)}>{prompt}</button>)}
+        </div>
+        <div className="agent-compose">
+          <div className="agent-target">
+            {effectTarget && inline.maskIndex!==undefined ? <button type="button" className="truncate"
+              title={tr("Clear selection")} onClick={()=>selectMask(inline.maskIndex!)}>ƒx　{tr(effectNames[effectTarget.kind])} ×</button> :
+            poseTarget && inline.selection ? <button type="button" className="truncate" title={tr("Clear selection")}
+              onClick={()=>selectPose()}>{poseTarget.name} · {inline.wholeLayer?tr("Layer"):tr("Keyframe")+" "+(inline.selection.pose+1)} ×</button> :
+              <span className="truncate">{tr("Scene")} {inline.index+1} · {inline.script.scenes[inline.index].title}</span>}
+            <small>{tr("Live Preview")}</small></div>
+          <textarea aria-label={tr("Direct this scene")} placeholder={tr(effectTarget?"Try Strength 65% or X 60%, Y 40%.":poseTarget?inline.wholeLayer?"Describe a motion change…":"X 24, Y -18, scale 1.1, opacity 90%":"Describe a change to this scene…")}
+            disabled={!!inline.pending||inline.saving} maxLength={2400} value={direction} onChange={e=>updateDirection(e.target.value)}
+            onKeyDown={e=>{
+              if(e.key==="Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){
+                e.preventDefault();e.currentTarget.form?.requestSubmit();
+              }
+            }}/>
+          <div><small>{tr("Scene")} · {inline.index+1}</small>
+            {inline.pending ? <button type="button" onClick={stopRequest}>{tr("Stop")}</button>:
+            <button type="submit" disabled={inline.saving || !direction.trim()}>{tr("Preview ↵")}</button>}
+          </div>
+        </div>
+      </form> : <>
       <form onSubmit={handleSubmit} className="p-3 border-t border-edge relative">
         {/* Prompt Library overlay */}
         {showPromptLibrary && (
           <PromptLibrary
             onPick={(p) => {
+              useUiStore.setState({studyPreview:null});
               setInput(p);
               textareaRef.current?.focus();
             }}
             onClose={() => setShowPromptLibrary(false)}
           />
         )}
-        {/* Suggestion chips above the input — shown once a conversation exists,
-            since the empty-state gallery covers first-run onboarding. */}
+        {/* Pending requests stay accessible during a turn. */}
         {(isStreaming || pending.length > 0) && (
           <section className="run-tray" aria-label={tr("Agent queue")}>
             <div role="status">
@@ -1094,15 +1202,17 @@ export function ChatPanel() {
         )}
         {!isStreaming && !pending.length && !review && !input && (sceneTarget && !selectedLayer ? (
           <div className="agent-scene-actions">
-            <button type="button" disabled={busy} onClick={()=>openCompositionScene(sceneTarget.index)}>
-              {tr("Edit scene {n}",{n:sceneTarget.index+1})+" · "+sceneTarget.scenes[sceneTarget.index].name}
+            <button type="button" disabled={busy} onClick={()=>source ? startDirection(source) : openVideoScene(sceneTarget.index)}>
+              {tr("Edit scene {n}",{n:sceneTarget.index+1})} · {sceneTarget.scenes[sceneTarget.index].name}
             </button>
             {sceneTarget.canInsert && <button type="button" disabled={busy}
               title={tr("Insert after scene {n}",{n:sceneTarget.index+1})}
-              onClick={()=>addMotionScene(sceneTarget.index)}>+ {tr("Scene")}</button>}
+              onClick={()=>addMotionScene(sceneTarget.index)}>+ {tr("Motion")}</button>}
           </div>
-        ) : messages.length > 0 && (
+        ) : (messages.length > 0 || components.length > 0) && (
           <div className="agent-chips">
+            {linked && <button type="button" className="linked-track" disabled={busy} onClick={linked}>
+              {tr("Edit in scene")} ↗</button>}
             {suggestions.map(({ label, prompt }) => (
               <button
                 key={prompt}
@@ -1138,9 +1248,13 @@ export function ChatPanel() {
         {modelJob && <button className="agent-draft" disabled={busy} onClick={()=>openSpatial()}>
           <span>{tr("3D stage ·")} {modelJob.provider} · {modelJob.status}</span><span>↗</span>
         </button>}
-        {/* Unified input box — textarea + model selector + send button */}
+        {/* Project prompt and selection context */}
         <div className="agent-compose bg-panel2 border border-edge rounded-xl focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/20 transition-all">
-          {!isStreaming && input.trim() && !review && (namedPreset ?
+          {source && !isStreaming && input.trim() && !review && !selectedLayer &&
+            <button type="button" disabled={busy} className="agent-draft" onClick={()=>startDirection(source,input)}>
+              <span>{tr("Direct this scene")} · {source.script.scenes[source.index].title}</span><span>↗</span>
+            </button>}
+          {!isStreaming && input.trim() && !review && !(selectedLayer && (poseCommand(input)||curveCommand(input))) && (namedPreset ?
             <button type="button" className="agent-draft" disabled={busy || !trackSelection} onClick={previewTimingRequest}>
               <span>{trackSelection ? tr("Edit track timing")+" · "+unlockedCount : tr("Select 2–32 unlocked tracks.")}</span>
               {trackSelection && <span>↗</span>}
@@ -1157,29 +1271,35 @@ export function ChatPanel() {
             <button type="button" className="agent-draft" disabled={busy}
               onClick={()=>addMotionScene(sceneTarget.index,appendMotion[1],clearInput)}>
               <span>{tr("Insert after scene {n}",{n:sceneTarget.index+1})}</span><span>↗</span>
-            </button> : compositionRequest ?
+            </button> : videoRequest ?
             <button type="button" disabled={busy} className="agent-draft" onClick={()=>{
-              if(targetScene) openCompositionScene(targetScene-1,input.replace(sceneRequest![0],"").replace(/^\s*[:：,，]\s*/,"").trim(),clearInput);
+              if(targetScene) openVideoScene(targetScene-1,input.replace(sceneRequest![0],"").replace(/^\s*[:：,，]\s*/,"").trim(),clearInput);
               else if(spatialRequest) openSpatial(input,clearInput);
-              else openComposition(input,undefined,clearInput);
+              else openVideo(input,undefined,clearInput);
             }}>
               <span>{targetScene?tr("Edit scene {n}",{n:targetScene}):spatialRequest?tr("Preview on 3D stage"):tr("Preview composition")}</span><span>↗</span>
             </button> : sceneTarget ?
             <button type="button" disabled={busy} className="agent-draft"
-              onClick={()=>studio.preview(input,clearInput)}>
-              <span>{selectedLayer?tr("Edit layer")+" · "+selectedLayer.name:tr("Edit scene {n}",{n:sceneTarget.index+1})+" · "+sceneTarget.scenes[sceneTarget.index].name}</span><span>↗</span>
+              onClick={()=>source ? startDirection(source,input) : openVideoScene(sceneTarget.index,input,clearInput)}>
+              <span>{tr("Edit scene {n}",{n:sceneTarget.index+1})} · {sceneTarget.scenes[sceneTarget.index].name}</span><span>↗</span>
             </button> : <button type="button" disabled={busy}
-            className="agent-draft" onClick={()=>studio.preview(input,clearInput)}>
-            <span>{tr("Preview composition")}</span><span>↗</span>
+            className="agent-draft" onClick={()=>openDraft({prompt:input,onApplied:clearInput})}>
+            <span>{tr("✦ Preview as motion draft")}</span><span>↗</span>
           </button>)}
+          {selectedLayer && !isStreaming && !review && visible &&
+            <FramePrompt layer={selectedLayer} text={input} busy={busy} clear={clearInput}/>}
           {selectedLayer && (
             <div className="agent-target" title={tr("Refer to this as the selected layer")}>
               <span className="truncate">{selectedLayer.name}</span>
+              {!input && !isStreaming && unlockedCount===1 && <button type="button" className="frame-insert"
+                onClick={()=>{setInput("Scale 106%, Rotate -4°");textareaRef.current?.focus();}}>◇ {tr("Keyframe")}</button>}
               <small>{selectedLayer.durationMs}ms</small>
             </div>
           )}
           <textarea
+            id="motion-prompt"
             ref={textareaRef}
+            autoFocus={!projectId && window.innerWidth >= 1024}
             value={input}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
@@ -1190,7 +1310,7 @@ export function ChatPanel() {
             className="w-full bg-transparent px-3 pt-2.5 pb-1 text-sm text-gray-100 placeholder-gray-600 focus:outline-none disabled:opacity-50 resize-none overflow-y-auto"
             style={{ maxHeight: "140px" }}
           />
-          {/* Bottom bar: prompt library toggle + model selector (left) + send button (right) */}
+          {/* Prompt library, review and send controls */}
           <div className="flex items-center justify-between px-2 pb-2 gap-2">
             {isStreaming ? (
               <div className="run-actions">
@@ -1198,7 +1318,7 @@ export function ChatPanel() {
                 <button type="button" title={tr("Run after pending work (Alt + Enter)")} disabled={!!namedPreset || !turnId || !input.trim() || interrupting || queueFull || paused} onClick={() => dispatchPending("follow")}>{tr("+ Queue")}</button>
               </div>
             ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="prompt-controls flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setShowPromptLibrary(!showPromptLibrary)}
@@ -1216,8 +1336,7 @@ export function ChatPanel() {
                   <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
                 </svg>
               </button>
-              <ModelSelector />
-              {projectId && !namedPreset && (
+              {projectId && !namedPreset && !hasCue && (
                 <button
                   type="button"
                   onClick={() => void reviewDraft()}
@@ -1242,7 +1361,7 @@ export function ChatPanel() {
             ) : (
               <button
                 type="submit"
-                disabled={!input.trim() || busy || !!namedPreset && !trackSelection || review?.projectId === projectId}
+                disabled={hasCue || !input.trim() || busy || !!namedPreset && !trackSelection || review?.projectId === projectId}
                 className="px-4 py-1.5 rounded-lg bg-accent hover:bg-accent2 disabled:opacity-40 disabled:cursor-not-allowed text-black text-xs font-medium transition-colors"
               >
                 {creating ? "…" : namedPreset ? tr("Preview ↵") : tr("Send")}
@@ -1251,6 +1370,7 @@ export function ChatPanel() {
           </div>
         </div>
       </form>
+      </>}
     </div>
   );
 }

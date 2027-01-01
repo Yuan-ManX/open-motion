@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { instanceCount, layouts, maxCopies, maxInstances, repeatPreset,
+import { movingTrack, instanceCount, layouts, maxCopies, maxInstances, repeatPreset,
   type DraftTrack, type Finish, type Repeater } from "@openmotion/shared";
 import { useT } from "../../i18n/locale.js";
 
@@ -29,6 +29,31 @@ export function makeLayer(kind:Shape,tracks:DraftTrack[]):DraftTrack {
     ...(kind==="text"?{text:"Motion",weight:700,font:58,color:"#fff5e8"}:{color:"#ff9965",accent:"#fff2d8"}),
     frames:[[0,0,20,.58,-20,0],[35,0,0,1,0,1],[100,0,0,1,0,1]],
   };
+}
+
+export function arrangeTracks(items:DraftTrack[],focus:number,action:"forward"|"backward"|"duplicate"|"remove") {
+    const spare=maxInstances-instanceCount(items);
+    const track=items[focus];
+    const tracks=items.slice();
+    let next=focus;
+    if(action==="duplicate"){
+      if(tracks.length>=32 || spare<instanceCount([track]))return;
+      const base=track.name.replace(/ \d+$/,"").slice(0,79);
+      let n=2;
+      while(tracks.some(t=>t.name===base+" "+n))n++;
+      next++;
+      tracks.splice(next,0,{...track,name:base+" "+n});
+    }else if(action==="remove"){
+      if(tracks.length===1)return;
+      tracks.splice(focus,1);
+      if(!tracks.some(movingTrack))return;
+      next=Math.min(focus,tracks.length-1);
+    }else{
+      next+=action==="forward"?1:-1;
+      if(!tracks[next])return;
+      [tracks[focus],tracks[next]]=[tracks[next],tracks[focus]];
+    }
+    return {tracks,next};
 }
 
 function Pattern({layout}:{layout:Repeater["layout"]}){

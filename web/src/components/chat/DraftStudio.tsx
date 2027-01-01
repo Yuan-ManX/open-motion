@@ -1,3 +1,7 @@
+import { remapCurves } from "../../motion/curves.js";
+import { clips } from "../canvas/CanvasEmptyState.js";
+import { ScenePoster } from "./ScenePoster.js";
+import { StudioAgent } from "./StudioAgent.js";
 import type { StudioToolbar } from "./StudioBar.js";
 import { useT } from "../../i18n/locale.js";
 import { modal, openVideo } from "./videoSession.js";
@@ -6,7 +10,7 @@ import { create } from "zustand";
 import { requestedPreset } from "../timeline/timingLibrary.js";
 import { MotionSequence } from "./MotionSequence.js";
 import { movingTrack, compileScene, frameMs, videoSizes, type VideoScript, EASING_PRESETS, type DraftTrack, type Pose, compileDraft, studies, study, type DraftResult, type MotionDraft, type MotionSpec } from "@openmotion/shared";
-import { apiPost } from "../../api/client.js";
+import { apiPost, requestError } from "../../api/client.js";
 import { useProjectStore } from "../../store/projectStore.js";
 import { useChatStore } from "../../store/chatStore.js";
 import { useUiStore } from "../../store/uiStore.js";
@@ -14,7 +18,7 @@ import { getSelectedModel } from "./ModelSelector.js";
 import { PosePath, PoseControls, insertPose } from "./PoseEditor.js";
 import { DraftTiming } from "./DraftTiming.js";
 import { BlendControl } from "./BlendControl.js";
-import { AddLayer, LayerInspector, makeLayer, type Shape } from "./LayerInspector.js";
+import { arrangeTracks, AddLayer, LayerInspector, makeLayer, type Shape } from "./LayerInspector.js";
 import { instanceCount, maxInstances, repeatTiming, videoTrackOffset, layerPrefix } from "@openmotion/shared";
 import { DraftPlayer, type DraftPlayback } from "./DraftPlayer.js";
 import "./draft.css";
@@ -46,7 +50,11 @@ interface Entry {
 }
 
 const studio = create<{entry: Entry | null}>(() => ({entry:null}));
-export function openDraft(entry: Entry = {}) { studio.setState({entry}); }
+export function useDraftOpen() { return studio(state => !!state.entry); }
+export function openDraft(entry: Entry = {}) {
+  useUiStore.getState().setIsPlaying(false);
+  studio.setState({entry});
+}
 
 export function DraftStudio() {
   const entry = studio(s => s.entry);
@@ -59,8 +67,9 @@ type Take = { number:number; previous?:MotionDraft; past?:Point[]; future?:Point
 function Workspace({entry}: {entry: Entry}) {
   const tr = useT();
   const clip=entry.clip;
+  const discard=useRef<HTMLDialogElement>(null);
   const transferred=modal(s=>!clip && !!s.entry?.draft);
-  const dialog = useRef<HTMLDialogElement>(null);
+
   const playback = useRef<DraftPlayback>(null);
   const request = useRef<AbortController | null>(null);
   const [snapshot] = useState(() => useProjectStore.getState());
@@ -130,9 +139,7 @@ function Workspace({entry}: {entry: Entry}) {
 
   useLayoutEffect(() => {
     if(transferred)return;
-    const el = dialog.current;
-    el?.showModal();
-    return () => { el?.close(); request.current?.abort(); };
+    return () => request.current?.abort();
   },[transferred]);
   useLayoutEffect(()=>{
     const selected=strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
@@ -146,7 +153,11 @@ function Workspace({entry}: {entry: Entry}) {
   const close = () => {
     if(sequencing){setSequencing(false);return;}
     if(busy==="save") return;
-    if(clip) clip.onClose(); else studio.setState({entry:null});
+    if (clip) { clip.onClose(); return; }
+    const dirty = [...takes, ...alternate.current.takes].some(t =>
+      t.source !== "study" || t.past?.length || t.previous);
+    if (dirty) discard.current?.showModal();
+    else studio.setState({entry:null});
   };
   function addTake(next:Omit<Take,"number">) {
     const number = (takes.at(-1)?.number ?? 0) + 1;
@@ -193,25 +204,9 @@ function Workspace({entry}: {entry: Entry}) {
   }
   function arrange(action:"forward"|"backward"|"duplicate"|"remove"){
     if(!track || selection)return;
-    const tracks=draft.tracks.slice();
-    let next=focus;
-    if(action==="duplicate"){
-      if(tracks.length>=32 || spare<instanceCount([track]))return;
-      const base=track.name.replace(/ \d+$/,"").slice(0,79);
-      let n=2;
-      while(tracks.some(t=>t.name===base+" "+n))n++;
-      next++;
-      tracks.splice(next,0,{...track,name:base+" "+n});
-    }else if(action==="remove"){
-      if(tracks.length===1)return;
-      tracks.splice(focus,1);
-      if(!tracks.some(movingTrack))return;
-      next=Math.min(focus,tracks.length-1);
-    }else{
-      next+=action==="forward"?1:-1;
-      if(!tracks[next])return;
-      [tracks[focus],tracks[next]]=[tracks[next],tracks[focus]];
-    }
+    const result=arrangeTracks(draft.tracks,focus,action);
+    if(!result)return;
+    const {tracks,next}=result;
     edit({...draft,tracks});
     setFocus(next);
     if(action==="remove")resetTools();
@@ -228,8 +223,9 @@ function Workspace({entry}: {entry: Entry}) {
       frames:track.frames.filter((_,i)=>i!==active),index:Math.min(active,track.frames.length-2),
     };
     if(!revised) {setError("Move the playhead to a wider gap first.");return;}
-    updateTrack({...track,frames:revised.frames});
-    selectPose(revised.index,revised.frames,{...track,frames:revised.frames});
+    const next={...track,frames:revised.frames,curves:remapCurves(track,revised.frames)};
+    updateTrack(next);
+    selectPose(revised.index,revised.frames,next);
   }
   function changeScope(value:boolean) {
     if (value === selection) return;
@@ -267,7 +263,7 @@ function Workspace({entry}: {entry: Entry}) {
       }
       setPrompt("");
     } catch (e) {
-      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Draft generation failed.");
+      if (!controller.signal.aborted) setError(requestError(e, tr, e instanceof Error ? e.message : "Draft generation failed."));
     } finally {
       request.current=null; setBusy(null);
     }
@@ -306,7 +302,7 @@ function Workspace({entry}: {entry: Entry}) {
       entry.onApplied?.();
       studio.setState({entry:null});
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not apply draft.");
+      setError(requestError(e, tr, e instanceof Error ? e.message : "Could not apply draft."));
       setBusy(null);
     }
   }
@@ -387,8 +383,9 @@ function Workspace({entry}: {entry: Entry}) {
             <PosePath ratio={width/height} track={track} active={active} onSelect={selectPose} onEdit={updatePose}/> : undefined} width={width} height={height}
           background={projectId ? String(snapshot.project?.tokens.artboardBackground ?? "") : undefined}
           playback={playback} duration={previewDuration}/> :
-          <div className="draft-choices">{studies.map(name=>
+          <div className="draft-choices">{studies.map((name,i)=>
             <button key={name} data-study={name} disabled={!!busy} onClick={()=>addTake({draft:study(name),prompt:"Create the "+name+" motion study",source:"study"})}>
+              <ScenePoster scene={clips[i].scenes[0]} script={clips[i]} index={0}/>
               <span>{tr(name)}</span>↗
             </button>)}</div>}
         {draft && track && !original && <fieldset className="pose-panel" disabled={!!busy}>
@@ -427,6 +424,8 @@ function Workspace({entry}: {entry: Entry}) {
         </div>
       </section>
       <aside>
+        <StudioAgent title={tr("Animate")} busy={!!busy || original} edit={setPrompt}
+          target={scope!=="take" && track?track.name:draft?.title ?? (selection?tr("Selection ·")+" "+ids.length:tr("New scene"))}>
         <form onSubmit={e=>{ e.preventDefault(); void generate(); }}>
           <label htmlFor="draft-prompt">{take ? tr("Direct motion") : tr("Creative direction")}</label>
           {take && <div className="motion-scope" role="group" aria-label={tr("Agent edit scope")}>
@@ -435,12 +434,11 @@ function Workspace({entry}: {entry: Entry}) {
               {key==="take"?tr("Full take"):key==="track"?tr("Track"):tr("Key")+" "+(active+1)}
             </button>)}
           </div>}
-          <textarea autoFocus id="draft-prompt" maxLength={2400} value={prompt} disabled={!!busy||original}
+          <textarea id="draft-prompt" maxLength={2400} value={prompt} disabled={!!busy||original}
             onChange={e=>{
               setPrompt(e.target.value);
               if(track && !selection && layerPrefix.test(e.target.value.trim()))setScope("track");
             }}
-            onKeyDown={e=>{if(e.key==="Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229){e.preventDefault();void generate();}}}
             placeholder={scope==="pose"?tr("X 24, Y -18, scale 1.1, opacity 90%"):scope==="track"?
             (selection?tr("Reverse and smooth this motion…"):tr("Layer: Echo 8 + Glow 6")):selection ? tr("Stagger a soft rise across the selection…") : draft ? tr("Make it slower with a blue glow…") : tr("A 4s orange orbital title, “NOVA”")}/>
           <div className="draft-presets">{(scope==="pose"?["Y -32","Scale 1.2","Opacity 60%"]:scope==="track"?
@@ -449,7 +447,7 @@ function Workspace({entry}: {entry: Entry}) {
             const example=label==="Radial"?tr("Layer: Radial 12 radius 90"):label==="Echo"?tr("Layer: Echo 8 + Glow 6"):
               label==="Glow"?tr("Layer: Glow #72D9FF 8"):label;
             return <button type="button" key={label} title={example} disabled={!!busy || original}
-              onClick={e=>{setPrompt(example);e.currentTarget.closest("aside")?.querySelector("textarea")?.focus();}}>{tr(label)}</button>;
+              onClick={e=>{setPrompt(example);e.currentTarget.form?.querySelector("textarea")?.focus();}}>{tr(label)}</button>;
           })}</div>
           <div className="draft-submit">
             <small>{take?.source==="model" ? (take.repaired ? tr("AI · repaired") : tr("AI model")) : source==="mock" || take?.source==="local" ? tr("Local studies") : getSelectedModel() || tr("Auto model")}</small>
@@ -459,6 +457,7 @@ function Workspace({entry}: {entry: Entry}) {
         </form>
         {!take && source==="mock" && <small>{selection ? tr("Local motion presets with editable timing.") : tr("Local mode · Choose a study, title in quotes, color and duration. Connect a model in Settings for custom scenes.")}</small>}
         {busy==="design" && <div role="status" className="draft-running">{tr("Composing and checking motion…")}</div>}
+        </StudioAgent>
         {still && <p role="alert">{tr("Keep at least one track moving.")}</p>}
         {invalidText && <p role="alert">{tr("Enter text for the empty text layer.")}</p>}
         {tooMany && <p role="alert">{tr("Select up to 16 unlocked layers.")}</p>}
@@ -487,7 +486,7 @@ function Workspace({entry}: {entry: Entry}) {
             onChange={e=>updateTrack({...track,text:e.target.value},"text")}/></label>}
           <label>{tr("Easing")} <select aria-label={tr("Draft easing")} value={track.ease} onChange={e=>{
             const ease = e.target.value as typeof track.ease;
-            updateTrack({...track,ease});
+            updateTrack({...track,ease,curves:undefined});
           }}>{EASING_PRESETS.map(value=>
             <option key={value}>{value}</option>)}</select></label>
           {!selection && track.color && <>
@@ -523,8 +522,15 @@ function Workspace({entry}: {entry: Entry}) {
     }
   }
   if(clip)return <div className="clip-workspace" onKeyDown={keys}>{content}</div>;
-  return <dialog ref={dialog} role="dialog" className="draft-studio motion-workspace" aria-label={sequencing?tr("Sequence motion"):tr("Motion drafts")}
-    onKeyDown={keys} onCancel={e=>{e.preventDefault();close();}}>
+  return <section className="draft-studio motion-workspace" aria-label={sequencing?tr("Sequence motion"):tr("Motion drafts")}
+    onKeyDown={keys}>
+    <dialog className="discard-script" ref={discard} aria-label={tr("Discard unsaved changes?")}>
+      <strong>{tr("Discard unsaved changes?")}</strong>
+      <div className="mt-4">
+        <button onClick={()=>discard.current?.close()}>{tr("Keep editing")}</button>
+        <button onClick={()=>studio.setState({entry:null})}>{tr("Discard")}</button>
+      </div>
+    </dialog>
     {content}
-  </dialog>;
+  </section>;
 }

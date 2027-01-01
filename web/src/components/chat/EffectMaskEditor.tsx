@@ -83,6 +83,7 @@ export function useEffectMask({mask,curve,frame,last,busy,compare,seek,update}:P
   useEffect(()=>{
     if(!drawing)return;
     function key(e:KeyboardEvent){
+      if(e.isComposing || (e.target as HTMLElement)?.closest("input,textarea,select,[contenteditable]"))return;
       if(!["Escape","Backspace","Enter"].includes(e.key))return;
       if(e.key==="Enter" && e.target instanceof HTMLButtonElement)return;
       e.preventDefault();

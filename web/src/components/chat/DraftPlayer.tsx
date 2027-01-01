@@ -6,7 +6,8 @@ import { renderSpec } from "../../motion/cssRenderer.js";
 
 export interface DraftPlayback { position:()=>number; seek: (ms:number)=>void; playFrom: (ms:number)=>void }
 
-export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,height,duration,compact=false,background,playback,fps,onFrame,onTime,onScrub,onEditText,layout,loopStart=0,loopEnd=duration}: {
+export function DraftPlayer({monitor=false,layers,overlay,compareLayers,stillMs,speed=1,width,height,duration,compact=false,background,playback,fps,onFrame,onTime,onScrub,onEditText,layout,loopStart=0,loopEnd=duration}: {
+  monitor?:boolean;
   layout?:{sources:(number|undefined)[];focus:number;start:(index:number)=>void;move:(dx:number,dy:number)=>void};
   overlay?:React.ReactNode;
   onScrub?:(frame:number)=>void;
@@ -55,7 +56,14 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
       if (Math.abs(video.currentTime - target) > .0001) video.currentTime = target;
     }
     if(fps) frameListener.current?.(frame);
-    if (slider.current) slider.current.value = String(fps ? frame : ms);
+    const input=slider.current;
+    if (input) {
+      input.value=String(fps ? frame : ms);
+      if (monitor) {
+        const progress=(input.valueAsNumber-Number(input.min))/Math.max(1,Number(input.max)-Number(input.min));
+        input.style.setProperty("--played",progress*100+"%");
+      }
+    }
     if (clock.current) clock.current.value = fps ? "F"+String(frame).padStart(3,"0") : (ms/1000).toFixed(2)+"s";
   };
   useImperativeHandle(playback, () => ({
@@ -75,8 +83,7 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
     return () => observer.disconnect();
   },[width,height]);
   useLayoutEffect(() => {
-    // A parent dialog may still be display:none during child layout effects.
-    // Bind after showModal so the transport owns the actual CSS animations.
+    // Bind after layout so the transport owns the authored CSS animations.
     const stageEl=stage.current!;
     let disposed=false;
     queueMicrotask(()=>{
@@ -89,7 +96,7 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
     seek(time.current * duration / previousDuration.current);
     previousDuration.current = duration;
     return ()=>{disposed=true;animations.current=[];clips.current=[];};
-  },[layers,compareLayers,duration,fps,stillMs]);
+  },[layers,compareLayers,duration,fps,stillMs,loopStart,loopEnd]);
   useLayoutEffect(() => {
     if (!playing || stillMs!==undefined) return;
     let frame = 0;
@@ -137,10 +144,19 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
       }
     }
   }
-  return <div data-playing={playing && stillMs===undefined} className={compact ? "shot-player shot-compact" : "shot-player"}>
-    <div className="shot-viewport" ref={viewport} onDoubleClick={onEditText?openText:undefined}
+  function scrub(value:number){
+    setPlaying(false);
+    seek(fps ? Math.floor(value*1000/fps) : value);
+    if(fps)onScrub?.(value);
+  }
+  function step(delta:number){
+    const input=slider.current;
+    if (!input)return;
+    scrub(Math.min(Number(input.max),Math.max(Number(input.min),input.valueAsNumber+delta)));
+  }
+  const picture=<div className="shot-viewport" ref={viewport} onDoubleClick={onEditText?openText:undefined}
       onPointerDown={e=>{
-        if(!layout || e.button!==0 || !e.isPrimary)return;
+        if(!layout || e.button!==0 || !e.isPrimary || (e.target as Element).closest(".pose-path"))return;
         // Alt cycles through overlapping source layers, including repeated shapes.
         const hits=document.elementsFromPoint(e.clientX,e.clientY).filter((el):el is HTMLElement=>
           el instanceof HTMLElement && el.dataset.source!==undefined && el.parentElement===stage.current &&
@@ -173,7 +189,9 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
           <ReviewDivider split={split} setSplit={setSplit}/>
         </>}
       </div>
-    </div>
+    </div>;
+  return <div data-playing={playing && stillMs===undefined} className={compact ? "shot-player shot-compact" : "shot-player"}>
+    {monitor ? <div className="monitor-picture" style={{"--aspect":width/height} as React.CSSProperties}>{picture}</div> : picture}
     {reference && <div className="review-wipe">
       <button type="button" aria-pressed={split===100} onClick={()=>setSplit(100)}>{tr("Before")}</button>
       <button type="button" aria-label={tr("Reset comparison")} title={tr("Center the divider")} onClick={()=>setSplit(50)}>
@@ -188,14 +206,18 @@ export function DraftPlayer({layers,overlay,compareLayers,stillMs,speed=1,width,
       }}>
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d={playing ? "M3 2h4v12H3zm6 0h4v12H9z" : "M3 2v12l11-6z"}/></svg>
       </button>
+      {monitor && fps && ([-1,1] as const).map(direction=>{
+        const label=tr(direction<0?"Previous frame":"Next frame");
+        return <button key={direction} type="button" className="monitor-step" aria-label={label} title={label}
+          onClick={()=>step(direction)}>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path transform={direction<0?"translate(16 0) scale(-1 1)":undefined} d="M3 3v10l7-5zM11 3h1.5v10H11z"/>
+          </svg>
+        </button>;
+      })}
       {!compact && <output ref={clock}/>}
       <input ref={slider} aria-label={tr("Scrub draft")} type="range" min={fps ? Math.round(loopStart*fps/1000) : 0} max={fps ? Math.round(loopEnd*fps/1000)-1 : duration} step={1}
-        onChange={e=>{
-          const value=e.currentTarget.valueAsNumber;
-          setPlaying(false);
-          seek(fps ? Math.floor(value*1000/fps) : value);
-          if(fps)onScrub?.(value);
-        }}/>
+        onChange={e=>scrub(e.currentTarget.valueAsNumber)}/>
       <span>{(duration/1000).toFixed(2)}s</span>
     </div>}
   </div>;
